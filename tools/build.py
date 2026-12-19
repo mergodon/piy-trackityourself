@@ -249,31 +249,35 @@ VIEW = """<div class="seg" role="group" aria-label="View">
     </div>"""
 
 
+FILTER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>'
+
+
+def tools(lead, panel):
+    """The one sticky row (the search or the page's name, then the Filter button) and the filters, closed until a click."""
+    return f"""<div class="tools">
+  <div class="toolrow">{lead}<button type="button" class="filterbtn" aria-expanded="false" aria-controls="panel">{FILTER_ICON}Filter<b data-active></b></button></div>
+  <div class="panel" id="panel" hidden>{panel}</div>
+</div>"""
+
+
 def index(items, today, origin, hubs):
     evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
     parts, jump = groups(evs, today)
-    top = "".join(f'<a href="{h["path"]}">{e(h["short"])}</a>' for h in hubs if h["kind"] == "intent")
-    body = f"""<div class="hero">
-  <h1>{TAGLINE}</h1>
-  <p>New series, new seasons, cinema and streaming dates in the US for the next four months. Elsewhere most dates are the same or close.
-    Tap the star to keep a title on your list.</p>
-  <form class="search" role="search" action="/" method="get"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-    <input id="search" type="search" name="q" placeholder="Search a series or film" aria-label="Search a series or film" autocomplete="off" enterkeyhint="search">
-  </form>
-  <nav class="quick" aria-label="Popular pages">{top}</nav>
-</div>
-<div class="tools">
-  <div class="toolrow">
-    <div class="seg" role="group" aria-label="Show">
+    top = "".join(f'<a href="{h["path"]}">{e(h["short"])}</a>' for h in hubs if h["kind"] == "intent"
+                  and h["path"] not in ("/this-week", "/next-week"))   # "Go to" has these two already
+    search = """<form class="search" role="search" action="/" method="get"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="search" type="search" name="q" placeholder="Search titles" aria-label="Search a series or film" autocomplete="off" enterkeyhint="search"></form>"""
+    panel = f"""<p class="lab">Show</p><div class="seg" role="group" aria-label="Show">
       <button type="button" data-filter="all" aria-pressed="true">All</button>
       <button type="button" data-filter="tv" aria-pressed="false">Series</button>
       <button type="button" data-filter="movie" aria-pressed="false">Films</button>
       <button type="button" data-filter="mine" aria-pressed="false">&#9733; Mine</button>
     </div>
-    {VIEW}
-  </div>
-  <nav class="jump" aria-label="Go to">{"".join(jump)}</nav>
-</div>
+    <p class="lab">View</p>{VIEW}
+    <p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav>
+    <p class="lab">Pages</p><nav class="quick" aria-label="Popular pages">{top}</nav>"""
+    body = f"""<h1 class="sr">{TAGLINE}</h1>
+{tools(search, panel)}
 {trending(items)}
 <div class="cal grid">{''.join(parts)}</div>
 <p class="empty" hidden>Nothing here yet. Tap the star on a title to add it to your list.</p>
@@ -389,11 +393,11 @@ def hub_page(h, hubs, today, origin):
         titles = best
     else:
         parts, jump = groups(evs, today, promo=False)
-    tools = f"""<div class="tools"><div class="toolrow"><nav class="jump" aria-label="Go to">{"".join(jump)}</nav>{VIEW}</div></div>"""
+    panel = f'<p class="lab">View</p>{VIEW}' + (f'<p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav>' if jump else "")
     body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Calendar</a> &rsaquo; {KIND_NAME[h["kind"]]}</nav>
-<div class="hero"><h1>{e(h["h1"])}</h1><p>{e(h["lead"])} {e(stats)}</p></div>
-{tools}
+{tools(f'<h1 class="h1">{e(h["h1"])}</h1>', panel)}
 <div class="cal grid hub">{''.join(parts)}</div>
+<p class="pagenote">{e(h["lead"])} {e(stats)}</p>
 {browse(hubs, h["path"])}"""
     url = origin.rstrip("/") + h["path"]
     paths = list(dict.fromkeys(by_id[i]["path"] for i in titles))
@@ -483,7 +487,7 @@ def title_page(t, items, origin, hubs=()):
 
 
 def my(origin):
-    body = """<div class="hero"><h1>My list</h1><p>The titles you starred, kept in this browser only. No account needed.</p></div>
+    body = """<h1 class="h1 solo">My list</h1>
 <ul class="list" id="mine"></ul>
 <p class="empty" hidden>Your list is empty. Tap the star on a title in the <a href="/">calendar</a> to add it.</p>
 <section class="keep">

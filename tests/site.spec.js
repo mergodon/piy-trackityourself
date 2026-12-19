@@ -12,7 +12,10 @@ test("calendar: both kinds, filters, promotion, credits", async ({ page }) => {
   expect(await tv.count()).toBeGreaterThan(30);
   expect(await film.count()).toBeGreaterThan(30);
   const shown = (l) => l.filter({ visible: true }).count();
+  await expect(page.locator("#panel")).toBeHidden();   // the filters stay closed until a click
+  await page.click(".filterbtn");
   await page.click('[data-filter="tv"]');
+  await expect(page.locator(".filterbtn")).toContainText("Series");
   await expect.poll(() => shown(film)).toBe(0);
   expect(await shown(tv)).toBeGreaterThan(30);
   await page.click('[data-filter="all"]');
@@ -45,6 +48,7 @@ test("star a title: on the list after a reload, counted on its page", async ({ p
   const id = await row.getAttribute("data-id");
   await row.locator("button.star").click();
   await expect(row.locator("button.star")).toHaveAttribute("aria-pressed", "true");
+  await page.click(".filterbtn");
   await page.click('[data-filter="mine"]');
   await expect(page.locator(`li.row[data-id="${id}"]`).first()).toBeVisible();
   await expect(page.locator('li.row[data-kind="movie"]:visible')).toHaveCount(await page.locator(`li.row[data-id="${id}"]`).count());
@@ -127,6 +131,7 @@ test("trending: the row on the calendar, and news on a top title", async ({ page
 test("views: posters or a list, remembered; group chips; schema.org on a title", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.locator(".cal")).toHaveClass(/grid/);
+  await page.click(".filterbtn");
   await page.click('[data-view="list"]');
   await expect(page.locator(".cal")).not.toHaveClass(/grid/);
   await page.reload();
@@ -188,6 +193,7 @@ test("topic pages: linked from the calendar, titles grouped, links to the others
   await expect(page.locator(".browse a[aria-current]")).toHaveCount(1);
   const ld = await page.locator('script[type="application/ld+json"]').evaluateAll((s) => s.map((x) => JSON.parse(x.textContent)["@type"]));
   expect(ld).toContain("ItemList");
+  await page.click(".filterbtn");
   await page.click('[data-view="list"]');
   await expect(page.locator(".cal")).not.toHaveClass(/grid/);
   await noOverflow(page);

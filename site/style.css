@@ -28,11 +28,22 @@ button{font-family:inherit}
 @media (max-width:560px){.piy-strip{font-size:12.5px;justify-content:space-between}}
 
 /* The calendar */
-.hero{padding:24px 0 4px}
-.hero h1{font-size:clamp(24px,5vw,36px)}
-.hero p{color:var(--mute);margin:0;max-width:640px;font-size:15px}
-.tools{position:sticky;top:56px;z-index:5;background:var(--bg);margin:0 -16px;padding:10px 16px 0;border-bottom:1px solid var(--line)}
-.toolrow{display:flex;justify-content:space-between;gap:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* The top of a list page: one sticky row (the search or the page's name, then Filter); the filters stay closed until a click */
+.tools{position:sticky;top:56px;z-index:5;background:var(--bg);margin:0 -16px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.toolrow{display:flex;align-items:center;gap:8px}
+.toolrow>.search,.toolrow>.h1{flex:1;min-width:0}
+.h1{font-size:19px;line-height:1.25;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h1.solo{padding:16px 0 4px}
+.filterbtn{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
+.filterbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
+.filterbtn b{font-weight:700;color:var(--blue)}.filterbtn b:not(:empty):before{content:"· "}
+.filterbtn[aria-expanded="true"]{border-color:var(--blue)}
+.panel{max-height:60vh;overflow-y:auto;padding:4px 0 6px}
+.panel .lab{margin:10px 0 6px;font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.panel .seg{display:inline-flex}
+.panel .jump{flex-wrap:wrap;overflow:visible;padding:0}
+.pagenote{color:var(--mute);font-size:14px;max-width:640px;margin:28px 0 0}
 .seg{display:flex;background:#e8eaef;border-radius:10px;padding:3px}
 .seg button{min-height:36px;min-width:40px;padding:4px 12px;border:0;border-radius:8px;background:none;color:var(--mute);font-weight:700;font-size:14px;cursor:pointer}
 .seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(10,13,22,.15)}
@@ -40,7 +51,7 @@ button{font-family:inherit}
 .jump{display:flex;gap:6px;overflow-x:auto;padding:10px 0;scrollbar-width:none}.jump::-webkit-scrollbar{display:none}
 .jump a{flex:none;padding:6px 13px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13.5px;font-weight:700;text-decoration:none;color:var(--blue)}
 .jump a:hover{border-color:var(--blue)}
-.cal section{scroll-margin-top:170px}
+.cal section{scroll-margin-top:130px}
 .cal section h2{font-size:13.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--blue);margin:26px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:baseline}
 .cal section h2 small{font-size:13.5px;letter-spacing:0}
 .cal section.past h2{color:var(--mute)}
@@ -176,14 +187,14 @@ dt{color:var(--mute)}dd{margin:0}
 .parts li b{text-align:right}.parts li small{font-weight:400}
 
 /* Search */
-.search{position:relative;margin:14px 0 2px;max-width:640px}
+.search{position:relative;margin:0}
 .search input{width:100%;min-height:46px;padding:10px 14px 10px 42px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:16px;color:var(--ink)}
 .search input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,58,79,.15)}
 .search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:2.2}
 .bar nav a.find{display:flex;align-items:center}.bar nav a.find svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4}
 
 /* Topic pages and the links to them */
-.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.quick{display:flex;flex-wrap:wrap;gap:6px}
 .quick a,.browse p a,.more-pages a{display:inline-block;padding:5px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--blue);font-weight:700;font-size:13.5px;text-decoration:none}
 .quick a:hover,.browse p a:hover,.more-pages a:hover{border-color:var(--blue)}
 .browse{margin-top:36px;padding-top:8px;border-top:1px solid var(--line)}
@@ -192,5 +203,4 @@ dt{color:var(--mute)}dd{margin:0}
 .browse a[aria-current]{background:var(--blue);color:#fff;border-color:var(--blue)}
 .more-pages{margin-top:24px}
 .hub .toolrow{align-items:center}.hub ~ .browse{margin-top:28px}
-.tools .toolrow .jump{flex:1;min-width:0;padding:0}
 ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:counter(r) ". ";color:var(--blue);font-weight:800}

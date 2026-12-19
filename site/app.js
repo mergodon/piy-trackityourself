@@ -69,6 +69,14 @@
     if (r) showCount(id, r.count);
   });
 
+  // The Filter button opens the filters; a jump closes them. The button names the filter that is on.
+  const fb = document.querySelector(".filterbtn"), panel = document.getElementById("panel");
+  if (fb && panel) {
+    const open = (o) => { panel.hidden = !o; fb.setAttribute("aria-expanded", String(o)); };
+    fb.addEventListener("click", () => open(panel.hidden));
+    panel.querySelectorAll("a[href^='#']").forEach((a) => a.addEventListener("click", () => open(false)));
+  }
+
   // Calendar filters, and the search: a title shows when it fits both.
   const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const box = document.getElementById("search");
@@ -77,6 +85,8 @@
     document.body.dataset.filter = f;
     document.querySelectorAll(".cal section.past").forEach((s) => s.classList.toggle("open", f === "mine" || !!q || s.classList.contains("opened")));
     document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === f)));
+    const on = document.querySelector(`[data-filter="${f}"]`), tag = document.querySelector(".filterbtn [data-active]");
+    if (tag) tag.textContent = f === "all" || !on ? "" : on.textContent.replace("\u2605", "").trim();
     let any = false;
     document.querySelectorAll(".cal section").forEach((s) => {
       let n = 0;
