@@ -83,3 +83,33 @@ test("unknown page: 404 with a way back", async ({ page }) => {
   expect(r.status()).toBe(404);
   await expect(page.locator('main a[href="/"]')).toBeVisible();
 });
+
+test("my list: save to a file, load it back", async ({ page }, info) => {
+  await page.goto("/");
+  const row = page.locator("li.row:visible").first();
+  const id = await row.getAttribute("data-id");
+  await row.locator("button.star").click();
+  await page.goto("/my");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-export]")]);
+  const file = info.outputPath("list.json");
+  await dl.saveAs(file);
+  const saved = JSON.parse(require("fs").readFileSync(file, "utf8"));
+  expect(saved.app).toBe("seeitcoming");
+  expect(saved.ids).toContain(id);
+  await page.evaluate(() => localStorage.removeItem("sic-watch"));
+  await page.reload();
+  await expect(page.locator(".empty")).toBeVisible();
+  await page.setInputFiles("[data-import]", file);
+  await expect(page.locator("[data-msg]")).toHaveText("Added 1 title to your list.");
+  await expect(page.locator(`#mine li[data-id="${id}"]`)).toBeVisible();
+  await page.setInputFiles("[data-import]", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"a":1}') });
+  await expect(page.locator("[data-msg]")).toHaveText("This file is not a See It Coming list.");
+});
+
+test("request a feature: the shared form opens with the three questions", async ({ page }) => {
+  await page.goto("/my");
+  await page.locator("section.keep [data-request]").click();
+  const form = page.locator("dialog.piy-rep[open]");
+  await expect(form).toBeVisible();
+  await expect(form.locator("textarea")).toHaveValue(/Why do you need it\?[\s\S]*supporter/);
+});

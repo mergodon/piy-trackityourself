@@ -7,9 +7,10 @@ Sources and their rules (README "Sources"): TVmaze is CC BY-SA, TMDB is non-comm
 JustWatch (TMDB watch providers) must be credited. No other site is ever in the data path (no IMDb data,
 no scraping). The output stays in var/ (gitignored): TMDB data never goes into git.
 
-Series: every season premiere (episode 1) in the window, US broadcast plus streaming, of Scripted, Animation
-and Documentary shows in English. Films: the most popular films per month by TMDB, each with its cinema
-and digital dates (US, then GB, CA), the US streaming providers and one YouTube trailer.
+UK only (mate, 2026-12-19: "English UK only"). Series: every season premiere (episode 1) in the window on UK
+broadcast (TVmaze country=GB) and on streaming services that are global or British, of Scripted, Animation and
+Documentary shows in English. Films: the most popular films per month that TMDB lists with a UK release in the
+window, each with its UK cinema and UK digital date, the UK streaming providers and one YouTube trailer.
 Exit 1 when a request failed for good or a check fails: a half calendar is never written.
 """
 import argparse, datetime as dt, html, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
@@ -20,7 +21,7 @@ TAG = re.compile(r"<[^>]+>")
 TV_TYPES = {"Scripted", "Animation", "Documentary"}
 FILM_PAGES_PER_MONTH = 5            # 20 films a page: the 100 most popular films of each month
 CINEMA, DIGITAL = (2, 3), (4,)      # TMDB release types (developer.themoviedb.org/reference/movie-release-dates)
-COUNTRIES = ("US", "GB", "CA")      # a cinema date only from these, US first: no date beats a wrong one
+COUNTRY = "GB"                      # every date and provider is the UK one: no date beats a wrong one
 FAILED = []
 
 
@@ -67,7 +68,7 @@ def fetch_tv(start, end):
 
     def day(d):
         ds = d.isoformat()
-        return (get(f"https://api.tvmaze.com/schedule?country=US&date={ds}", TVMAZE_RL) or [],
+        return (get(f"https://api.tvmaze.com/schedule?country=GB&date={ds}", TVMAZE_RL) or [],
                 [(e.get("_embedded") or {}).get("show") and dict(e, show=e["_embedded"]["show"])
                  for e in (get(f"https://api.tvmaze.com/schedule/web?date={ds}", TVMAZE_RL) or [])])
 
@@ -80,6 +81,8 @@ def fetch_tv(start, end):
                     continue
                 if sh.get("language") != "English":
                     continue
+                if sh.get("webChannel") and ((sh["webChannel"].get("country") or {}).get("code") or "GB") != "GB":
+                    continue   # a streamer of one other country (Hulu, Peacock): not in the UK on that date
                 ch = sh.get("webChannel") or sh.get("network") or {}
                 season = ep.get("season") or 1
                 ev = {"date": ep["airdate"], "kind": "series" if season == 1 else "season",
@@ -116,22 +119,21 @@ def film_dates(det):
     by = {c["iso_3166_1"]: c.get("release_dates") or [] for c in (det.get("release_dates") or {}).get("results", [])}
     first = lambda cc, want: min((r["release_date"][:10] for r in by.get(cc, []) if r.get("type") in want and r.get("release_date")), default=None)
     out = []
-    for kind, label, want, ccs in (("cinema", "In cinemas", CINEMA, COUNTRIES),
-                                   ("digital", "Digital", DIGITAL, COUNTRIES + tuple(sorted(by)))):
-        d = next((x for x in (first(cc, want) for cc in ccs) if x), None)
+    for kind, label, want in (("cinema", "In cinemas", CINEMA), ("digital", "Digital", DIGITAL)):
+        d = first(COUNTRY, want)
         if d: out.append({"date": d, "kind": kind, "label": label})
     return out
 
 
 def film(m):
-    det = tmdb(f"/movie/{m['id']}", append_to_response="release_dates,videos,watch/providers", language="en-US")
+    det = tmdb(f"/movie/{m['id']}", append_to_response="release_dates,videos,watch/providers", language="en-GB")
     if not isinstance(det, dict): return None   # failed (in FAILED) or a 404 ([]): leave it out
     events = film_dates(det)
     if not events: return None                 # no dated release in our countries: not on the calendar
     vids = [v for v in (det.get("videos") or {}).get("results", []) if v.get("site") == "YouTube" and v.get("type") == "Trailer"]
     vids.sort(key=lambda v: (not v.get("official"), v.get("published_at") or ""))
-    us = ((det.get("watch/providers") or {}).get("results") or {}).get("US") or {}
-    names = lambda k: [p["provider_name"] for p in sorted(us.get(k) or [], key=lambda p: p.get("display_priority", 99))][:6]
+    uk = ((det.get("watch/providers") or {}).get("results") or {}).get(COUNTRY) or {}
+    names = lambda k: [p["provider_name"] for p in sorted(uk.get(k) or [], key=lambda p: p.get("display_priority", 99))][:6]
     pcs = det.get("production_countries") or []
     return {"id": f"movie-{m['id']}", "kind": "movie", "slug": slug(det.get("title")), "title": det.get("title"),
             "network": "", "country": pcs[0]["iso_3166_1"] if pcs else "",
@@ -142,7 +144,7 @@ def film(m):
             "language": det.get("original_language") or "",
             "source": "TMDB", "source_url": f"https://www.themoviedb.org/movie/{m['id']}", "imdb": det.get("imdb_id"),
             "trailer": vids[0]["key"] if vids else None,
-            "providers": {"stream": names("flatrate"), "rent": names("rent"), "buy": names("buy")} if us else None,
+            "providers": {"stream": names("flatrate"), "rent": names("rent"), "buy": names("buy")} if uk else None,
             "events": events}
 
 
@@ -150,8 +152,9 @@ def fetch_films(start, end):
     stubs, seen = [], set()
     for a, b in months(start - dt.timedelta(60), end):   # a film's digital date comes weeks after its cinema date
         for page in range(1, FILM_PAGES_PER_MONTH + 1):
-            res = tmdb("/discover/movie", sort_by="popularity.desc", include_adult="false", language="en-US",
-                       **{"primary_release_date.gte": a.isoformat(), "primary_release_date.lte": b.isoformat(), "page": page})
+            res = tmdb("/discover/movie", sort_by="popularity.desc", include_adult="false", language="en-GB",
+                       region=COUNTRY, with_release_type="2|3|4",
+                       **{"release_date.gte": a.isoformat(), "release_date.lte": b.isoformat(), "page": page})
             if res is None: break
             for m in res.get("results", []):
                 if m["id"] not in seen: seen.add(m["id"]); stubs.append(m)

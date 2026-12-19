@@ -112,6 +112,38 @@
   if (art) fetch(`/api/watch?ids=${encodeURIComponent(art.dataset.id)}`).then((r) => (r.ok ? r.json() : null))
     .then((d) => d && showCount(art.dataset.id, d.counts[art.dataset.id] || 0)).catch(() => {});
 
+  // Save and load the list as a file. It stays a browser list: nothing goes to the server.
+  const msg = (t) => document.querySelectorAll("[data-msg]").forEach((el) => { el.textContent = t; });
+  document.querySelector("[data-export]")?.addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify({ app: "seeitcoming", version: 1, saved: new Date().toISOString(), ids: [...watch] }, null, 1)], { type: "application/json" });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `see-it-coming-list-${today}.json` });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    msg(`Saved ${watch.size} ${watch.size === 1 ? "title" : "titles"}.`);
+  });
+  document.querySelector("[data-import]")?.addEventListener("change", async (ev) => {
+    const f = ev.target.files[0];
+    if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      if (d.app !== "seeitcoming" || !Array.isArray(d.ids)) throw new Error("not a list");
+      const ids = d.ids.filter((x) => /^(tv|movie)-\d{1,9}$/.test(x) && !watch.has(x));
+      ids.forEach((x) => watch.add(x));
+      ls.set("sic-watch", [...watch]);
+      msg(`Added ${ids.length} ${ids.length === 1 ? "title" : "titles"} to your list.`);
+      ids.forEach((id) => post("/api/watch", { id, voter, on: true }));
+      setTimeout(() => location.reload(), 900);
+    } catch { msg("This file is not a See It Coming list."); }
+    ev.target.value = "";
+  });
+
+  // "Request a feature": the shared Prompt It Yourself form, with the three questions we want answered.
+  const ASK = "What should See It Coming do for you?\n\n\nWhy do you need it?\n\n\nWould this make you a supporter of the site? What else would?\n";
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest("[data-request]")) return;
+    if (window.piyReport) window.piyReport.open("request", ASK);
+    else location.href = `mailto:contact@promptityourself.com?subject=${encodeURIComponent("See It Coming: feature request")}&body=${encodeURIComponent(ASK)}`;
+  });
+
   const my = document.querySelector("[data-my]");
   if (my && watch.size) my.textContent = `My list (${watch.size})`;
   countdown(document); paint();
