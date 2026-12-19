@@ -31,10 +31,17 @@ for the top 20 once per ISO week (cached in `var/signals/`, about 40 credits). E
 out. Never Google's words, numbers or pictures (SerpApi terms), never a YouTube number in the score (YouTube policy).
 No Reddit (its API needs an agreement).
 
+## Interest score and archive
+
+Each title page has an Interest section: our score (0-100) and rank, a graph of 14 days of Wikipedia views (SVG made by
+the build, no script), and the points of each input (`parts` in signals.json; /about#interest explains it).
+`tools/archive.py` keeps every title ever in a snapshot (`var/data/archive.json`, 180 days after it was last seen: the
+TMDB cache limit). A title that left the calendar keeps its page and its sitemap line, so a found page never turns 404.
+
 ## Nightly release
 
 `tools/refresh.sh` (deploy/seeitcoming-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept)
--> `tools/check.py` against the last one (stops on 30% of titles gone) -> signals -> build -> tests -> deploy (skipped
+-> `tools/check.py` against the last one (stops on 30% of titles gone) -> archive -> signals -> build -> tests -> deploy (skipped
 until the domain). The build is deterministic: same snapshot + signals + code = same `dist/` ("today" is the snapshot's
 day). Every run pings ciu.mergodon.com, project `piy-seeitcoming`, check `refresh`, with its exit code and log tail
 (keys: `td-sops/apps/piy-seeitcoming.enc.env`). Log of the last run: `var/refresh.log`.

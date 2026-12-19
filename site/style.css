@@ -71,7 +71,7 @@ button{font-family:inherit}
 .grid .sub .tag,.grid .when{display:none}
 .grid .star{position:absolute;top:4px;right:4px;width:34px;height:34px;border-radius:50%;background:rgba(10,13,22,.7);color:#fff;font-size:18px}
 .grid .star[aria-pressed="true"]{color:var(--amber)}
-.promo-wrap{display:block!important;margin-top:24px}
+.cal ul.promo-wrap{display:block;margin-top:24px}
 
 /* List view (and My list): rows. */
 .cal:not(.grid) .list,#mine{display:flex;flex-direction:column;gap:6px}
@@ -153,3 +153,31 @@ dt{color:var(--mute)}dd{margin:0}
 .foot .made img{border-radius:6px}
 .foot p{max-width:680px;margin:6px auto}
 .foot .small{color:#aab3c4}
+
+/* Interest: the score, the 14-day graph of Wikipedia views, the parts */
+.interest{background:var(--card);border-radius:12px;padding:4px 20px 16px;margin-top:24px;box-shadow:0 1px 2px rgba(10,13,22,.06)}
+.interest h2{font-size:18px}
+.score{display:flex;align-items:center;gap:16px;margin:-4px 0 12px}
+.score .num{flex:none;color:var(--mute);font-weight:700;white-space:nowrap}.score .num b{font-size:44px;font-weight:800;line-height:1;color:var(--blue);margin-right:2px}
+.score p{margin:0;font-weight:700;line-height:1.3}
+.chart{margin:0}
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.chart rect.now{fill:var(--blue)}.chart rect.before{fill:#c3c9d6}
+.chart text{font-size:11px;fill:var(--mute);font-family:inherit}
+.chart line.rel{stroke:var(--cinema);stroke-width:2;stroke-dasharray:4 3}.chart text.rel{fill:var(--cinema);font-weight:700}
+.chart figcaption{font-size:14.5px;margin-top:8px}
+.key{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 8px;vertical-align:-1px}.key i:first-child{margin-left:0}
+.key i.now{background:var(--blue)}.key i.before{background:#c3c9d6}
+.parts{margin-top:12px}.parts summary{cursor:pointer;font-weight:700;color:var(--blue)}
+.parts ul{list-style:none;padding:0;margin:10px 0}
+.parts li{display:grid;grid-template-columns:1fr 80px 46px;align-items:center;gap:10px;font-size:14px;padding:3px 0;line-height:1.3}
+.parts .m{display:block;height:8px;border-radius:4px;background:#e3e5ea;overflow:hidden}.parts .m i{display:block;height:100%;background:var(--blue)}
+.parts li b{text-align:right}.parts li small{font-weight:400}
+
+/* Search */
+.search{position:relative;margin:14px 0 2px;max-width:640px}
+.search input{width:100%;min-height:46px;padding:10px 14px 10px 42px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:16px;color:var(--ink)}
+.search input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,58,79,.15)}
+.search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:2.2}
+.bar nav a.find{display:flex;align-items:center}.bar nav a.find svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4}

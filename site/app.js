@@ -1,6 +1,6 @@
 // See It Coming: the one script of every page. No cookies, no third party.
 // localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-filter, sic-view (grid or list), piy-strip-closed.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-filter, sic-view (grid or list), piy-strip-closed. The search box filters in the page: nothing is sent.
 // The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
 (() => {
   const ls = {
@@ -65,22 +65,30 @@
     if (r) showCount(id, r.count);
   });
 
-  // Calendar filters.
+  // Calendar filters, and the search: a title shows when it fits both.
+  const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const box = document.getElementById("search");
+  let q = "";
   const filter = (f) => {
     document.body.dataset.filter = f;
-    document.querySelectorAll(".cal section.past").forEach((s) => s.classList.toggle("open", f === "mine" || s.classList.contains("opened")));
+    document.querySelectorAll(".cal section.past").forEach((s) => s.classList.toggle("open", f === "mine" || !!q || s.classList.contains("opened")));
     document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === f)));
     let any = false;
     document.querySelectorAll(".cal section").forEach((s) => {
       let n = 0;
       s.querySelectorAll("li.row").forEach((li) => {
-        const show = f === "all" || (f === "mine" ? watch.has(li.dataset.id) : li.dataset.kind === f);
+        const show = (f === "all" || (f === "mine" ? watch.has(li.dataset.id) : li.dataset.kind === f))
+          && (!q || (" " + norm(li.querySelector(".t").textContent)).includes(" " + q));
         li.hidden = !show; n += show;
       });
       s.hidden = !n; any ||= n > 0;
+      const c = s.querySelector("h2 small");
+      if (c) { c.dataset.all ??= c.textContent; c.textContent = f === "all" && !q ? c.dataset.all : n; }
     });
-    const empty = document.querySelector(".empty");
-    if (empty && document.querySelector(".cal")) empty.hidden = any;
+    const empty = document.querySelector(".empty"), nohit = document.querySelector(".nohit");
+    if (empty && document.querySelector(".cal")) empty.hidden = any || !!q;
+    if (nohit) { nohit.hidden = any || !q; nohit.querySelector("[data-q]").textContent = box.value; }
+    document.querySelectorAll(".trend, .promo-wrap").forEach((el) => el.toggleAttribute("hidden", !!q));
     ls.set("sic-filter", f);
   };
   document.querySelectorAll("[data-showall]").forEach((b) => b.addEventListener("click", () => b.closest("section").classList.add("open", "opened")));
@@ -95,6 +103,12 @@
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => view(b.dataset.view)));
     filter(ls.get("sic-filter", "all"));
     view(ls.get("sic-view", "grid") === "list" ? "list" : "grid");
+    const run = () => { q = norm(box.value); filter(document.body.dataset.filter); };
+    box.addEventListener("input", run);
+    box.form.addEventListener("submit", (ev) => { ev.preventDefault(); box.blur(); run(); });
+    const p = new URLSearchParams(location.search).get("q");
+    if (p) { box.value = p; run(); }
+    if (location.hash === "#search" || p) box.focus();
   }
 
   // My list: drawn from /data/list.json.

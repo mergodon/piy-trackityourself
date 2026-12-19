@@ -46,6 +46,56 @@ def trending(items):
     return f'<section class="trend"><h2>Trending now</h2><ul class="cards">{"".join(cards)}</ul></section>' if cards else ""
 
 
+PARTS = (("views", "Wikipedia views this week", 60), ("growth", "Growth on the week before", 15), ("tmdb", "On TMDB trending", 10),
+         ("searches", "Trending today in US searches", 10), ("tiktok", "Talk on TikTok", 5))
+
+
+def interest(t):
+    """The title's interest: our score, its rank, a graph of 14 days of Wikipedia views (SVG, drawn here: no script),
+    and the points of each input. Only our own numbers and Wikimedia's (CC0); never a SerpApi number."""
+    g = SIG.get(t["id"])
+    if not g or "score" not in g: return ""
+    n = SIG.get("_meta", {}).get("titles") or len(SIG) - 1
+    out = [f'<div class="score"><span class="num"><b>{g["score"]:.0f}</b>/100</span><p>Interest score<br><small>#{g["rank"]} of {n} titles this week</small></p></div>']
+    v, until = g.get("views"), SIG.get("_meta", {}).get("views_until")
+    if v and until and len(v) == 14 and max(v):
+        end = dt.date.fromisoformat(until)
+        days = [end - dt.timedelta(13 - k) for k in range(14)]
+        W, H, top, bot = 360, 150, 22, 20   # about the width of a phone, so the text stays readable
+        bw, top_v = W / 14, max(v)
+        bars = []
+        for k, (d, x) in enumerate(zip(days, v)):
+            h = (H - top - bot) * x / top_v
+            bars.append(f'<rect class="{"now" if k >= 7 else "before"}" x="{k * bw + 2:.1f}" y="{H - bot - h:.1f}" width="{bw - 4:.1f}" height="{h:.1f}" rx="3">'
+                        f'<title>{d:%a %-d %b}: {x:,} views</title></rect>')
+        marks = []
+        for ev in t["events"]:
+            d = dt.date.fromisoformat(ev["date"])
+            if days[0] <= d <= end:
+                x = (d - days[0]).days * bw + bw / 2
+                marks.append(f'<line class="rel" x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{H - bot}"/>'
+                             f'<text class="rel" x="{x:.1f}" y="{top - 9}" text-anchor="{"end" if x > W * .8 else "middle"}">{e(ev["label"])}</text>')
+        labels = (f'<text x="0" y="{H - 4}">{days[0]:%-d %b}</text><text x="{W / 2:.0f}" y="{H - 4}" text-anchor="middle">{days[7]:%-d %b}</text>'
+                  f'<text x="{W}" y="{H - 4}" text-anchor="end">{end:%-d %b}</text>'
+                  f'<text x="0" y="11">peak {short_num(top_v)} a day</text>')
+        growth = g["growth"]
+        trend = (f"{growth:.1f} times the week before" if growth >= 1.15 else f"down {100 - growth * 100:.0f}% on the week before" if growth <= .87
+                 else "about the same as the week before")
+        out.append(f'<figure class="chart"><svg viewBox="0 0 {W} {H}" role="img" aria-label="Wikipedia views a day, the last 14 days">'
+                   f'{"".join(bars)}{"".join(marks)}{labels}</svg>'
+                   f'<figcaption><b>{g["views7"]:,}</b> Wikipedia views in the last 7 days, {trend}. '
+                   f'<span class="key"><i class="before"></i>week before <i class="now"></i>last 7 days</span></figcaption></figure>')
+    else:
+        out.append('<p class="small">No Wikipedia article yet, so no graph. The score uses the other signals.</p>')
+    p = g.get("parts") or {}
+    rows = "".join(f'<li><span>{e(name)}</span><span class="m"><i style="width:{100 * p.get(k, 0) / mx:.0f}%"></i></span><b>{p.get(k, 0):.0f}<small>/{mx}</small></b></li>'
+                   for k, name, mx in PARTS)
+    out.append(f'<details class="parts"><summary>How the score is made</summary><ul>{rows}</ul>'
+               '<p class="small">Our own score, made every night. Sources: Wikipedia page views (Wikimedia), TMDB trending, '
+               'US search trends and TikTok. <a href="/about#interest">More</a></p></details>')
+    return f'<section class="interest" id="interest"><h2>Interest</h2>{"".join(out)}</section>'
+
+
 def fmt_long(d):
     return dt.date.fromisoformat(d).strftime("%A %-d %B %Y")
 
@@ -74,7 +124,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None):
 <body>
 <header class="bar">
   <a class="brand" href="/"><img src="/img/icon.svg" alt="" width="28" height="28"><span>{NAME}</span></a>
-  <nav><a href="/">Calendar</a><a href="/my" data-my>My list</a><a href="/about">About</a></nav>
+  <nav><a class="find" href="/#search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a><a href="/">Calendar</a><a href="/my" data-my>My list</a><a href="/about">About</a></nav>
 </header>
 <main>
 {body}
@@ -152,7 +202,7 @@ PROMO = (f'<li class="promo" data-piy-made><a href="{e(PIY + "&utm_content=list"
 
 def index(items, today, origin):
     evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
-    parts, jump, n = [], [], 0
+    parts, jump, n = [], [], 0   # n: titles so far; the PIY card goes after the group that passes 3
     for h, rows in buckets(evs, today):
         past = h == "Just out"
         if past:   # the last week: the best known first, and only the first few until "Show all"
@@ -174,6 +224,9 @@ def index(items, today, origin):
   <h1>{TAGLINE}</h1>
   <p>New series, new seasons, cinema and streaming dates in the US for the next four months. Elsewhere most dates are the same or close.
     Tap the star to keep a title on your list.</p>
+  <form class="search" role="search" action="/" method="get"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="search" type="search" name="q" placeholder="Search a series or film" aria-label="Search a series or film" autocomplete="off" enterkeyhint="search">
+  </form>
 </div>
 <div class="tools">
   <div class="toolrow">
@@ -192,10 +245,14 @@ def index(items, today, origin):
 </div>
 {trending(items)}
 <div class="cal grid">{''.join(parts)}</div>
-<p class="empty" hidden>Nothing here yet. Tap the star on a title to add it to your list.</p>"""
+<p class="empty" hidden>Nothing here yet. Tap the star on a title to add it to your list.</p>
+<p class="nohit" hidden>No title on the calendar matches <b data-q></b>. The calendar has new series, new seasons and films of the next four months.
+  <button type="button" class="reqbtn" data-request>Request a feature</button></p>"""
     return page(f"Upcoming series and film release dates | {NAME}", "New series, season premieres and film releases for the next four months in "
                 "one calendar: cinema, digital and streaming dates in the US. Free, no account, no ads.", "/", body, origin,
-                ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/"}])
+                ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/",
+                     "potentialAction": {"@type": "SearchAction", "target": origin.rstrip("/") + "/?q={search_term_string}",
+                                         "query-input": "required name=search_term_string"}}])
 
 
 def title_page(t, items, origin):
@@ -229,6 +286,7 @@ def title_page(t, items, origin):
     if g.get("trending_now"): facts.insert(0, ("Now", "Trending today in US searches"))
     if g.get("views7") and g.get("article"):
         facts.append(("Interest", f'{g["views7"]:,} Wikipedia views in the last 7 days'))
+    if g.get("article"):
         links.append(f'<a href="https://en.wikipedia.org/wiki/{e(g["article"])}" rel="noopener">Wikipedia</a>')
     dl = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts)
     news = "".join(f'<li><a href="{e(n["link"])}" rel="noopener nofollow">{e(n["title"])}</a> <small>{e(n["source"])}'
@@ -247,10 +305,11 @@ def title_page(t, items, origin):
     <p class="links">{' &middot; '.join(links)}</p>
   </div>
 </article>
+{interest(t)}
 {prov}
 {f'<section class="news"><h2>In the news</h2><ul>{news}</ul></section>' if news else ''}
 {f'<section class="near"><h2>Also coming that week</h2><ul class="cards">{more}</ul></section>' if more else ''}"""
-    grp = buckets([(t, t["events"][0])], TODAY[0])[0][0]
+    grp = buckets([(t, t["events"][0])], TODAY[0])[0][0] if t in items else "Just out"
     body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Calendar</a> &rsaquo; <a href="/#{slug(grp)}">{e(grp)}</a></nav>' + body
     when = fmt_long(first)
     desc = f"{t['title']} release date: {label.lower()} on {when}. {t['summary'][:140]}".strip()
@@ -292,6 +351,7 @@ def main():
     ap.add_argument("data"); ap.add_argument("out")
     ap.add_argument("--origin", default=os.environ.get("SIC_ORIGIN", "http://localhost"))
     ap.add_argument("--signals", help="tools/signals.py output; without it there is no Trending row")
+    ap.add_argument("--archive", help="tools/archive.py output: titles that left the calendar keep their page (not in the calendar)")
     a = ap.parse_args()
     d = json.load(open(a.data))
     items, today = d["items"], dt.date.fromisoformat(d["generated"][:10])   # the snapshot's day, never the clock
@@ -310,16 +370,18 @@ def main():
     write(f"{a.out}/404.html", page(f"Not found | {NAME}", "This page is not on the calendar.", "/404", body("_404.html"), a.origin))
     write(f"{a.out}/index.html", index(items, today, a.origin))
     write(f"{a.out}/my.html", my(a.origin))
-    for t in items:
+    now = {t["id"] for t in items}
+    old = [t for i, t in sorted(json.load(open(a.archive)).items()) if i not in now] if a.archive else []
+    for t in items + old:   # an archived title: its page, its sitemap line; never a calendar row
         write(f"{a.out}{t['path']}.html", title_page(t, items, a.origin))
     lite = [{k: t[k] for k in ("id", "kind", "title", "path", "poster", "genres", "network", "rank")}
             | {"where": where(t), "events": t["events"]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
-    urls = ["/", "/about"] + [t["path"] for t in items]
+    urls = ["/", "/about"] + [t["path"] for t in items + old]
     write(f"{a.out}/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
           + "".join(f"<url><loc>{e(a.origin.rstrip('/') + u)}</loc><lastmod>{today}</lastmod></url>\n" for u in urls) + "</urlset>\n")
     write(f"{a.out}/robots.txt", f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {a.origin.rstrip('/')}/sitemap.xml\n")
-    print(f"built {a.out}: {len(items)} title pages, data from {d['generated']}", file=sys.stderr)
+    print(f"built {a.out}: {len(items) + len(old)} title pages ({len(old)} archived), data from {d['generated']}", file=sys.stderr)
 
 
 if __name__ == "__main__":

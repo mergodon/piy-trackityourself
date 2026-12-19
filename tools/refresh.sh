@@ -29,11 +29,12 @@ PREV=$(ls var/snapshots/*.json | grep -v "/$DAY.json" | sort | tail -1 || true)
 echo "2 check ${PREV:-(first snapshot)}"
 python3 -I tools/check.py "var/snapshots/$DAY.json" $PREV
 cp "var/snapshots/$DAY.json" var/data/releases.json
+python3 -I tools/archive.py var/data/releases.json var/data/archive.json   # released titles keep their page
 ls var/snapshots/*.json | sort | head -n -7 | xargs -r rm --   # keep the newest 7
 echo "3 signals ($SERP)"
 python3 -I tools/signals.py var/data/releases.json var/data/signals.json --serpapi "$SERP"
 echo "4 build"
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --origin "${SIC_ORIGIN:-http://192.168.172.11:11011}"
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --origin "${SIC_ORIGIN:-http://192.168.172.11:11011}"
 echo "5 test"
 npx playwright test --reporter=line
 echo "6 deploy"

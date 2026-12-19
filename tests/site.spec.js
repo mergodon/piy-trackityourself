@@ -144,3 +144,37 @@ test("views: posters or a list, remembered; group chips; schema.org on a title",
   expect(ld[0].name).toBe(t.title);
   await expect(page.locator(".crumbs a").first()).toHaveAttribute("href", "/");
 });
+
+test("search: filters as you type, says when nothing matches, works from ?q=", async ({ page }) => {
+  await page.goto("/");
+  const shown = () => page.locator("li.row").filter({ visible: true }).count();
+  const all = await shown();
+  await page.fill("#search", "avengers");
+  await expect.poll(shown).toBeGreaterThanOrEqual(1);
+  expect(await shown()).toBeLessThan(all);
+  for (const t of await page.locator("li.row:visible .t").allTextContents()) expect(t.toLowerCase()).toContain("avengers");
+  await expect(page.locator("li.promo")).toBeHidden();   // no promotion inside search results
+  await page.fill("#search", "zzqx no such title");
+  await expect(page.locator(".nohit")).toBeVisible();
+  await page.fill("#search", "");
+  await expect.poll(shown).toBe(all);
+  await page.goto("/?q=Avengers");
+  await expect(page.locator("#search")).toHaveValue("Avengers");
+  await expect(page.locator("li.row:visible").first()).toContainText(/avengers/i);
+  await page.click(".bar a.find");
+  await expect(page.locator("#search")).toBeFocused();
+  await noOverflow(page);
+});
+
+test("interest: score, rank, the 14-day graph and its parts on a top title", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".trend .cards li a").first().click();
+  const box = page.locator("section.interest");
+  await expect(box.locator(".score b")).toHaveText(/^\d{1,3}$/);
+  await expect(box.locator(".score")).toContainText(/#1 of \d+ titles/);
+  await expect(box.locator(".chart rect")).toHaveCount(14);
+  await expect(box.locator(".chart figcaption")).toContainText("Wikipedia views in the last 7 days");
+  await box.locator("summary").click();
+  await expect(box.locator(".parts li")).toHaveCount(5);
+  await noOverflow(page);
+});

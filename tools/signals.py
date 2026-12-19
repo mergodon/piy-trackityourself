@@ -17,6 +17,7 @@ Every SerpApi call is one line in var/serpapi-log.jsonl ({at, engine, q}): the c
 
 The score (0-100) is ours: 60 x the percentile of 7-day Wikipedia views, 15 x the percentile of their growth over the 7
 days before, 10 for TMDB trending, 10 for a Trending Now match, 5 x the percentile of TikTok plays (when known).
+Each title keeps its "parts" (the points of each input) and its "rank" (1 = the highest score), for the title page.
 YouTube numbers are never an input (YouTube's developer policies forbid derived metrics).
 """
 import argparse, datetime as dt, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
@@ -172,9 +173,12 @@ def main():
         p7 = pct({i: s["views7"] for i, s in sig.items()})
         pg = pct({i: s["growth"] for i, s in sig.items()})
         pt = pct({i: s["tiktok"] for i, s in sig.items()}) if with_tiktok else {}
-        for i, s in sig.items():
-            s["score"] = round(60 * p7[i] * (s["views7"] is not None) + 15 * pg[i] * (s["growth"] is not None)
-                               + 10 * s["tmdb_trending"] + 10 * bool(s["trending_now"]) + 5 * pt.get(i, 0), 1)
+        for i, s in sig.items():   # parts: the points of each input, so a page can show where the score comes from
+            s["parts"] = {"views": round(60 * p7[i] * (s["views7"] is not None), 1), "growth": round(15 * pg[i] * (s["growth"] is not None), 1),
+                          "tmdb": 10 * s["tmdb_trending"], "searches": 10 * bool(s["trending_now"]), "tiktok": round(5 * pt.get(i, 0), 1)}
+            s["score"] = round(sum(s["parts"].values()), 1)
+        for n, i in enumerate(sorted(sig, key=lambda i: (-sig[i]["score"], i)), 1):
+            sig[i]["rank"] = n
     score(False)
 
     if a.serpapi == "weekly":
