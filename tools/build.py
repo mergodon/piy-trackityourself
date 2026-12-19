@@ -21,7 +21,7 @@ e = lambda s: html.escape(str(s if s is not None else ""), quote=True)
 
 
 def fmt_day(d):
-    return dt.date.fromisoformat(d).strftime("%a %-d %b")
+    return dt.date.fromisoformat(d).strftime("%a %b %-d")
 
 
 def short_num(n):
@@ -67,7 +67,7 @@ def interest(t):
         for k, (d, x) in enumerate(zip(days, v)):
             h = (H - top - bot) * x / top_v
             bars.append(f'<rect class="{"now" if k >= 7 else "before"}" x="{k * bw + 2:.1f}" y="{H - bot - h:.1f}" width="{bw - 4:.1f}" height="{h:.1f}" rx="3">'
-                        f'<title>{d:%a %-d %b}: {x:,} views</title></rect>')
+                        f'<title>{d:%a %b %-d}: {x:,} views</title></rect>')
         marks = []
         for ev in t["events"]:
             d = dt.date.fromisoformat(ev["date"])
@@ -75,8 +75,8 @@ def interest(t):
                 x = (d - days[0]).days * bw + bw / 2
                 marks.append(f'<line class="rel" x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{H - bot}"/>'
                              f'<text class="rel" x="{x:.1f}" y="{top - 9}" text-anchor="{"end" if x > W * .8 else "middle"}">{e(ev["label"])}</text>')
-        labels = (f'<text x="0" y="{H - 4}">{days[0]:%-d %b}</text><text x="{W / 2:.0f}" y="{H - 4}" text-anchor="middle">{days[7]:%-d %b}</text>'
-                  f'<text x="{W}" y="{H - 4}" text-anchor="end">{end:%-d %b}</text>'
+        labels = (f'<text x="0" y="{H - 4}">{days[0]:%b %-d}</text><text x="{W / 2:.0f}" y="{H - 4}" text-anchor="middle">{days[7]:%b %-d}</text>'
+                  f'<text x="{W}" y="{H - 4}" text-anchor="end">{end:%b %-d}</text>'
                   f'<text x="0" y="11">peak {short_num(top_v)} a day</text>')
         growth = g["growth"]
         trend = (f"{growth:.1f} times the week before" if growth >= 1.15 else f"down {100 - growth * 100:.0f}% on the week before" if growth <= .87
@@ -113,7 +113,7 @@ def seo_title(*forms, n=60):
 
 
 def fmt_long(d):
-    return dt.date.fromisoformat(d).strftime("%A %-d %B %Y")
+    return dt.date.fromisoformat(d).strftime("%A, %B %-d, %Y")
 
 
 def page(title, desc, path, body, origin, og_image="", ld=None, index=True):

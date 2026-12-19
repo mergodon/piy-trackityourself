@@ -43,12 +43,16 @@
   });
 
   // Stars and the Watch button.
-  const paint = () => document.querySelectorAll("[data-watch]").forEach((b) => {
+  const paint = () => {
+    const my = document.querySelector("[data-my]");
+    if (my) my.textContent = watch.size ? `My list (${watch.size})` : "My list";
+    document.querySelectorAll("[data-watch]").forEach((b) => {
     const on = watch.has(b.dataset.watch);
     b.setAttribute("aria-pressed", String(on));
     if (b.classList.contains("star")) b.innerHTML = on ? "&#9733;" : "&#9734;";
     else { b.querySelector(".s").innerHTML = on ? "&#9733;" : "&#9734;"; b.querySelector(".l").textContent = on ? "On my list" : "Watch"; }
-  });
+    });
+  };
   const showCount = (id, n) => document.querySelectorAll(`[data-count="${id}"]`).forEach((el) => {
     el.textContent = n > 0 ? `${n} ${n === 1 ? "person watches" : "people watch"} this` : "";
   });
@@ -120,7 +124,8 @@
       const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const next = (t) => t.events.find((e) => e.date >= today) || t.events[t.events.length - 1];
       const rows = d.items.filter((t) => watch.has(t.id)).sort((a, b) => next(a).date.localeCompare(next(b).date));
-      const fmt = (s) => new Date(day(s)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+      const fmt = (s) => { const o = { timeZone: "UTC" }, x = new Date(day(s));   // "Sun Dec 20", as the build writes it
+        return `${x.toLocaleDateString("en-US", { ...o, weekday: "short" })} ${x.toLocaleDateString("en-US", { ...o, month: "short" })} ${x.getUTCDate()}`; };
       mine.innerHTML = rows.map((t) => { const e = next(t); return `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
         + '<span class="pic">' + (t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>') + '</span>'
         + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub"><b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b> ${esc(t.where)}</span></span>`
@@ -168,7 +173,5 @@
     else location.href = `mailto:contact@promptityourself.com?subject=${encodeURIComponent("See It Coming: feature request")}&body=${encodeURIComponent(ASK)}`;
   });
 
-  const my = document.querySelector("[data-my]");
-  if (my && watch.size) my.textContent = `My list (${watch.size})`;
   countdown(document); paint();
 })();
