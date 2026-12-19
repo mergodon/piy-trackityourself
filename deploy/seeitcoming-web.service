@@ -1,0 +1,10 @@
+[Unit]
+Description=See It Coming dev server (piy-seeitcoming): wrangler dev on devproxy port 11011, local D1
+
+[Service]
+WorkingDirectory=%h/projects/piy-seeitcoming
+ExecStart=%h/.local/share/mise/installs/node/lts/bin/node node_modules/wrangler/bin/wrangler.js dev --ip 0.0.0.0 --port 11011
+Restart=always
+
+[Install]
+WantedBy=default.target

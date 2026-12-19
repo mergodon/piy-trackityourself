@@ -1,0 +1,14 @@
+{
+  // See It Coming: static files from dist/ (tools/build.py) plus the API in worker/index.js.
+  // The domain (routes) and the real D1 database_id come at the first deploy (README "Deploy").
+  "name": "piy-seeitcoming",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*"], "html_handling": "auto-trailing-slash", "not_found_handling": "404-page" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "piy-seeitcoming", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  // A burst brake on the two POSTs, keyed on the IP. period is 10 or 60.
+  "ratelimits": [{ "name": "FORM_LIMIT", "namespace_id": "3101", "simple": { "limit": 60, "period": 60 } }]
+}

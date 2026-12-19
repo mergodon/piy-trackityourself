@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Fetch the release calendar from TVmaze (series) and TMDB (films) into one JSON file.
+
+    TMDB_API_KEY=... python3 -I tools/fetch.py var/data/releases.json [--days-back 7] [--days-ahead 120]
+
+Sources and their rules (README "Sources"): TVmaze is CC BY-SA, TMDB is non-commercial with attribution,
+JustWatch (TMDB watch providers) must be credited. No other site is ever in the data path (no IMDb data,
+no scraping). The output stays in var/ (gitignored): TMDB data never goes into git.
+
+Series: every season premiere (episode 1) in the window, US broadcast plus streaming, of Scripted, Animation
+and Documentary shows in English. Films: the most popular films per month by TMDB, each with its cinema
+and digital dates (US, then GB, CA), the US streaming providers and one YouTube trailer.
+Exit 1 when a request failed for good or a check fails: a half calendar is never written.
+"""
+import argparse, datetime as dt, html, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+UA = "piy-seeitcoming/0.1 (open source release calendar)"
+TAG = re.compile(r"<[^>]+>")
+TV_TYPES = {"Scripted", "Animation", "Documentary"}
+FILM_PAGES_PER_MONTH = 5            # 20 films a page: the 100 most popular films of each month
+CINEMA, DIGITAL = (2, 3), (4,)      # TMDB release types (developer.themoviedb.org/reference/movie-release-dates)
+COUNTRIES = ("US", "GB", "CA")      # a cinema date only from these, US first: no date beats a wrong one
+FAILED = []
+
+
+class Limiter:
+    """At most one request per `gap` seconds, across threads."""
+    def __init__(self, gap): self.gap, self.lock, self.next = gap, threading.Lock(), 0.0
+    def wait(self):
+        with self.lock:
+            now = time.monotonic(); w = max(0.0, self.next - now); self.next = max(now, self.next) + self.gap
+        if w: time.sleep(w)
+
+
+TVMAZE_RL, TMDB_RL = Limiter(0.25), Limiter(0.05)   # TVmaze: 20 per 10 s allowed; TMDB: about 50 a second
+
+
+def get(url, rl, tries=4):
+    """JSON, [] for a 404 (an empty day), or None after the last try (recorded in FAILED)."""
+    for i in range(tries):
+        rl.wait()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=30) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return []
+            time.sleep(2 + 2 * i if e.code == 429 else 1 + i)
+        except Exception:
+            time.sleep(1 + i)
+    FAILED.append(re.sub(r"api_key=[^&]+", "api_key=<key>", url))
+    return None
+
+
+def clean(s):
+    return html.unescape(TAG.sub("", s)).strip() if s else ""
+
+
+def slug(s):
+    s = re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")
+    return s[:60].strip("-") or "title"
+
+
+# ---------------------------------------------------------------- series (TVmaze)
+def fetch_tv(start, end):
+    days = [start + dt.timedelta(d) for d in range((end - start).days + 1)]
+
+    def day(d):
+        ds = d.isoformat()
+        return (get(f"https://api.tvmaze.com/schedule?country=US&date={ds}", TVMAZE_RL) or [],
+                [(e.get("_embedded") or {}).get("show") and dict(e, show=e["_embedded"]["show"])
+                 for e in (get(f"https://api.tvmaze.com/schedule/web?date={ds}", TVMAZE_RL) or [])])
+
+    shows = {}
+    with ThreadPoolExecutor(8) as pool:
+        for bc, web in pool.map(day, days):
+            for ep in bc + [e for e in web if e]:
+                sh = ep.get("show") or {}
+                if ep.get("number") != 1 or not ep.get("airdate") or sh.get("type") not in TV_TYPES:
+                    continue
+                if sh.get("language") != "English":
+                    continue
+                ch = sh.get("webChannel") or sh.get("network") or {}
+                season = ep.get("season") or 1
+                ev = {"date": ep["airdate"], "kind": "series" if season == 1 else "season",
+                      "label": "New series" if season == 1 else f"Season {season}", "season": season}
+                t = shows.setdefault(sh["id"], {
+                    "id": f"tv-{sh['id']}", "kind": "tv", "slug": slug(sh.get("name")), "title": sh.get("name"),
+                    "network": ch.get("name") or "", "country": ((ch.get("country") or {}).get("code") or ""),
+                    "genres": sh.get("genres") or [], "summary": clean(sh.get("summary")),
+                    "poster": ((sh.get("image") or {}).get("medium") or "").replace("http://", "https://"),
+                    "popularity": sh.get("weight") or 0, "rating": (sh.get("rating") or {}).get("average"),
+                    "votes": None, "source": "TVmaze", "source_url": sh.get("url"),
+                    "imdb": (sh.get("externals") or {}).get("imdb"), "trailer": None, "providers": None,
+                    "events": []})
+                if not any(e["season"] == season for e in t["events"]):   # broadcast and web list one premiere twice
+                    t["events"].append(ev)
+    return list(shows.values())
+
+
+# ---------------------------------------------------------------- films (TMDB)
+def tmdb(path, **params):
+    params["api_key"] = os.environ["TMDB_API_KEY"]
+    return get(f"https://api.themoviedb.org/3{path}?{urllib.parse.urlencode(params)}", TMDB_RL)
+
+
+def months(start, end):
+    y, m = start.year, start.month
+    while dt.date(y, m, 1) <= end:
+        first, nxt = dt.date(y, m, 1), dt.date(y + (m == 12), m % 12 + 1, 1)
+        yield max(first, start), min(nxt - dt.timedelta(1), end)
+        y, m = nxt.year, nxt.month
+
+
+def film_dates(det):
+    by = {c["iso_3166_1"]: c.get("release_dates") or [] for c in (det.get("release_dates") or {}).get("results", [])}
+    first = lambda cc, want: min((r["release_date"][:10] for r in by.get(cc, []) if r.get("type") in want and r.get("release_date")), default=None)
+    out = []
+    for kind, label, want, ccs in (("cinema", "In cinemas", CINEMA, COUNTRIES),
+                                   ("digital", "Digital", DIGITAL, COUNTRIES + tuple(sorted(by)))):
+        d = next((x for x in (first(cc, want) for cc in ccs) if x), None)
+        if d: out.append({"date": d, "kind": kind, "label": label})
+    return out
+
+
+def film(m):
+    det = tmdb(f"/movie/{m['id']}", append_to_response="release_dates,videos,watch/providers", language="en-US")
+    if not isinstance(det, dict): return None   # failed (in FAILED) or a 404 ([]): leave it out
+    events = film_dates(det)
+    if not events: return None                 # no dated release in our countries: not on the calendar
+    vids = [v for v in (det.get("videos") or {}).get("results", []) if v.get("site") == "YouTube" and v.get("type") == "Trailer"]
+    vids.sort(key=lambda v: (not v.get("official"), v.get("published_at") or ""))
+    us = ((det.get("watch/providers") or {}).get("results") or {}).get("US") or {}
+    names = lambda k: [p["provider_name"] for p in sorted(us.get(k) or [], key=lambda p: p.get("display_priority", 99))][:6]
+    pcs = det.get("production_countries") or []
+    return {"id": f"movie-{m['id']}", "kind": "movie", "slug": slug(det.get("title")), "title": det.get("title"),
+            "network": "", "country": pcs[0]["iso_3166_1"] if pcs else "",
+            "genres": [g["name"] for g in det.get("genres") or []], "summary": det.get("overview") or "",
+            "poster": f"https://image.tmdb.org/t/p/w342{det['poster_path']}" if det.get("poster_path") else "",
+            "popularity": det.get("popularity") or 0, "rating": det.get("vote_average") or None,
+            "votes": det.get("vote_count") or 0, "runtime": det.get("runtime") or None,
+            "language": det.get("original_language") or "",
+            "source": "TMDB", "source_url": f"https://www.themoviedb.org/movie/{m['id']}", "imdb": det.get("imdb_id"),
+            "trailer": vids[0]["key"] if vids else None,
+            "providers": {"stream": names("flatrate"), "rent": names("rent"), "buy": names("buy")} if us else None,
+            "events": events}
+
+
+def fetch_films(start, end):
+    stubs, seen = [], set()
+    for a, b in months(start - dt.timedelta(60), end):   # a film's digital date comes weeks after its cinema date
+        for page in range(1, FILM_PAGES_PER_MONTH + 1):
+            res = tmdb("/discover/movie", sort_by="popularity.desc", include_adult="false", language="en-US",
+                       **{"primary_release_date.gte": a.isoformat(), "primary_release_date.lte": b.isoformat(), "page": page})
+            if res is None: break
+            for m in res.get("results", []):
+                if m["id"] not in seen: seen.add(m["id"]); stubs.append(m)
+            if page >= res.get("total_pages", 1): break
+    with ThreadPoolExecutor(8) as pool:
+        return [f for f in pool.map(film, stubs) if f]
+
+
+# ---------------------------------------------------------------- rank, window, checks
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--days-back", type=int, default=7)
+    ap.add_argument("--days-ahead", type=int, default=120)
+    a = ap.parse_args()
+    if not os.environ.get("TMDB_API_KEY"): sys.exit("TMDB_API_KEY is not set (README \"Run it\")")
+    today = dt.date.today()
+    start, end = today - dt.timedelta(a.days_back), today + dt.timedelta(a.days_ahead)
+    items = fetch_tv(start, end) + fetch_films(start, end)
+    for t in items:   # only the events inside the window; the title stays when one is left
+        t["events"] = sorted((e for e in t["events"] if start.isoformat() <= e["date"] <= end.isoformat()), key=lambda e: e["date"])
+    items = [t for t in items if t["events"]]
+    # Films: English-language ones, like the series (the PoC audience). A big film in another language still gets in.
+    pop = sorted(t["popularity"] for t in items if t["kind"] == "movie")
+    top = pop[int(len(pop) * 0.9)] if pop else 0
+    items = [t for t in items if t["kind"] == "tv" or t.get("language") == "en" or t["popularity"] >= top]
+    # TVmaze weight (0-100) and TMDB popularity are two scales: rank each as a percentile inside its own kind
+    for kind in ("tv", "movie"):
+        xs = sorted((t for t in items if t["kind"] == kind), key=lambda t: t["popularity"])
+        for i, t in enumerate(xs): t["rank"] = round(100 * (i + 1) / len(xs))
+    seen_paths = {}
+    for t in sorted(items, key=lambda t: t["id"]):     # two titles with one name get the id in the path
+        p = f"/{'tv' if t['kind'] == 'tv' else 'movie'}/{t['slug']}"
+        t["path"] = p if p not in seen_paths else f"{p}-{t['id'].split('-')[1]}"
+        seen_paths[t["path"]] = 1
+    n_tv, n_film = sum(t["kind"] == "tv" for t in items), sum(t["kind"] == "movie" for t in items)
+    print(f"{start}..{end}: {n_tv} series, {n_film} films, {len(FAILED)} failed requests", file=sys.stderr)
+    if FAILED:
+        print("\n".join(FAILED[:10]), file=sys.stderr); sys.exit(1)
+    if n_tv < 40 or n_film < 60:                 # far below every normal run: a source changed, do not publish it
+        sys.exit(f"too few titles ({n_tv} series, {n_film} films): not written")
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+    tmp = a.out + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                   "from": start.isoformat(), "to": end.isoformat(), "items": items}, f, ensure_ascii=False)
+    os.replace(tmp, a.out)
+
+
+if __name__ == "__main__":
+    main()

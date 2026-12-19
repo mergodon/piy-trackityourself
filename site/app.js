@@ -1,0 +1,118 @@
+// See It Coming: the one script of every page. No cookies, no third party.
+// localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-filter, piy-strip-closed.
+// The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
+(() => {
+  const ls = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: nothing kept */ } },
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  let voter = ls.get("sic-voter", "");
+  if (!/^[a-f0-9]{32}$/.test(voter)) {
+    voter = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    ls.set("sic-voter", voter);
+  }
+  const first = ls.get("sic-first", today);
+  ls.set("sic-first", first);
+  const watch = new Set(ls.get("sic-watch", []));
+  const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+  // One count per page view: the path, and whether this browser came on an earlier day. Nothing that names a person.
+  post("/api/hit", { path: location.pathname, returning: first < today });
+
+  // Prompt It Yourself strip above the bar. One tap closes it for a day.
+  const closed = Number(ls.get("piy-strip-closed", 0)) || 0;
+  const bar = document.querySelector("header.bar");
+  if (bar && Date.now() - closed > 864e5) {
+    bar.insertAdjacentHTML("beforebegin", '<div class="piy-strip" role="complementary" aria-label="How this site was made">'
+      + '<a href="https://promptityourself.com/?utm_source=seeitcoming&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=strip" target="_blank" rel="noopener" data-piy-promo>'
+      + '<img src="/img/piy-tile.svg" alt="" width="22" height="22"><span>This site was prompted. Want to learn it for free?</span></a>'
+      + '<button type="button" aria-label="Close" title="Close">&times;</button></div>');
+    const strip = bar.previousElementSibling;
+    strip.querySelector("button").addEventListener("click", () => { ls.set("piy-strip-closed", Date.now()); strip.remove(); });
+  }
+
+  // "in 3 days", drawn here so a page built last night is still right today.
+  const day = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  const countdown = (root) => root.querySelectorAll(".cd[data-date]").forEach((el) => {
+    const n = Math.round((day(el.dataset.date) - day(today)) / 864e5);
+    el.textContent = n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
+    el.classList.toggle("soon", n >= 0 && n <= 7);
+  });
+
+  // Stars and the Watch button.
+  const paint = () => document.querySelectorAll("[data-watch]").forEach((b) => {
+    const on = watch.has(b.dataset.watch);
+    b.setAttribute("aria-pressed", String(on));
+    if (b.classList.contains("star")) b.innerHTML = on ? "&#9733;" : "&#9734;";
+    else { b.querySelector(".s").innerHTML = on ? "&#9733;" : "&#9734;"; b.querySelector(".l").textContent = on ? "On my list" : "Watch"; }
+  });
+  const showCount = (id, n) => document.querySelectorAll(`[data-count="${id}"]`).forEach((el) => {
+    el.textContent = n > 0 ? `${n} ${n === 1 ? "person watches" : "people watch"} this` : "";
+  });
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-watch]");
+    if (!b) return;
+    ev.preventDefault();
+    const id = b.dataset.watch, on = !watch.has(id);
+    on ? watch.add(id) : watch.delete(id);
+    ls.set("sic-watch", [...watch]);
+    paint();
+    if (document.body.dataset.filter === "mine") filter("mine");
+    const r = await post("/api/watch", { id, voter, on });
+    if (r) showCount(id, r.count);
+  });
+
+  // Calendar filters.
+  const filter = (f) => {
+    document.body.dataset.filter = f;
+    document.querySelectorAll(".cal section.past").forEach((s) => s.classList.toggle("open", f === "mine" || s.classList.contains("opened")));
+    document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === f)));
+    let any = false;
+    document.querySelectorAll(".cal section").forEach((s) => {
+      let n = 0;
+      s.querySelectorAll("li.row").forEach((li) => {
+        const show = f === "all" || (f === "mine" ? watch.has(li.dataset.id) : li.dataset.kind === f);
+        li.hidden = !show; n += show;
+      });
+      s.hidden = !n; any ||= n > 0;
+    });
+    const empty = document.querySelector(".empty");
+    if (empty && document.querySelector(".cal")) empty.hidden = any;
+    ls.set("sic-filter", f);
+  };
+  document.querySelectorAll("[data-showall]").forEach((b) => b.addEventListener("click", () => b.closest("section").classList.add("open", "opened")));
+  if (document.querySelector(".cal")) {
+    document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => filter(b.dataset.filter)));
+    filter(ls.get("sic-filter", "all"));
+  }
+
+  // My list: drawn from /data/list.json.
+  const mine = document.getElementById("mine");
+  if (mine) {
+    fetch("/data/list.json").then((r) => r.json()).then((d) => {
+      const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const next = (t) => t.events.find((e) => e.date >= today) || t.events[t.events.length - 1];
+      const rows = d.items.filter((t) => watch.has(t.id)).sort((a, b) => next(a).date.localeCompare(next(b).date));
+      const fmt = (s) => new Date(day(s)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+      mine.innerHTML = rows.map((t) => { const e = next(t); return `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
+        + (t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>')
+        + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub"><b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b> ${esc(t.where)}</span></span>`
+        + `<span class="when"><time datetime="${esc(e.date)}">${fmt(e.date)}</time><span class="cd" data-date="${esc(e.date)}"></span></span></a>`
+        + `<button type="button" class="star" data-watch="${esc(t.id)}" aria-pressed="true">&#9733;</button></li>`; }).join("");
+      document.querySelector(".empty").hidden = rows.length > 0;
+      countdown(mine); paint();
+    });
+  }
+
+  // A title page shows how many people watch it.
+  const art = document.querySelector("article.title[data-id]");
+  if (art) fetch(`/api/watch?ids=${encodeURIComponent(art.dataset.id)}`).then((r) => (r.ok ? r.json() : null))
+    .then((d) => d && showCount(art.dataset.id, d.counts[art.dataset.id] || 0)).catch(() => {});
+
+  const my = document.querySelector("[data-my]");
+  if (my && watch.size) my.textContent = `My list (${watch.size})`;
+  countdown(document); paint();
+})();

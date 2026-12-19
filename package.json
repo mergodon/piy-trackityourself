@@ -1,0 +1,15 @@
+{
+  "name": "piy-seeitcoming",
+  "private": true,
+  "description": "See It Coming: one calendar of new series and films (TVmaze + TMDB), a Cloudflare Worker",
+  "license": "MIT",
+  "scripts": {
+    "build": "python3 -I tools/build.py var/data/releases.json dist",
+    "dev": "wrangler dev --ip 0.0.0.0 --port ${PORT:-11011}",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "wrangler": "^4"
+  }
+}

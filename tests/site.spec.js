@@ -1,0 +1,85 @@
+// The PoC's promises: the calendar lists both kinds, the filters work, a star survives a reload and is counted,
+// every page credits its sources and carries the Prompt It Yourself promotion, and nothing overflows a phone.
+const { test, expect } = require("@playwright/test");
+
+const noOverflow = async (page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+test("calendar: both kinds, filters, promotion, credits", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("h1")).toHaveText("New series and films, one calendar.");
+  const tv = page.locator('li.row[data-kind="tv"]'), film = page.locator('li.row[data-kind="movie"]');
+  expect(await tv.count()).toBeGreaterThan(30);
+  expect(await film.count()).toBeGreaterThan(30);
+  const shown = (l) => l.filter({ visible: true }).count();
+  await page.click('[data-filter="tv"]');
+  await expect.poll(() => shown(film)).toBe(0);
+  expect(await shown(tv)).toBeGreaterThan(30);
+  await page.click('[data-filter="all"]');
+  expect(await shown(film)).toBeGreaterThan(30);
+  // "Just out": the first five, then all of them after "Show all"
+  const past = page.locator("section.past li.row");
+  expect(await shown(past)).toBe(5);
+  await page.click("[data-showall]");
+  expect(await shown(past)).toBe(await past.count());
+  await expect(page.locator(".piy-strip a[data-piy-promo]")).toHaveAttribute("href", /utm_source=seeitcoming/);
+  await expect(page.locator("li.promo a[data-piy-promo]")).toHaveCount(1);
+  await expect(page.locator("footer")).toContainText("TVmaze");
+  await expect(page.locator("footer")).toContainText("TMDB");
+  await expect(page.locator("footer")).toContainText("JustWatch");
+  await expect(page.locator(".cd").first()).not.toBeEmpty();   // the countdown is drawn
+  await noOverflow(page);
+});
+
+test("strip closes for a day", async ({ page }) => {
+  await page.goto("/");
+  await page.click(".piy-strip button");
+  await expect(page.locator(".piy-strip")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".piy-strip")).toHaveCount(0);
+});
+
+test("star a title: on the list after a reload, counted on its page", async ({ page }) => {
+  await page.goto("/");
+  const row = page.locator('li.row[data-kind="movie"]').first();
+  const id = await row.getAttribute("data-id");
+  await row.locator("button.star").click();
+  await expect(row.locator("button.star")).toHaveAttribute("aria-pressed", "true");
+  await page.click('[data-filter="mine"]');
+  await expect(page.locator(`li.row[data-id="${id}"]`).first()).toBeVisible();
+  await expect(page.locator('li.row[data-kind="movie"]:visible')).toHaveCount(await page.locator(`li.row[data-id="${id}"]`).count());
+  await page.goto("/my");
+  await expect(page.locator(`#mine li[data-id="${id}"]`)).toBeVisible();
+  await page.click(`#mine li[data-id="${id}"] a`);
+  await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(`[data-count="${id}"]`)).toHaveText(/1 person watches this|\d+ people watch this/);
+  await page.click(".watchbtn");
+  await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "false");
+  await page.goto("/my");
+  await expect(page.locator(".empty")).toBeVisible();
+});
+
+test("title pages: a series and a film, with dates and credits", async ({ page, request }) => {
+  const list = await (await request.get("/data/list.json")).json();
+  for (const kind of ["tv", "movie"]) {
+    const t = list.items.find((x) => x.kind === kind);
+    await page.goto(t.path);
+    await expect(page.locator("h1")).toHaveText(t.title);
+    await expect(page.locator(".events li").first()).toContainText(t.events[0].label);
+    await expect(page.locator(".links a").last()).toHaveAttribute("href", /tvmaze\.com|themoviedb\.org|imdb\.com/);
+    await noOverflow(page);
+  }
+});
+
+test("about: TMDB logo and notice, privacy", async ({ page }) => {
+  await page.goto("/about");
+  await expect(page.locator("img.tmdb")).toBeVisible();
+  await expect(page.locator("#sources ~ p").first()).toContainText("not endorsed, certified, or otherwise approved by TMDB");
+  await expect(page.locator("#privacy")).toBeVisible();
+});
+
+test("unknown page: 404 with a way back", async ({ page }) => {
+  const r = await page.goto("/tv/no-such-show");
+  expect(r.status()).toBe(404);
+  await expect(page.locator('main a[href="/"]')).toBeVisible();
+});
