@@ -87,7 +87,7 @@
     });
     const empty = document.querySelector(".empty"), nohit = document.querySelector(".nohit");
     if (empty && document.querySelector(".cal")) empty.hidden = any || !!q;
-    if (nohit) { nohit.hidden = any || !q; nohit.querySelector("[data-q]").textContent = box.value; }
+    if (nohit && box) { nohit.hidden = any || !q; nohit.querySelector("[data-q]").textContent = box.value; }
     document.querySelectorAll(".trend, .promo-wrap").forEach((el) => el.toggleAttribute("hidden", !!q));
     ls.set("sic-filter", f);
   };
@@ -98,11 +98,13 @@
     document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
     ls.set("sic-view", v);
   };
-  if (document.querySelector(".cal")) {
-    document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => filter(b.dataset.filter)));
+  if (document.querySelector(".cal")) {   // the calendar, and every topic page (no filters, no search there)
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => view(b.dataset.view)));
-    filter(ls.get("sic-filter", "all"));
     view(ls.get("sic-view", "grid") === "list" ? "list" : "grid");
+  }
+  if (box) {
+    document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => filter(b.dataset.filter)));
+    filter(ls.get("sic-filter", "all"));
     const run = () => { q = norm(box.value); filter(document.body.dataset.filter); };
     box.addEventListener("input", run);
     box.form.addEventListener("submit", (ev) => { ev.preventDefault(); box.blur(); run(); });

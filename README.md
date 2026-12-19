@@ -38,6 +38,15 @@ the build, no script), and the points of each input (`parts` in signals.json; /a
 `tools/archive.py` keeps every title ever in a snapshot (`var/data/archive.json`, 180 days after it was last seen: the
 TMDB cache limit). A title that left the calendar keeps its page and its sitemap line, so a found page never turns 404.
 
+## Topic pages and SEO
+
+`tools/build.py` makes a topic page wherever the data has 5 titles or more (`hub_list`): intent pages (`/this-week`,
+`/next-week`, `/movies/in-theaters`, `/movies/streaming`, `/series/new`, `/series/returning`, `/most-anticipated`), one
+per month (`/releases/<month-year>`), per US streaming service (`/streaming/<service>`) and per genre (`/genre/<genre>`).
+Each has its own h1, an intro from the data, ItemList and breadcrumb JSON-LD, and links to the others; a title page links
+to its topic pages. `tools/seo_check.py dist` checks every page (title <= 60, description 50-160, one h1, canonical,
+JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on a fault. /my and /404 are noindex.
+
 ## Nightly release
 
 `tools/refresh.sh` (deploy/seeitcoming-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept)

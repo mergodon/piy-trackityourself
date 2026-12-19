@@ -181,3 +181,16 @@ dt{color:var(--mute)}dd{margin:0}
 .search input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,58,79,.15)}
 .search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:2.2}
 .bar nav a.find{display:flex;align-items:center}.bar nav a.find svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4}
+
+/* Topic pages and the links to them */
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.quick a,.browse p a,.more-pages a{display:inline-block;padding:5px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--blue);font-weight:700;font-size:13.5px;text-decoration:none}
+.quick a:hover,.browse p a:hover,.more-pages a:hover{border-color:var(--blue)}
+.browse{margin-top:36px;padding-top:8px;border-top:1px solid var(--line)}
+.browse h2,.more-pages h2{font-size:18px}.browse h3{font-size:13.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);margin:16px 0 8px}
+.browse p,.more-pages p{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.browse a[aria-current]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.more-pages{margin-top:24px}
+.hub .toolrow{align-items:center}.hub ~ .browse{margin-top:28px}
+.tools .toolrow .jump{flex:1;min-width:0;padding:0}
+ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:counter(r) ". ";color:var(--blue);font-weight:800}

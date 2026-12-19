@@ -178,3 +178,21 @@ test("interest: score, rank, the 14-day graph and its parts on a top title", asy
   await expect(box.locator(".parts li")).toHaveCount(5);
   await noOverflow(page);
 });
+
+test("topic pages: linked from the calendar, titles grouped, links to the others", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".quick a")).not.toHaveCount(0);
+  await page.locator('.browse a[href^="/genre/"]').first().click();
+  await expect(page.locator("h1")).toHaveText(/^Upcoming .+ series and movies$/);
+  expect(await page.locator(".cal li.row").count()).toBeGreaterThanOrEqual(5);
+  await expect(page.locator(".browse a[aria-current]")).toHaveCount(1);
+  const ld = await page.locator('script[type="application/ld+json"]').evaluateAll((s) => s.map((x) => JSON.parse(x.textContent)["@type"]));
+  expect(ld).toContain("ItemList");
+  await page.click('[data-view="list"]');
+  await expect(page.locator(".cal")).not.toHaveClass(/grid/);
+  await noOverflow(page);
+  await page.goto("/most-anticipated");
+  await expect(page.locator("ol.list li.row")).not.toHaveCount(0);
+  await page.locator("ol.list li.row a").first().click();
+  await expect(page.locator(".more-pages a")).not.toHaveCount(0);   // a title links back to its topic pages
+});

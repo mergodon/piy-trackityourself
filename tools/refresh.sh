@@ -35,6 +35,7 @@ echo "3 signals ($SERP)"
 python3 -I tools/signals.py var/data/releases.json var/data/signals.json --serpapi "$SERP"
 echo "4 build"
 python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --origin "${SIC_ORIGIN:-http://192.168.172.11:11011}"
+python3 -I tools/seo_check.py dist   # titles, descriptions, h1, canonical, JSON-LD, links, sitemap: a fault stops the release
 echo "5 test"
 npx playwright test --reporter=line
 echo "6 deploy"
