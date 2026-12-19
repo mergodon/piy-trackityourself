@@ -130,7 +130,7 @@ def index(items, today, origin):
         parts.append(f'<section{cls}><h2>{e(h)} <small>{len(rows)}</small></h2><ul class="list">{"".join(lis)}</ul>{btn}</section>')
     body = f"""<div class="hero">
   <h1>{TAGLINE}</h1>
-  <p>UK release dates for new series and films, for the next four months. No account, no ads. Tap the star to keep a title on your list.</p>
+  <p>US release dates for new series and films, for the next four months. Elsewhere most dates are the same or close. No account, no ads. Tap the star to keep a title on your list.</p>
 </div>
 <div class="filters" role="group" aria-label="Show">
   <button type="button" data-filter="all" aria-pressed="true">All</button>
@@ -140,7 +140,7 @@ def index(items, today, origin):
 </div>
 <div class="cal">{''.join(parts)}</div>
 <p class="empty" hidden>Nothing here yet. Tap the star on a title to add it to your list.</p>"""
-    return page(f"{NAME}: UK release dates for new series and films", "UK season premieres and film releases for the next four months in one calendar: "
+    return page(f"{NAME}: release dates for new series and films", "Season premieres and film releases for the next four months in one calendar: "
                 "cinema, digital and streaming dates. Free, no account, no ads.", "/", body, origin)
 
 
@@ -158,7 +158,7 @@ def title_page(t, items, origin):
     p = t.get("providers")
     if p and any(p.values()):
         lines = "".join(f"<dt>{k}</dt><dd>{e(', '.join(v))}</dd>" for k, v in (("Stream", p["stream"]), ("Rent", p["rent"]), ("Buy", p["buy"])) if v)
-        prov = f'<section class="watchon"><h2>Where to watch in the UK</h2><dl>{lines}</dl><p class="small">Source: <a href="https://www.justwatch.com/" rel="noopener">JustWatch</a>, through TMDB.</p></section>'
+        prov = f'<section class="watchon"><h2>Where to watch in the US</h2><dl>{lines}</dl><p class="small">Source: <a href="https://www.justwatch.com/" rel="noopener">JustWatch</a>, through TMDB.</p></section>'
     links = [f'<a href="{e(t["source_url"])}" rel="noopener">{e(t["source"])} page</a>']
     if t["trailer"]: links.insert(0, f'<a href="https://www.youtube.com/watch?v={e(t["trailer"])}" rel="noopener">Watch the trailer on YouTube</a>')
     if t["imdb"]: links.append(f'<a href="https://www.imdb.com/title/{e(t["imdb"])}/" rel="noopener">IMDb page</a>')
@@ -184,8 +184,8 @@ def title_page(t, items, origin):
 {prov}
 {f'<section class="near"><h2>Also coming that week</h2><ul>{more}</ul></section>' if more else ''}"""
     when = fmt_long(first)
-    desc = f"{t['title']} UK release date: {label.lower()} on {when}. {t['summary'][:140]}".strip()
-    return page(f"{t['title']} UK release date: {label}, {when} | {NAME}", desc, t["path"], body, origin, t["poster"])
+    desc = f"{t['title']} release date: {label.lower()} on {when}. {t['summary'][:140]}".strip()
+    return page(f"{t['title']} release date: {label}, {when} | {NAME}", desc, t["path"], body, origin, t["poster"])
 
 
 def my(origin):
@@ -215,9 +215,13 @@ def main():
     a = ap.parse_args()
     d = json.load(open(a.data))
     items, today = d["items"], dt.date.today()
-    if os.path.isdir(a.out): shutil.rmtree(a.out)
+    # Empty dist/, never delete it: the dev server (wrangler dev) watches the folder and serves 404s for a new one.
+    os.makedirs(a.out, exist_ok=True)
+    for n in os.listdir(a.out):
+        x = os.path.join(a.out, n)
+        shutil.rmtree(x) if os.path.isdir(x) and not os.path.islink(x) else os.remove(x)
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
-    shutil.copytree(src, a.out, ignore=shutil.ignore_patterns("_*"))   # _<name>.html: a body for a page below
+    shutil.copytree(src, a.out, ignore=shutil.ignore_patterns("_*"), dirs_exist_ok=True)   # _<name>.html: a body for a page below
     body = lambda n: open(os.path.join(src, n)).read()
     write(f"{a.out}/about.html", page(f"About | {NAME}", "How See It Coming is made, its sources and what it keeps.", "/about", body("_about.html"), a.origin))
     write(f"{a.out}/404.html", page(f"Not found | {NAME}", "This page is not on the calendar.", "/404", body("_404.html"), a.origin))

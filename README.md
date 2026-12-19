@@ -1,7 +1,8 @@
 # See It Coming
 
-One calendar of UK release dates for new series and films: season premieres, new series, cinema dates and digital
-dates for the next four months. English, UK only (mate, 2026-12-19). Free, open source, no account, no ads. Star a title to keep it on your list (in your browser; save and load it as a file). "Request a feature"
+One calendar of release dates for new series and films: season premieres, new series, cinema dates and digital
+dates for the next four months. US dates for everyone (mate, 2026-12-19): in English-speaking countries they are
+mostly the same or close (the header of `tools/fetch.py` has the numbers). Free, open source, no account, no ads. Star a title to keep it on your list (in your browser; save and load it as a file). "Request a feature"
 opens the shared Prompt It Yourself form with three questions: what, why, and would it make you a supporter.
 
 It is a proof of concept. The question it answers: **do people come, come back, and star titles?** (see "Burn").
@@ -11,9 +12,9 @@ A login, alerts and game releases come only if the answer is yes.
 
 | Source | Gives | Terms |
 |---|---|---|
-| [TVmaze API](https://www.tvmaze.com/api) | series: premiere dates on UK broadcast and global or British streamers, network, summary, poster, weight | CC BY-SA 4.0, any use, credit and link back |
-| [TMDB API](https://developer.themoviedb.org/) | films: UK cinema and digital dates, summary, poster, score + votes, trailer | non-commercial, TMDB logo + notice on /about, keep data at most 6 months |
-| JustWatch, through TMDB | where to watch in the UK | must credit JustWatch (every page footer, every "Where to watch") |
+| [TVmaze API](https://www.tvmaze.com/api) | series: premiere dates on US broadcast and streaming, network, summary, poster, weight | CC BY-SA 4.0, any use, credit and link back |
+| [TMDB API](https://developer.themoviedb.org/) | films: US cinema and digital dates (else GB, CA), summary, poster, score + votes, trailer | non-commercial, TMDB logo + notice on /about, keep data at most 6 months |
+| JustWatch, through TMDB | where to watch in the US | must credit JustWatch (every page footer, every "Where to watch") |
 
 Never in the data path: IMDb data (its licence forbids a public database), releases.com or any scraped site.
 **TMDB data never goes into git**: `var/` is gitignored, and the nightly fetch replaces it (the 6-month rule).
