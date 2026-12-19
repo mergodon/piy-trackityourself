@@ -136,7 +136,9 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 <meta name="twitter:card" content="{'summary_large_image' if og_image else 'summary'}">
 <meta name="theme-color" content="#2f3a4f">
 {ld}
+<link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -486,7 +488,7 @@ def my(origin):
 <p class="empty" hidden>Your list is empty. Tap the star on a title in the <a href="/">calendar</a> to add it.</p>
 <section class="keep">
   <h2>Keep your list</h2>
-  <p>Your list lives only in this browser. Save it as a file to keep it safe or to move it to another device.</p>
+  <p>Your list lives only in this browser. Save it as a file, so you do not lose it or can move it to another device.</p>
   <p class="btns"><button type="button" data-export>Save my list</button>
     <label class="filebtn">Load a list<input type="file" accept="application/json,.json" data-import hidden></label></p>
   <p class="msg" role="status" data-msg></p>

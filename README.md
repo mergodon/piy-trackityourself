@@ -47,6 +47,14 @@ Each has its own h1, an intro from the data, ItemList and breadcrumb JSON-LD, an
 to its topic pages. `tools/seo_check.py dist` checks every page (title <= 60, description 50-160, one h1, canonical,
 JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on a fault. /my and /404 are noindex.
 
+## Logo and brand
+
+`node tools/logo.mjs` draws the logo: S|C on the Prompt It Yourself tile, with PIY's own geometry (promptityourself-web
+`src/data/logo-mark.ts`): the amber gradient, the nose bar and the smile; the eyes S and C in PIY's font, scale, baseline
+and eye points. It writes `site/img/icon.svg`, `site/favicon.ico`, `site/apple-touch-icon.png`, `site/img/icon-192|512.png`.
+`tools/brand_check.py` checks our words against brand.json `words.never` (no em or en dash, no "safe", the name in full);
+the nightly run stops on a fault.
+
 ## Nightly release
 
 `tools/refresh.sh` (deploy/seeitcoming-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept)

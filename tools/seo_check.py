@@ -46,8 +46,7 @@ for path, h in sorted(pages.items()):
         if " alt=" not in img: bad(f"img without alt: {img[:80]}")
     for href in re.findall(r'href="(/[^"#?]*)', h):
         if href.startswith(("/img/", "/style.css", "/app.js", "/data/", "/api/")): continue
-        if href.rstrip("/") or "/" not in pages:
-            if (href.rstrip("/") or "/") not in pages: bad(f"broken link {href}")
+        if (href.rstrip("/") or "/") not in pages and not os.path.isfile(os.path.join(D, href.lstrip("/"))): bad(f"broken link {href}")
     if noindex:
         if path in in_sm: bad("noindex page in the sitemap")
     else:
