@@ -7,7 +7,7 @@ const noOverflow = async (page) =>
 
 test("calendar: both kinds, filters, promotion, credits", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("h1")).toHaveText("New series and films, one calendar.");
+  await expect(page.locator("h1")).toHaveText("Upcoming series and film release dates");
   const tv = page.locator('li.row[data-kind="tv"]'), film = page.locator('li.row[data-kind="movie"]');
   expect(await tv.count()).toBeGreaterThan(30);
   expect(await film.count()).toBeGreaterThan(30);
@@ -122,4 +122,25 @@ test("trending: the row on the calendar, and news on a top title", async ({ page
   await expect(page.locator(".facts")).toContainText("Wikipedia views");
   await expect(page.locator('.links a[href^="https://en.wikipedia.org/wiki/"]')).toHaveCount(1);
   await noOverflow(page);
+});
+
+test("views: posters or a list, remembered; group chips; schema.org on a title", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.locator(".cal")).toHaveClass(/grid/);
+  await page.click('[data-view="list"]');
+  await expect(page.locator(".cal")).not.toHaveClass(/grid/);
+  await page.reload();
+  await expect(page.locator('[data-view="list"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".cal")).not.toHaveClass(/grid/);
+  const chips = page.locator(".jump a");
+  expect(await chips.count()).toBeGreaterThanOrEqual(4);
+  for (const href of await chips.evaluateAll((as) => as.map((a) => a.getAttribute("href"))))
+    await expect(page.locator(href)).toHaveCount(1);   // every chip has its group
+  await noOverflow(page);
+  const t = (await (await request.get("/data/list.json")).json()).items.find((x) => x.kind === "movie");
+  await page.goto(t.path);
+  const ld = await page.locator('script[type="application/ld+json"]').evaluateAll((s) => s.map((x) => JSON.parse(x.textContent)));
+  expect(ld.map((x) => x["@type"])).toEqual(["Movie", "BreadcrumbList"]);
+  expect(ld[0].name).toBe(t.title);
+  await expect(page.locator(".crumbs a").first()).toHaveAttribute("href", "/");
 });

@@ -14,7 +14,7 @@ Every page is full HTML, so a search engine sees every title without running a s
 import argparse, datetime as dt, html, json, os, shutil, sys
 
 NAME = "See It Coming"
-TAGLINE = "New series and films, one calendar."
+TAGLINE = "Upcoming series and film release dates"
 JUST_OUT_SHOWN = 5
 PIY = "https://promptityourself.com/?utm_source=seeitcoming&utm_medium=referral&utm_campaign=project"
 e = lambda s: html.escape(str(s if s is not None else ""), quote=True)
@@ -28,6 +28,7 @@ def short_num(n):
     return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e3 else str(n)
 
 
+TODAY = [None]   # the snapshot's day, set in main()
 SIG = {}   # the signals of every title (tools/signals.py); empty when the build runs without them
 
 
@@ -49,8 +50,9 @@ def fmt_long(d):
     return dt.date.fromisoformat(d).strftime("%A %-d %B %Y")
 
 
-def page(title, desc, path, body, origin, og_image=""):
+def page(title, desc, path, body, origin, og_image="", ld=None):
     canon = origin.rstrip("/") + path
+    ld = "".join(f'<script type="application/ld+json">{json.dumps(x, separators=(",", ":")).replace("</", "<\\/")}</script>\n' for x in (ld or []))
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -64,7 +66,8 @@ def page(title, desc, path, body, origin, og_image=""):
 <meta property="og:type" content="website">
 <meta property="og:url" content="{e(canon)}">
 {f'<meta property="og:image" content="{e(og_image)}">' if og_image else ''}
-<meta name="theme-color" content="#11151f">
+<meta name="theme-color" content="#2f3a4f">
+{ld}
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -102,15 +105,27 @@ def where(t):
     return ", ".join(p.get("stream") or [])
 
 
+def short_label(ev):
+    """The badge on a poster: New, S3, Cinema, Digital."""
+    return {"series": "New", "cinema": "Cinema", "digital": "Digital"}.get(ev["kind"]) or (f'S{ev["season"]}' if ev.get("season") else "Season")
+
+
 def row(t, ev):
-    sub = " &middot; ".join(e(x) for x in [where(t), ", ".join(t["genres"][:2])] if x)
-    poster = (f'<img src="{e(t["poster"])}" alt="" loading="lazy" width="46" height="69">' if t["poster"]
-              else '<span class="noimg"></span>')
+    """One title in the calendar. The same markup is a poster tile (grid view) or a row (list view): style.css decides."""
+    sub = e(where(t)) or e(", ".join(t["genres"][:2]))
+    poster = (f'<img src="{e(t["poster"])}" alt="" loading="lazy" width="154" height="231">' if t["poster"]
+              else f'<span class="noimg">{e(t["title"])}</span>')
     return (f'<li class="row" data-kind="{t["kind"]}" data-id="{t["id"]}">'
-            f'<a href="{e(t["path"])}">{poster}<span class="txt"><span class="t">{e(t["title"])}</span>'
+            f'<a href="{e(t["path"])}"><span class="pic">{poster}<b class="badge tag-{e(ev["kind"])}">{e(short_label(ev))}</b>'
+            f'<span class="cd" data-date="{ev["date"]}"></span></span>'
+            f'<span class="txt"><span class="t">{e(t["title"])}</span>'
             f'<span class="sub"><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> {sub}</span></span>'
             f'<span class="when"><time datetime="{ev["date"]}">{fmt_day(ev["date"])}</time><span class="cd" data-date="{ev["date"]}"></span></span></a>'
             f'<button type="button" class="star" data-watch="{t["id"]}" aria-label="Watch {e(t["title"])}" aria-pressed="false">&#9734;</button></li>')
+
+
+def slug(s):
+    return "".join(c if c.isalnum() else "-" for c in s.lower()).strip("-")
 
 
 def buckets(events, today):
@@ -127,7 +142,7 @@ def buckets(events, today):
         h = head(dt.date.fromisoformat(ev["date"]))
         if not out or out[-1][0] != h: out.append((h, []))
         out[-1][1].append((t, ev))
-    return out
+    return [b for b in out if b[0] != "Just out"] + [b for b in out if b[0] == "Just out"]   # what is coming first
 
 
 PROMO = (f'<li class="promo" data-piy-made><a href="{e(PIY + "&utm_content=list")}" target="_blank" rel="noopener" data-piy-promo>'
@@ -137,7 +152,7 @@ PROMO = (f'<li class="promo" data-piy-made><a href="{e(PIY + "&utm_content=list"
 
 def index(items, today, origin):
     evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
-    parts, n = [], 0
+    parts, jump, n = [], [], 0
     for h, rows in buckets(evs, today):
         past = h == "Just out"
         if past:   # the last week: the best known first, and only the first few until "Show all"
@@ -146,27 +161,41 @@ def index(items, today, origin):
         for i, (t, ev) in enumerate(rows):
             r = row(t, ev)
             if past and i >= JUST_OUT_SHOWN: r = r.replace('<li class="row"', '<li class="row more"', 1)
-            lis.append(r); n += 1
-            if n == 3: lis.append(PROMO)
+            lis.append(r)
         btn = (f'<button type="button" class="showall" data-showall>Show all {len(rows)}</button>'
                if past and len(rows) > JUST_OUT_SHOWN else "")
         cls = ' class="past"' if past else ""
-        parts.append(f'<section{cls}><h2>{e(h)} <small>{len(rows)}</small></h2><ul class="list">{"".join(lis)}</ul>{btn}</section>')
+        parts.append(f'<section id="{slug(h)}"{cls}><h2>{e(h)} <small>{len(rows)}</small></h2><ul class="list">{"".join(lis)}</ul>{btn}</section>')
+        jump.append(f'<a href="#{slug(h)}">{e(h)}</a>')
+        n += len(rows)
+        if n >= 3 and not any("data-piy-made" in x for x in parts):   # one card, between two groups: never inside a row of posters
+            parts.append(f'<ul class="list promo-wrap">{PROMO}</ul>')
     body = f"""<div class="hero">
   <h1>{TAGLINE}</h1>
-  <p>US release dates for new series and films, for the next four months. Elsewhere most dates are the same or close. No account, no ads. Tap the star to keep a title on your list.</p>
+  <p>New series, new seasons, cinema and streaming dates in the US for the next four months. Elsewhere most dates are the same or close.
+    Tap the star to keep a title on your list.</p>
 </div>
-<div class="filters" role="group" aria-label="Show">
-  <button type="button" data-filter="all" aria-pressed="true">All</button>
-  <button type="button" data-filter="tv" aria-pressed="false">Series</button>
-  <button type="button" data-filter="movie" aria-pressed="false">Films</button>
-  <button type="button" data-filter="mine" aria-pressed="false">&#9733; My list</button>
+<div class="tools">
+  <div class="toolrow">
+    <div class="seg" role="group" aria-label="Show">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="tv" aria-pressed="false">Series</button>
+      <button type="button" data-filter="movie" aria-pressed="false">Films</button>
+      <button type="button" data-filter="mine" aria-pressed="false">&#9733; Mine</button>
+    </div>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" data-view="grid" aria-pressed="true" aria-label="Posters" title="Posters">&#9638;</button>
+      <button type="button" data-view="list" aria-pressed="false" aria-label="List" title="List">&#9776;</button>
+    </div>
+  </div>
+  <nav class="jump" aria-label="Go to">{"".join(jump)}</nav>
 </div>
 {trending(items)}
-<div class="cal">{''.join(parts)}</div>
+<div class="cal grid">{''.join(parts)}</div>
 <p class="empty" hidden>Nothing here yet. Tap the star on a title to add it to your list.</p>"""
-    return page(f"{NAME}: release dates for new series and films", "Season premieres and film releases for the next four months in one calendar: "
-                "cinema, digital and streaming dates. Free, no account, no ads.", "/", body, origin)
+    return page(f"Upcoming series and film release dates | {NAME}", "New series, season premieres and film releases for the next four months in "
+                "one calendar: cinema, digital and streaming dates in the US. Free, no account, no ads.", "/", body, origin,
+                ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/"}])
 
 
 def title_page(t, items, origin):
@@ -189,7 +218,8 @@ def title_page(t, items, origin):
     first = t["events"][0]["date"]
     near = sorted((x for x in items if x is not t and any(abs((dt.date.fromisoformat(ev["date"]) - dt.date.fromisoformat(first)).days) <= 7 for ev in x["events"])),
                   key=lambda x: -x["rank"])[:6]
-    more = "".join(f'<li><a href="{e(x["path"])}">{e(x["title"])}</a> <small>{kind_word(x)}, {fmt_day(x["events"][0]["date"])}</small></li>' for x in near)
+    more = "".join(f'<li><a href="{e(x["path"])}">' + (f'<img src="{e(x["poster"])}" alt="" loading="lazy" width="120" height="180">' if x["poster"] else '<span class="noimg"></span>')
+                   + f'<span class="t">{e(x["title"])}</span><span class="sub">{kind_word(x)}, {fmt_day(x["events"][0]["date"])}</span></a></li>' for x in near)
     poster = f'<img class="poster" src="{e(t["poster"])}" alt="Poster of {e(t["title"])}" width="342" height="513">' if t["poster"] else ""
     g = SIG.get(t["id"], {})
     hero = ""
@@ -207,7 +237,7 @@ def title_page(t, items, origin):
     body = f"""{hero}<article class="title" data-id="{t['id']}">
   {poster}
   <div class="info">
-    <p class="kind">{kind_word(t)}</p>
+    <p class="kind">{kind_word(t)} &middot; release date</p>
     <h1>{e(t['title'])}</h1>
     <ul class="events">{evs}</ul>
     <p><button type="button" class="watchbtn" data-watch="{t['id']}" aria-pressed="false"><span class="s">&#9734;</span> <span class="l">Watch</span></button>
@@ -219,10 +249,22 @@ def title_page(t, items, origin):
 </article>
 {prov}
 {f'<section class="news"><h2>In the news</h2><ul>{news}</ul></section>' if news else ''}
-{f'<section class="near"><h2>Also coming that week</h2><ul>{more}</ul></section>' if more else ''}"""
+{f'<section class="near"><h2>Also coming that week</h2><ul class="cards">{more}</ul></section>' if more else ''}"""
+    grp = buckets([(t, t["events"][0])], TODAY[0])[0][0]
+    body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Calendar</a> &rsaquo; <a href="/#{slug(grp)}">{e(grp)}</a></nav>' + body
     when = fmt_long(first)
     desc = f"{t['title']} release date: {label.lower()} on {when}. {t['summary'][:140]}".strip()
-    return page(f"{t['title']} release date: {label}, {when} | {NAME}", desc, t["path"], body, origin, t["poster"])
+    url = origin.rstrip("/") + t["path"]
+    work = {"@context": "https://schema.org", "@type": "Movie" if t["kind"] == "movie" else "TVSeries", "name": t["title"], "url": url,
+            "description": t["summary"] or desc, "genre": t["genres"]}
+    if t["poster"]: work["image"] = t["poster"]
+    if t["kind"] == "movie": work["datePublished"] = first
+    elif t["events"][0]["kind"] == "series": work["startDate"] = first
+    if t["imdb"]: work["sameAs"] = [f'https://www.imdb.com/title/{t["imdb"]}/']
+    crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Calendar", "item": origin.rstrip("/") + "/"},
+        {"@type": "ListItem", "position": 2, "name": t["title"], "item": url}]}
+    return page(f"{t['title']} release date: {label}, {when} | {NAME}", desc, t["path"], body, origin, t["poster"], ld=[work, crumbs])
 
 
 def my(origin):
@@ -253,6 +295,7 @@ def main():
     a = ap.parse_args()
     d = json.load(open(a.data))
     items, today = d["items"], dt.date.fromisoformat(d["generated"][:10])   # the snapshot's day, never the clock
+    TODAY[0] = today
     if a.signals:
         SIG.update(json.load(open(a.signals)))
     # Empty dist/, never delete it: the dev server (wrangler dev) watches the folder and serves 404s for a new one.

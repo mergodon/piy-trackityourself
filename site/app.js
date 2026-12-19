@@ -1,6 +1,6 @@
 // See It Coming: the one script of every page. No cookies, no third party.
 // localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-filter, piy-strip-closed.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-filter, sic-view (grid or list), piy-strip-closed.
 // The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
 (() => {
   const ls = {
@@ -84,9 +84,17 @@
     ls.set("sic-filter", f);
   };
   document.querySelectorAll("[data-showall]").forEach((b) => b.addEventListener("click", () => b.closest("section").classList.add("open", "opened")));
+  // Grid (posters) or list (rows): the same markup, one class on .cal.
+  const view = (v) => {
+    document.querySelector(".cal").classList.toggle("grid", v === "grid");
+    document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+    ls.set("sic-view", v);
+  };
   if (document.querySelector(".cal")) {
     document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => filter(b.dataset.filter)));
+    document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => view(b.dataset.view)));
     filter(ls.get("sic-filter", "all"));
+    view(ls.get("sic-view", "grid") === "list" ? "list" : "grid");
   }
 
   // My list: drawn from /data/list.json.
@@ -98,7 +106,7 @@
       const rows = d.items.filter((t) => watch.has(t.id)).sort((a, b) => next(a).date.localeCompare(next(b).date));
       const fmt = (s) => new Date(day(s)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
       mine.innerHTML = rows.map((t) => { const e = next(t); return `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
-        + (t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>')
+        + '<span class="pic">' + (t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>') + '</span>'
         + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub"><b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b> ${esc(t.where)}</span></span>`
         + `<span class="when"><time datetime="${esc(e.date)}">${fmt(e.date)}</time><span class="cd" data-date="${esc(e.date)}"></span></span></a>`
         + `<button type="button" class="star" data-watch="${esc(t.id)}" aria-pressed="true">&#9733;</button></li>`; }).join("");
