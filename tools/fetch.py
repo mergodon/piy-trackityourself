@@ -11,7 +11,7 @@ US dates everywhere (mate, 2026-12-19: "default everything to US ... we will be 
 86-93% of films open in cinemas in GB, AU, CA, IE within 7 days of the US date, 52 of 121 series premieres are
 worldwide streaming dates). Series: every season premiere (episode 1) in the window, US broadcast plus streaming, of Scripted, Animation
 and Documentary shows in English. Films: the most popular films per month by TMDB, each with its cinema
-and digital dates (US, then GB, CA), the US streaming providers and one YouTube trailer.
+and digital dates (US, then GB, CA), the US streaming providers and one YouTube trailer, a wide picture (backdrop) and the title logo.
 Exit 1 when a request failed for good or a check fails: a half calendar is never written.
 """
 import argparse, datetime as dt, html, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
@@ -97,7 +97,14 @@ def fetch_tv(start, end):
                     "events": []})
                 if not any(e["season"] == season for e in t["events"]):   # broadcast and web list one premiere twice
                     t["events"].append(ev)
-    return list(shows.values())
+    out = list(shows.values())
+    with ThreadPoolExecutor(8) as pool:   # a wide picture and the title logo of each show (TVmaze /shows/<id>/images)
+        for t, imgs in zip(out, pool.map(lambda t: get(f"https://api.tvmaze.com/shows/{t['id'][3:]}/images", TVMAZE_RL), out)):
+            imgs = imgs if isinstance(imgs, list) else []
+            url = lambda kind: next((((i.get("resolutions") or {}).get("original") or {}).get("url", "").replace("http://", "https://")
+                                    for i in imgs if i.get("type") == kind), "")
+            t["backdrop"], t["logo"] = url("background"), url("typography")
+    return out
 
 
 # ---------------------------------------------------------------- films (TMDB)
@@ -126,7 +133,8 @@ def film_dates(det):
 
 
 def film(m):
-    det = tmdb(f"/movie/{m['id']}", append_to_response="release_dates,videos,watch/providers", language="en-US")
+    det = tmdb(f"/movie/{m['id']}", append_to_response="release_dates,videos,watch/providers,images",
+               include_image_language="en,null", language="en-US")
     if not isinstance(det, dict): return None   # failed (in FAILED) or a 404 ([]): leave it out
     events = film_dates(det)
     if not events: return None                 # no dated release in our countries: not on the calendar
@@ -144,6 +152,9 @@ def film(m):
             "language": det.get("original_language") or "",
             "source": "TMDB", "source_url": f"https://www.themoviedb.org/movie/{m['id']}", "imdb": det.get("imdb_id"),
             "trailer": vids[0]["key"] if vids else None,
+            "backdrop": f"https://image.tmdb.org/t/p/w1280{det['backdrop_path']}" if det.get("backdrop_path") else "",
+            "logo": next((f"https://image.tmdb.org/t/p/w500{i['file_path']}" for i in (det.get("images") or {}).get("logos", [])
+                          if i.get("iso_639_1") == "en"), ""),
             "providers": {"stream": names("flatrate"), "rent": names("rent"), "buy": names("buy")} if us else None,
             "events": events}
 

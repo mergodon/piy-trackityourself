@@ -66,7 +66,7 @@ test("title pages: a series and a film, with dates and credits", async ({ page, 
     await page.goto(t.path);
     await expect(page.locator("h1")).toHaveText(t.title);
     await expect(page.locator(".events li").first()).toContainText(t.events[0].label);
-    await expect(page.locator(".links a").last()).toHaveAttribute("href", /tvmaze\.com|themoviedb\.org|imdb\.com/);
+    await expect(page.locator('.links a[href*="tvmaze.com"], .links a[href*="themoviedb.org"]')).toHaveCount(1);   // the source credit
     await noOverflow(page);
   }
 });
@@ -112,4 +112,14 @@ test("request a feature: the shared form opens with the three questions", async 
   const form = page.locator("dialog.piy-rep[open]");
   await expect(form).toBeVisible();
   await expect(form.locator("textarea")).toHaveValue(/Why do you need it\?[\s\S]*supporter/);
+});
+
+test("trending: the row on the calendar, and news on a top title", async ({ page }) => {
+  await page.goto("/");
+  const cards = page.locator(".trend .cards li");
+  expect(await cards.count()).toBeGreaterThanOrEqual(5);
+  await cards.first().locator("a").click();
+  await expect(page.locator(".facts")).toContainText("Wikipedia views");
+  await expect(page.locator('.links a[href^="https://en.wikipedia.org/wiki/"]')).toHaveCount(1);
+  await noOverflow(page);
 });

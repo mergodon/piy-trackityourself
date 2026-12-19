@@ -1,0 +1,9 @@
+[Unit]
+Description=See It Coming nightly refresh at 05:30 UTC (after the US evening: TVmaze and TMDB are updated)
+
+[Timer]
+OnCalendar=*-*-* 05:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

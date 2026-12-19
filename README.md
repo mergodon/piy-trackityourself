@@ -22,10 +22,28 @@ Never in the data path: IMDb data (its licence forbids a public database), relea
 The Prompt It Yourself promotion (a strip above the bar, one row in the calendar, the footer link) is mate's
 decision (2026-12-19): if TMDB asks about it, they contact mate.
 
+## Trending
+
+`tools/signals.py` (its header has the score and every rule): Wikipedia page views through Wikidata (CC0, free), TMDB
+trending, and SerpApi: Google Trends "Trending Now" + Yahoo trends daily (2 credits), Google News links + TikTok plays
+for the top 20 once per ISO week (cached in `var/signals/`, about 40 credits). Every SerpApi call is a line in
+`var/serpapi-log.jsonl`. We show our own result only: the "Trending" row and marks, Wikipedia views (CC0), news as links
+out. Never Google's words, numbers or pictures (SerpApi terms), never a YouTube number in the score (YouTube policy).
+No Reddit (its API needs an agreement).
+
+## Nightly release
+
+`tools/refresh.sh` (deploy/seeitcoming-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept)
+-> `tools/check.py` against the last one (stops on 30% of titles gone) -> signals -> build -> tests -> deploy (skipped
+until the domain). The build is deterministic: same snapshot + signals + code = same `dist/` ("today" is the snapshot's
+day). Every run pings ciu.mergodon.com, project `piy-seeitcoming`, check `refresh`, with its exit code and log tail
+(keys: `td-sops/apps/piy-seeitcoming.enc.env`). Log of the last run: `var/refresh.log`.
+
 ## Layout
 
 - `tools/fetch.py` - TVmaze + TMDB -> `var/data/releases.json`. Its header says what is kept and its checks.
-- `tools/build.py` - `var/data/releases.json` + `site/` -> `dist/`: the calendar, one page per title, `/my`, `/about`, sitemap.
+- `tools/signals.py` - trending signals -> `var/data/signals.json`; `tools/check.py` - the snapshot check; `tools/refresh.sh` - the nightly run.
+- `tools/build.py` - `var/data/releases.json` (+ signals) + `site/` -> `dist/`: the calendar, one page per title, `/my`, `/about`, sitemap.
 - `site/` - hand-written files: `app.js` (stars, filters, countdowns, the strip, the counts), `style.css`, pictures;
   `_about.html` and `_404.html` are page bodies that `build.py` wraps.
 - `worker/index.js` - Cloudflare Worker: `dist/` as static files + `/api/watch` and `/api/hit` (D1). The header is the API.
@@ -38,8 +56,8 @@ decision (2026-12-19): if TMDB asks about it, they contact mate.
 npm ci && npx playwright install chromium webkit
 TMDB_API_KEY=$(sops -d --extract '["TMDB_API_KEY"]' ~/projects/td-sops/apps/viskyfamily-mediatracker.enc.env) \
   python3 -I tools/fetch.py var/data/releases.json      # about 2 minutes
-python3 -I tools/build.py var/data/releases.json dist --origin http://192.168.172.11:11011
-systemctl --user restart seeitcoming-web                 # http://192.168.172.11:11011/
+tools/refresh.sh                                         # or all of it at once: fetch, check, signals, build, tests
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --origin http://192.168.172.11:11011
 npm test
 tools/stats.sh                                           # the burn numbers (local D1)
 ```

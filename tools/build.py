@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Build the static site from the fetched calendar.
 
-    python3 -I tools/build.py var/data/releases.json dist [--origin https://<domain>]
+    python3 -I tools/build.py var/data/releases.json dist [--signals var/data/signals.json] [--origin https://<domain>]
+
+Deterministic: the same snapshot, signals, code and site/ give the same dist/. "Today" is the snapshot's date, never
+the clock, and nothing here asks a service.
 
 dist/ = site/ (the hand-written files: style, script, pictures; site/_<name>.html is the body of /<name>) + the generated pages:
 index.html (the calendar), tv/<slug>.html and movie/<slug>.html (one page per title), my.html (the
@@ -19,6 +22,27 @@ e = lambda s: html.escape(str(s if s is not None else ""), quote=True)
 
 def fmt_day(d):
     return dt.date.fromisoformat(d).strftime("%a %-d %b")
+
+
+def short_num(n):
+    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e3 else str(n)
+
+
+SIG = {}   # the signals of every title (tools/signals.py); empty when the build runs without them
+
+
+def trending(items):
+    """The top 10 by our score: titles with a Wikipedia article or a Trending Now match, and a release in the window."""
+    xs = [t for t in items if SIG.get(t["id"], {}).get("score") and (SIG[t["id"]].get("views7") or SIG[t["id"]].get("trending_now"))]
+    xs.sort(key=lambda t: (-SIG[t["id"]]["score"], t["id"]))
+    cards = []
+    for t in xs[:10]:
+        g = SIG[t["id"]]
+        badge = '<b class="hot">Trending today</b>' if g.get("trending_now") else ""
+        line = f'{short_num(g["views7"])} Wikipedia views this week' if g.get("views7") else ""
+        img = f'<img src="{e(t["poster"])}" alt="" loading="lazy" width="120" height="180">' if t["poster"] else '<span class="noimg"></span>'
+        cards.append(f'<li><a href="{e(t["path"])}">{img}{badge}<span class="t">{e(t["title"])}</span><span class="sub">{line}</span></a></li>')
+    return f'<section class="trend"><h2>Trending now</h2><ul class="cards">{"".join(cards)}</ul></section>' if cards else ""
 
 
 def fmt_long(d):
@@ -138,6 +162,7 @@ def index(items, today, origin):
   <button type="button" data-filter="movie" aria-pressed="false">Films</button>
   <button type="button" data-filter="mine" aria-pressed="false">&#9733; My list</button>
 </div>
+{trending(items)}
 <div class="cal">{''.join(parts)}</div>
 <p class="empty" hidden>Nothing here yet. Tap the star on a title to add it to your list.</p>"""
     return page(f"{NAME}: release dates for new series and films", "Season premieres and film releases for the next four months in one calendar: "
@@ -153,7 +178,6 @@ def title_page(t, items, origin):
     if t.get("runtime"): facts.append(("Length", f'{t["runtime"]} min'))
     if t["rating"] and (t["votes"] or 0) >= 20: facts.append(("TMDB score", f'{t["rating"]:.1f} / 10 from {t["votes"]:,} votes'))
     elif t["rating"] and t["kind"] == "tv": facts.append(("TVmaze score", f'{t["rating"]:.1f} / 10'))
-    dl = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts)
     prov = ""
     p = t.get("providers")
     if p and any(p.values()):
@@ -167,8 +191,20 @@ def title_page(t, items, origin):
                   key=lambda x: -x["rank"])[:6]
     more = "".join(f'<li><a href="{e(x["path"])}">{e(x["title"])}</a> <small>{kind_word(x)}, {fmt_day(x["events"][0]["date"])}</small></li>' for x in near)
     poster = f'<img class="poster" src="{e(t["poster"])}" alt="Poster of {e(t["title"])}" width="342" height="513">' if t["poster"] else ""
+    g = SIG.get(t["id"], {})
+    hero = ""
+    if t.get("backdrop"):
+        logo = f'<img class="logo" src="{e(t["logo"])}" alt="" loading="lazy">' if t.get("logo") else ""
+        hero = f'<div class="hero-img"><img src="{e(t["backdrop"])}" alt="" width="1280" height="720">{logo}</div>'
+    if g.get("trending_now"): facts.insert(0, ("Now", "Trending today in US searches"))
+    if g.get("views7") and g.get("article"):
+        facts.append(("Interest", f'{g["views7"]:,} Wikipedia views in the last 7 days'))
+        links.append(f'<a href="https://en.wikipedia.org/wiki/{e(g["article"])}" rel="noopener">Wikipedia</a>')
+    dl = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts)
+    news = "".join(f'<li><a href="{e(n["link"])}" rel="noopener nofollow">{e(n["title"])}</a> <small>{e(n["source"])}'
+                   f'{", " + fmt_day(n["date"][:10]) if n.get("date") else ""}</small></li>' for n in g.get("news", []))
     label = t["events"][0]["label"]
-    body = f"""<article class="title" data-id="{t['id']}">
+    body = f"""{hero}<article class="title" data-id="{t['id']}">
   {poster}
   <div class="info">
     <p class="kind">{kind_word(t)}</p>
@@ -182,6 +218,7 @@ def title_page(t, items, origin):
   </div>
 </article>
 {prov}
+{f'<section class="news"><h2>In the news</h2><ul>{news}</ul></section>' if news else ''}
 {f'<section class="near"><h2>Also coming that week</h2><ul>{more}</ul></section>' if more else ''}"""
     when = fmt_long(first)
     desc = f"{t['title']} release date: {label.lower()} on {when}. {t['summary'][:140]}".strip()
@@ -212,9 +249,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data"); ap.add_argument("out")
     ap.add_argument("--origin", default=os.environ.get("SIC_ORIGIN", "http://localhost"))
+    ap.add_argument("--signals", help="tools/signals.py output; without it there is no Trending row")
     a = ap.parse_args()
     d = json.load(open(a.data))
-    items, today = d["items"], dt.date.today()
+    items, today = d["items"], dt.date.fromisoformat(d["generated"][:10])   # the snapshot's day, never the clock
+    if a.signals:
+        SIG.update(json.load(open(a.signals)))
     # Empty dist/, never delete it: the dev server (wrangler dev) watches the folder and serves 404s for a new one.
     os.makedirs(a.out, exist_ok=True)
     for n in os.listdir(a.out):
