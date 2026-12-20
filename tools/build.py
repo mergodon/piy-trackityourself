@@ -109,8 +109,15 @@ def fmt_long(d):
     return dt.date.fromisoformat(d).strftime("%A, %B %-d, %Y")
 
 
+# The iPhone start screens of the installed app (tools/brand.mjs SPLASH): CSS width, height, scale.
+SPLASH = ((430, 932, 3), (393, 852, 3), (428, 926, 3), (390, 844, 3), (375, 812, 3), (414, 896, 2), (375, 667, 2))
+STARTUP = "".join(f'<link rel="apple-touch-startup-image" href="/img/splash/{w * s}x{h * s}.jpg" media="(device-width: {w}px) and '
+                  f'(device-height: {h}px) and (-webkit-device-pixel-ratio: {s}) and (orientation: portrait)">\n' for w, h, s in SPLASH)
+
+
 def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
     canon = origin.rstrip("/") + path
+    og_image = og_image or origin.rstrip("/") + "/img/og.jpg"   # our own cinema picture (tools/brand.mjs) where a page has no poster
     ld = "".join(f'<script type="application/ld+json">{json.dumps(x, separators=(",", ":")).replace("</", "<\\/")}</script>\n' for x in (ld or []))
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -125,8 +132,8 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 <meta property="og:description" content="{e(desc)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{e(canon)}">
-{f'<meta property="og:image" content="{e(og_image)}">' if og_image else ''}
-<meta name="twitter:card" content="{'summary_large_image' if og_image else 'summary'}">
+<meta property="og:image" content="{e(og_image)}">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b0b0c">
 <meta name="google-site-verification" content="S4rhztnXjRVZHqqsqb4aLuKfijOmZF_mHcfB30zl30U">
 <meta name="msvalidate.01" content="035204A22CECAF320CD0049CCE7EBAA3">
@@ -134,6 +141,12 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Track It">
+{STARTUP}
 <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -384,12 +397,26 @@ EMPTY = """<p class="empty" hidden>Your list is empty. Tap the star on a title t
 <p class="nohit" hidden>No title matches these filters. <button type="button" class="reqbtn" data-reset>Clear the filters</button></p>"""
 
 
+def top_hero(items, today):
+    """The header of Discover: the real still (TMDB or TVmaze backdrop) of tonight's #1 trend that is out in the last
+    week or still to come. Changes every night with the trend rating; no picture of ours (mate, 2026-12-20: A on the pages)."""
+    best = sorted((t for t in items if t.get("backdrop") and score(t) is not None), key=lambda t: (-score(t), t["id"]))
+    if not best: return ""
+    t = best[0]
+    ev = key_event(t)
+    return (f'<a class="tophero" href="{e(t["path"])}"><img src="{e(t["backdrop"])}" alt="" width="1280" height="720" fetchpriority="high">'
+            f'<span class="txt"><small>#1 trending tonight</small><strong>{e(t["title"])}</strong>'
+            f'<span class="hw"><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_day(ev["date"])}</time>'
+            f' <span class="cd" data-date="{ev["date"]}"></span></span></span></a>')
+
+
 def discover(items, today, origin, hubs):
     """/ (the opening page): every title of the last week and the next four months. Order: Top (one list, the best
     trending first), Trend (the date groups, the best trending first in each) or Date; filters behind one Filter button. Without a script: the same titles, by date (what a search engine reads)."""
     evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
     parts, jump = groups(evs, today, promo=False)
     body = f"""<h1 class="sr">{TAGLINE}</h1>
+{top_hero(items, today)}
 {tools('<p class="h1" aria-hidden="true">Discover</p>', filters(items, jump, ("top", "trend", "date")), QUICK)}
 <p class="chips" data-chips hidden></p>
 <div class="cal grid" data-sort="top">{''.join(parts)}</div>

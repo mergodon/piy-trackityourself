@@ -320,3 +320,14 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 @media (max-width:600px){.month .ev{display:block}.month .ev img{width:100%;height:auto;aspect-ratio:2/3}.month .ev span,.month .ev small{display:none}.month .d{min-height:56px;padding:3px}}
 .btns a{display:inline-block;min-height:40px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--ink);color:var(--ink);font-weight:700;font-size:15px;text-decoration:none;margin:0 8px 8px 0}
 .subcal .btns a:first-child{background:var(--accent);border-color:var(--accent);color:#fff}
+/* Discover's header: the real still of tonight's #1 trend (build.py top_hero), a shade on the left for the words */
+.tophero{position:relative;display:block;margin:12px -16px 0;aspect-ratio:21/9;max-height:360px;width:calc(100% + 32px);overflow:hidden;color:#fff;text-decoration:none;background:var(--card)}
+@media (min-width:1112px){.tophero{margin:16px 0 0;width:100%;border-radius:14px}}
+.tophero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tophero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,11,12,.9),rgba(11,11,12,.35) 55%,transparent),linear-gradient(transparent 55%,rgba(11,11,12,.7))}
+.tophero .txt{position:absolute;z-index:1;left:20px;bottom:18px;right:20px;display:flex;flex-direction:column;gap:4px}
+.tophero small{color:var(--accent);font-weight:800;letter-spacing:.09em;text-transform:uppercase;font-size:12px}
+.tophero strong{font-size:clamp(22px,4.2vw,40px);line-height:1.1;font-weight:800}
+.tophero .hw{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}.tophero .cd{color:var(--accent)}
+.tophero:hover strong{text-decoration:underline}
+@media (max-width:600px){.tophero{aspect-ratio:16/10}}

@@ -398,3 +398,32 @@ test("tracking: the search tags in the static head; Google Analytics only after 
   await expect.poll(() => tags.length).toBe(2);   // "yes" is kept: the tag loads with no question
   await expect(page.locator(".consent")).toHaveCount(0);
 });
+
+test("discover header: the real still of tonight's #1 trend, linked to its page", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const hero = page.locator("a.tophero");
+  await expect(hero).toBeVisible();
+  const href = await hero.getAttribute("href");
+  expect(href).toMatch(/^\/(movie|series)\//);
+  expect(await hero.locator("img").getAttribute("src")).toMatch(/^https:\/\/(image\.tmdb\.org|static\.tvmaze\.com)\//);
+  await expect(hero.locator("strong")).not.toBeEmpty();
+  await noOverflow(page);
+  await hero.click();
+  await expect(page).toHaveURL(new RegExp(href.replace(/[/]/g, "\\/") + "$"));
+});
+
+test("brand: our share picture where a page has no poster; the app's manifest and start screens", async ({ page, request }) => {
+  await page.goto("/radar", { waitUntil: "domcontentloaded" });
+  const og = await page.locator('meta[property="og:image"]').getAttribute("content");
+  expect(og).toMatch(/\/img\/og\.jpg$/);
+  expect((await request.get("/img/og.jpg")).status()).toBe(200);
+  const m = await (await request.get(await page.locator('link[rel="manifest"]').getAttribute("href"))).json();
+  expect(m.display).toBe("standalone");
+  for (const i of m.icons) expect((await request.get(i.src)).status()).toBe(200);
+  const starts = await page.locator('link[rel="apple-touch-startup-image"]').evaluateAll((l) => l.map((x) => x.getAttribute("href")));
+  expect(starts.length).toBe(7);
+  for (const s of starts) expect((await request.get(s)).status()).toBe(200);
+  // a title page keeps its own poster
+  await page.goto("/movie/avengers-doomsday", { waitUntil: "domcontentloaded" });
+  expect(await page.locator('meta[property="og:image"]').getAttribute("content")).toMatch(/image\.tmdb\.org/);
+});
