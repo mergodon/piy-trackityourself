@@ -267,12 +267,15 @@ VIEW = """<div class="seg" role="group" aria-label="View">
 FILTER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>'
 
 
-def tools(lead, panel):
-    """The one sticky row (the search or the page's name, then the Filter button) and the filters, closed until a click."""
+def tools(lead, panel, quick=""):
+    """The one sticky row (the search or the page's name, then the Filter button), the most used filters always in view
+    (quick: the same chips as the panel's, one state), and the rest behind the Filter button."""
+    q = f'<div class="quick" role="group" aria-label="Quick filters">{quick}</div>' if quick else ""
     return f"""<div class="tools">
   <div class="toolrow">{lead}<button type="button" class="filterbtn" aria-expanded="false" aria-controls="panel">{FILTER_ICON}Filter<b data-active></b></button></div>
-  <div class="panel" id="panel" hidden>{panel}</div>
+  {q}<div class="panel" id="panel" hidden>{panel}</div>
 </div>"""
+
 
 
 SEARCH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>'
@@ -327,6 +330,10 @@ def chips(key, opts):
     return "".join(f'<button type="button" class="chip" data-m="{key}" data-v="{v}" aria-pressed="false">{label}</button>' for v, label in opts)
 
 
+QUICK = (chips("kind", (("tv", "Series"), ("movie", "Films"))) + chips("rel", (("cinema", "Cinema"), ("digital", "Digital")))
+         + '<button type="button" class="chip mine" data-m="mine" data-v="1" aria-pressed="false">&#9733; Mine</button>')
+
+
 SORTS = {"top": ("top", "Top"), "trend": ("trend", "Trend"), "date": ("date", "Date")}
 
 
@@ -358,7 +365,7 @@ def discover(items, today, origin, hubs):
     evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
     parts, jump = groups(evs, today, promo=False)
     body = f"""<h1 class="sr">{TAGLINE}</h1>
-{tools('<p class="h1" aria-hidden="true">Discover</p>', filters(items, jump, ("top", "trend", "date")))}
+{tools('<p class="h1" aria-hidden="true">Discover</p>', filters(items, jump, ("top", "trend", "date")), QUICK)}
 <p class="chips" data-chips hidden></p>
 <div class="cal grid" data-sort="top">{''.join(parts)}</div>
 {EMPTY}
@@ -404,7 +411,7 @@ def radar(items, today, origin):
         jump.append(f'<a href="#r-{slug(h)}"{" class=today" if h == "Today" else ""}>{e(h)}</a>')
     first, last = evs[0][1]["date"], evs[-1][1]["date"]
     body = f"""<h1 class="sr">Release radar: past and upcoming series and films</h1>
-{tools('<p class="h1" aria-hidden="true">Radar</p>', filters(items, [], ("trend", "date")))}
+{tools('<p class="h1" aria-hidden="true">Radar</p>', filters(items, [], ("trend", "date")), QUICK)}
 <nav class="rdjump" aria-label="Go to">{"".join(jump)}</nav>
 <p class="chips" data-chips hidden></p>
 <div class="cal grid radar" data-sort="trend">{''.join(parts)}</div>
@@ -613,8 +620,10 @@ def title_page(t, items, origin, hubs=()):
 
 
 def my(origin):
-    body = """<h1 class="h1 solo">My list</h1>
-<ul class="list" id="mine"></ul>
+    body = """<div class="myhead"><h1 class="h1 solo">My list</h1>
+<div class="seg" role="group" aria-label="View"><button type="button" data-myview="cal" aria-pressed="true">Calendar</button><button type="button" data-myview="list" aria-pressed="false">List</button></div></div>
+<div class="mycal" id="mycal"></div>
+<ul class="list" id="mine" hidden></ul>
 <p class="empty" hidden>Your list is empty. Tap the star on a title in the <a href="/">calendar</a> to add it.</p>
 <section class="keep">
   <h2>Keep your list</h2>

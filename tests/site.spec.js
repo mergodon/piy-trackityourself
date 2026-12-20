@@ -107,6 +107,7 @@ test("star a title: on the list after a reload, counted on its page", async ({ p
   await expect(page.locator(`li.row[data-id="${id}"]`).first()).toBeVisible();
   await expect(page.locator('li.row[data-kind="movie"]:visible')).toHaveCount(await page.locator(`li.row[data-id="${id}"]:visible`).count());
   await page.goto("/my");
+  await page.click('[data-myview="list"]');
   await expect(page.locator(`#mine li[data-id="${id}"]`)).toBeVisible();
   await page.click(`#mine li[data-id="${id}"] a`);
   await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");
@@ -148,6 +149,7 @@ test("my list: save to a file, load it back", async ({ page }, info) => {
   const id = await row.getAttribute("data-id");
   await row.locator("button.star").click();
   await page.goto("/my");
+  await page.click('[data-myview="list"]');   // kept: the reload after a load shows the list again
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-export]")]);
   const file = info.outputPath("list.json");
   await dl.saveAs(file);
@@ -162,6 +164,37 @@ test("my list: save to a file, load it back", async ({ page }, info) => {
   await expect(page.locator(`#mine li[data-id="${id}"]`)).toBeVisible();
   await page.setInputFiles("[data-import]", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"a":1}') });
   await expect(page.locator("[data-msg]")).toHaveText("This file is not a Track It Yourself list.");
+});
+
+test("my list: a calendar of the list's dates, the list one tap away", async ({ page, request }) => {
+  const list = await (await request.get("/data/list.json")).json();
+  const today = new Date().toISOString().slice(0, 10);
+  const t = list.items.find((x) => x.events.some((e) => e.date > today) && x.poster);
+  const e = t.events.find((x) => x.date > today);
+  await page.addInitScript((id) => localStorage.setItem("sic-watch", JSON.stringify([id])), t.id);
+  await page.goto("/my", { waitUntil: "domcontentloaded" });
+  const month = new Date(e.date + "T00:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+  await expect(page.locator(".month h2", { hasText: month })).toBeVisible();
+  const ev = page.locator(`.month .ev[href="${t.path}"]`).first();
+  await expect(ev).toBeVisible();
+  await expect(ev.locator("xpath=..").locator(".n")).toHaveText(String(+e.date.slice(8, 10)));
+  await expect(page.locator(".month .d.today")).toHaveCount(1);
+  await expect(page.locator("#mine")).toBeHidden();
+  await page.click('[data-myview="list"]');
+  await expect(page.locator(`#mine li[data-id="${t.id}"]`)).toBeVisible();
+  await expect(page.locator("#mycal")).toBeHidden();
+  await noOverflow(page);
+});
+
+test("discover: a poster says its date; the main filters are in view without the panel", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".grid .pic .dt").first()).toBeVisible();
+  const quick = page.locator('.quick [data-m="kind"][data-v="movie"]');
+  await expect(quick).toBeVisible();
+  await quick.click();
+  await expect(quick).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/kind=movie/);
+  await expect(page.locator('li.row[data-kind="tv"]:visible')).toHaveCount(0);
 });
 
 test("request a feature: the shared form opens with the three questions", async ({ page }) => {

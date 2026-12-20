@@ -1,6 +1,6 @@
 // Track It Yourself: the one script of every page. No cookies, no third party (consent.js loads Google Analytics, only after a yes).
 // localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), piy-strip-closed. The search popup reads /data/list.json: nothing is sent.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar or list), piy-strip-closed. The search popup reads /data/list.json: nothing is sent.
 // The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
 (() => {
   const ls = {
@@ -40,6 +40,7 @@
     const n = Math.round((day(el.dataset.date) - day(today)) / 864e5);
     el.textContent = n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
     el.classList.toggle("soon", n >= 0 && n <= 7);
+    const dt = el.nextElementSibling; if (dt?.classList.contains("dt")) dt.classList.toggle("out", n < 0);   // a poster: "Out Dec 18"
   });
 
   // Stars and the Watch button.
@@ -347,7 +348,38 @@
         + `<button type="button" class="star" data-watch="${esc(t.id)}" aria-pressed="true">&#9733;</button></li>`; }).join("");
       document.querySelector(".empty").hidden = rows.length > 0;
       countdown(mine); paint();
+      // The calendar: one month grid (Sunday first, US) for this month and each later month with a date of the list.
+      // Every date of a title is on it (a film's cinema and digital dates both).
+      const cal = document.getElementById("mycal");
+      const evs = rows.flatMap((t) => t.events.map((e) => ({ t, e }))).filter((x) => x.e.date >= today.slice(0, 8) + "01");
+      const byDay = new Map();
+      evs.forEach((x) => (byDay.get(x.e.date) || byDay.set(x.e.date, []).get(x.e.date)).push(x));
+      const months = [...new Set([today.slice(0, 7), ...evs.map((x) => x.e.date.slice(0, 7))])].sort();
+      const wd = [...Array(7)].map((_, i) => new Date(Date.UTC(2023, 0, 1 + i)).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short" }));
+      cal.innerHTML = rows.length ? months.map((m) => {
+        const y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1, first = new Date(Date.UTC(y, mo, 1)), n = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+        // This month starts at the week of today: the weeks before it are past.
+        const start = m === today.slice(0, 7) ? +today.slice(8, 10) - new Date(day(today)).getUTCDay() : 1;
+        const cells = [...Array(start < 1 ? 1 - start : start === 1 ? first.getUTCDay() : 0)].map(() => '<div class="d off"></div>');
+        for (let d = Math.max(1, start); d <= n; d++) {
+          const iso = `${m}-${String(d).padStart(2, "0")}`, xs = byDay.get(iso) || [];
+          cells.push(`<div class="d${iso === today ? " today" : ""}${iso < today ? " past" : ""}${xs.length ? " has" : ""}"><span class="n">${d}</span>`
+            + xs.map(({ t, e }) => `<a class="ev tag-${esc(e.kind)}" href="${esc(t.path)}" title="${esc(t.title)} · ${esc(e.label)}">`
+              + (t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" width="46" height="69">` : "")
+              + `<span>${esc(t.title)}</span><small>${esc(e.label)}</small></a>`).join("") + "</div>");
+        }
+        return `<section class="month"><h2>${first.toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" })}</h2>`
+          + `<div class="wk">${wd.map((w) => `<span>${w}</span>`).join("")}</div><div class="days">${cells.join("")}</div></section>`;
+      }).join("") : "";
     });
+    // Calendar or list: a choice kept in this browser.
+    const myview = (v) => {
+      document.getElementById("mycal").hidden = v !== "cal"; mine.hidden = v === "cal";
+      document.querySelectorAll("[data-myview]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.myview === v)));
+      ls.set("sic-myview", v);
+    };
+    document.querySelectorAll("[data-myview]").forEach((b) => b.addEventListener("click", () => myview(b.dataset.myview)));
+    myview(ls.get("sic-myview", "cal") === "list" ? "list" : "cal");
   }
 
   // A title page shows how many people watch it.
