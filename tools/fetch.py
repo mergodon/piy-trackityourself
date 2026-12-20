@@ -125,7 +125,7 @@ def film_dates(det):
     by = {c["iso_3166_1"]: c.get("release_dates") or [] for c in (det.get("release_dates") or {}).get("results", [])}
     first = lambda cc, want: min((r["release_date"][:10] for r in by.get(cc, []) if r.get("type") in want and r.get("release_date")), default=None)
     out = []
-    for kind, label, want, ccs in (("cinema", "In cinemas", CINEMA, COUNTRIES),
+    for kind, label, want, ccs in (("cinema", "In theaters", CINEMA, COUNTRIES),
                                    ("digital", "Digital", DIGITAL, COUNTRIES + tuple(sorted(by)))):
         d = next((x for x in (first(cc, want) for cc in ccs) if x), None)
         if d: out.append({"date": d, "kind": kind, "label": label})

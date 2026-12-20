@@ -47,13 +47,17 @@ def interest(t):
     n = SIG.get("_meta", {}).get("titles") or len(SIG) - 1
     out = [f'<div class="score"><span class="num"><b>{g["score"]:.0f}</b>/100</span><p>Trend rating<br><small>#{g["rank"]} of {n} titles this week</small></p></div>']
     v, until = g.get("views"), SIG.get("_meta", {}).get("views_until")
-    if v and until and len(v) == 14 and max(v):
+    if v and until and len(v) == 14 and max(x or 0 for x in v):
         end = dt.date.fromisoformat(until)
         days = [end - dt.timedelta(13 - k) for k in range(14)]
         W, H, top, bot = 360, 150, 22, 20   # about the width of a phone, so the text stays readable
-        bw, top_v = W / 14, max(v)
+        bw, top_v = W / 14, max(x or 0 for x in v)
         bars = []
         for k, (d, x) in enumerate(zip(days, v)):
+            if x is None:   # not published by Wikimedia yet: no bar, never a 0
+                bars.append(f'<rect class="wait" x="{k * bw + 2:.1f}" y="{top}" width="{bw - 4:.1f}" height="{H - top - bot}" rx="3">'
+                            f'<title>{d:%a %b %-d}: no count yet</title></rect>')
+                continue
             h = (H - top - bot) * x / top_v
             bars.append(f'<rect class="{"now" if k >= 7 else "before"}" x="{k * bw + 2:.1f}" y="{H - bot - h:.1f}" width="{bw - 4:.1f}" height="{h:.1f}" rx="3">'
                         f'<title>{d:%a %b %-d}: {x:,} views</title></rect>')
@@ -72,7 +76,7 @@ def interest(t):
                  else "about the same as the week before")
         out.append(f'<figure class="chart"><svg viewBox="0 0 {W} {H}" role="img" aria-label="Wikipedia views a day, the last 14 days">'
                    f'{"".join(bars)}{"".join(marks)}{labels}</svg>'
-                   f'<figcaption><b>{g["views7"]:,}</b> Wikipedia views in the last 7 days, {trend}. '
+                   f'<figcaption><b>{g["views7"]:,}</b> Wikipedia views in the last {g.get("days7") or 7} days, {trend}. '
                    f'<span class="key"><i class="before"></i>week before <i class="now"></i>last 7 days</span></figcaption></figure>')
     else:
         out.append('<p class="small">No Wikipedia article yet, so no graph. The score uses the other signals.</p>')
@@ -179,8 +183,8 @@ def where(t):
 
 
 def short_label(ev):
-    """The badge on a poster: New, S3, Cinema, Digital."""
-    return {"series": "New", "cinema": "Cinema", "digital": "Digital"}.get(ev["kind"]) or (f'S{ev["season"]}' if ev.get("season") else "Season")
+    """The badge on a poster: New, S3, In theaters, Digital."""
+    return {"series": "New", "cinema": "In theaters", "digital": "Digital"}.get(ev["kind"]) or (f'S{ev["season"]}' if ev.get("season") else "Season")
 
 
 def key_event(t):
@@ -351,7 +355,7 @@ def chips(key, opts):
     return "".join(f'<button type="button" class="chip" data-m="{key}" data-v="{v}" aria-pressed="false">{label}</button>' for v, label in opts)
 
 
-QUICK = (chips("kind", (("tv", "Series"), ("movie", "Films"))) + chips("rel", (("cinema", "Cinema"), ("digital", "Digital")))
+QUICK = (chips("kind", (("tv", "Series"), ("movie", "Films"))) + chips("rel", (("cinema", "In theaters"), ("digital", "Digital")))
          + '<button type="button" class="chip mine" data-m="mine" data-v="1" aria-pressed="false">&#9733; Mine</button>')
 
 
@@ -369,7 +373,7 @@ def filters(items, jump, sorts):
                                     f'<div class="chips-in">{body}</div></details>')
     return (f'<div class="frow"><p class="lab">Order</p>{seg("Order", "sort", [SORTS[k] for k in sorts], sorts[0])}{VIEW}</div>' +
             group("Show", chips("kind", (("tv", "Series"), ("movie", "Films"))) + '<button type="button" class="chip mine" data-m="mine" data-v="1" aria-pressed="false">&#9733; Mine</button>') +
-            group("Release", chips("rel", (("cinema", "Cinema"), ("digital", "Digital"), ("series", "New series"), ("season", "New season")))) +
+            group("Release", chips("rel", (("cinema", "In theaters"), ("digital", "Digital"), ("series", "New series"), ("season", "New season")))) +
             fold("svc", "Service", chips("svc", [(sl, e(name)) for sl, name, _ in SERVICES if sl in have])) +
             fold("gen", "Genre", chips("gen", [(slug(g), e(g)) for g in gs])) +
             (f'<details class="fgroup fold jumpbox"><summary class="lab">Go to</summary><nav class="jump" aria-label="Go to">{"".join(jump)}</nav></details>' if jump else "") +
@@ -392,7 +396,7 @@ def discover(items, today, origin, hubs):
 {EMPTY}
 {browse(hubs)}"""
     return page(f"Upcoming series and film release dates | {NAME}", "New series, season premieres and film releases for the next four months in "
-                "one calendar: cinema, digital and streaming dates in the US. Free, no ads.", "/", body, origin,
+                "one calendar: theater, digital and streaming dates in the US. Free, no ads.", "/", body, origin,
                 ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/",
                      "potentialAction": {"@type": "SearchAction", "target": origin.rstrip("/") + "/?q={search_term_string}",
                                          "query-input": "required name=search_term_string"}}])
@@ -440,7 +444,7 @@ def radar(items, today, origin):
 <a class="totoday" href="#r-today">Today</a>
 <p class="pagenote">Every release from {fmt_long(first)} to {fmt_long(last)} on one timeline: what came out above, what is coming below. Updated every night.</p>"""
     return page(f"TV and movie release calendar: past and upcoming dates | {NAME}", fit(f"Every new series, new season and film from {fmt_long(first)} "
-                f"to {fmt_long(last)} on one timeline, with US cinema, streaming and premiere dates.", 158), "/radar", body, origin)
+                f"to {fmt_long(last)} on one timeline, with US theater, streaming and premiere dates.", 158), "/radar", body, origin)
 
 
 GENRE_FIX = {"Science-Fiction": "Science Fiction"}   # TVmaze and TMDB spell it differently
@@ -472,13 +476,13 @@ def hub_list(items, today):
     up = lambda ev: ev["date"] >= today.isoformat()
     hs = [
         dict(kind="intent", path="/this-week", short="This week", h1="New releases this week",
-             lead="Every new series, new season and film that comes out this week in the US: in cinemas, on streaming and to rent or buy.",
+             lead="Every new series, new season and film that comes out this week in the US: in theaters, on streaming and to rent or buy.",
              pick=lambda t, ev: mon.isoformat() <= ev["date"] < (mon + dt.timedelta(7)).isoformat()),
         dict(kind="intent", path="/next-week", short="Next week", h1="Releases next week",
              lead="The series, seasons and films that come out next week in the US.",
              pick=lambda t, ev: (mon + dt.timedelta(7)).isoformat() <= ev["date"] < (mon + dt.timedelta(14)).isoformat()),
         dict(kind="intent", path="/movies/in-theaters", short="In theaters", h1="Movies coming to theaters",
-             lead="New films and their US cinema release dates, with the ones that opened in the last week.",
+             lead="New films and their US theater release dates, with the ones that opened in the last week.",
              pick=lambda t, ev: ev["kind"] == "cinema"),
         dict(kind="intent", path="/movies/streaming", short="New on streaming", h1="New movies on streaming and digital",
              lead="Films that come to streaming services, or to rent and buy at home, with their US dates.",
@@ -511,7 +515,7 @@ def hub_list(items, today):
     for y in sorted({ev["date"][:4] for t in items for ev in t["events"] if ev["date"] >= today.isoformat()}):
         if int(y) == today.year and today.month > 10: continue   # this year's last weeks: the month pages cover them
         hs.append(dict(kind="year", path=f"/movies/{y}", short=f"Movies {y}", h1=f"Upcoming movies {y}",
-                       lead=f"Films coming out in {y}: US cinema dates and the dates they come to streaming, rent and buy.",
+                       lead=f"Films coming out in {y}: US theater dates and the dates they come to streaming, rent and buy.",
                        pick=lambda t, ev, y=y: t["kind"] == "movie" and ev["date"][:4] == y))
         hs.append(dict(kind="year", path=f"/series/{y}", short=f"TV premieres {y}", h1=f"TV premiere dates {y}",
                        lead=f"New series and new seasons that start in {y}, with their US premiere dates.",
@@ -572,7 +576,7 @@ def hub_page(h, hubs, today, origin):
               {"@type": "ListItem", "position": 1, "name": "Discover", "item": origin.rstrip("/") + "/"},
               {"@type": "ListItem", "position": 2, "name": h["h1"], "item": url}]}]
     names = ", ".join(by_id[i]["title"] for i in sorted(titles, key=lambda i: (-by_id[i]["rank"], i))[:3])   # the best known
-    desc = f'{h["h1"]} in the US: {names} and more. {len(titles)} titles with cinema, streaming and premiere dates.'
+    desc = f'{h["h1"]} in the US: {names} and more. {len(titles)} titles with theater, streaming and premiere dates.'
     return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, by_id[titles[0]]["poster"], ld=ld)
 
 
@@ -607,7 +611,7 @@ def title_page(t, items, origin, hubs=()):
         hero = f'<div class="hero-img"><img src="{e(t["backdrop"])}" alt="" width="1280" height="720">{logo}</div>'
     if g.get("trending_now"): facts.insert(0, ("Now", "Trending today in US searches"))
     if g.get("views7") and g.get("article"):
-        facts.append(("Trend", f'{g["views7"]:,} Wikipedia views in the last 7 days'))
+        facts.append(("Trend", f'{g["views7"]:,} Wikipedia views in the last {g.get("days7") or 7} days'))
     if g.get("article"):
         links.append(f'<a href="https://en.wikipedia.org/wiki/{e(g["article"])}" rel="noopener">Wikipedia</a>')
     dl = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts)

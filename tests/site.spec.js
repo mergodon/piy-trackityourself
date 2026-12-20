@@ -69,7 +69,7 @@ test("discover: the opening page, Top; multi-select filters in the address, Tren
   await expect(page.locator("#by-trend")).toBeVisible();
   await expect.poll(() => shown(tv)).toBe(0);
   await page.locator('[data-chips] [data-unset="kind"]').click();
-  await expect.poll(() => shown(tv)).toBe(0);   // still "Cinema": films only
+  await expect.poll(() => shown(tv)).toBe(0);   // still "In theaters": films only
   await page.locator('[data-chips] [data-unset="rel"]').click();
   await expect.poll(() => shown(tv)).toBeGreaterThan(30);
   const errors = [];

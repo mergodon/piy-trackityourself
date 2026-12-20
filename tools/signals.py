@@ -98,7 +98,11 @@ def pageviews(article, end):
            f"{urllib.parse.quote(article, safe='')}/daily/{start:%Y%m%d}/{end:%Y%m%d}")
     d = get(url)
     days = {i["timestamp"][:8]: i["views"] for i in (d or {}).get("items", [])}
-    return [days.get((start + dt.timedelta(k)).strftime("%Y%m%d"), 0) for k in range(14)]
+    v = [days.get((start + dt.timedelta(k)).strftime("%Y%m%d")) for k in range(14)]
+    # A missing day inside the window had no views (0); missing days at the end are not published yet (Wikimedia
+    # publishes some articles hours later than others): None, never a 0 that pulls the week down.
+    last = max((k for k, x in enumerate(v) if x is not None), default=-1)
+    return [x if x is not None else (None if k > last else 0) for k, x in enumerate(v)]
 
 
 # ---------------------------------------------------------------- name matching
@@ -155,6 +159,12 @@ def trakt(lst, field):
     return out
 
 
+def rate(v):
+    """The last 7 days against the 7 before, per day known."""
+    now = [x for x in v[7:] if x is not None]
+    return (sum(now) / len(now) * 7 + 1) / (sum(v[:7]) + 1) if now else None
+
+
 def pct(values):
     xs = sorted(v for v in values.values() if v is not None)
     return {k: (sum(x <= v for x in xs) / len(xs) if xs and v is not None else 0) for k, v in values.items()}
@@ -190,7 +200,9 @@ def main():
         v = views.get(t["id"])
         tmdb_id = f"movie:{t['id'][6:]}" if t["kind"] == "movie" else (f"tv:{wd[t['id']]['tmdb_tv']}" if wd.get(t["id"], {}).get("tmdb_tv") else "")
         sig[t["id"]] = {"article": wd.get(t["id"], {}).get("article"), "views": v,
-                        "views7": sum(v[7:]) if v else None, "growth": (sum(v[7:]) + 1) / (sum(v[:7]) + 1) if v else None,
+                        "views7": sum(x for x in v[7:] if x is not None) if v else None,
+                        "days7": sum(x is not None for x in v[7:]) if v else None,   # under 7: the last day not published yet
+                        "growth": rate(v) if v else None,
                         "tmdb_trending": tmdb_id in trending, "trending_now": [], "news": [], "tiktok": None,
                         "trakt": tk(tl, t), "trakt_watchers": tk(tw, t)}
 
@@ -205,7 +217,7 @@ def main():
             sig[i]["trending_now"] = sorted(set(hits))[:5]
 
     def score(with_tiktok):
-        p7 = pct({i: s["views7"] for i, s in sig.items()})
+        p7 = pct({i: s["views7"] / s["days7"] if s["views7"] is not None and s["days7"] else None for i, s in sig.items()})   # views a day
         pg = pct({i: s["growth"] for i, s in sig.items()})
         pt = pct({i: s["tiktok"] for i, s in sig.items()}) if with_tiktok else {}
         pk = pct({i: s["trakt"] for i, s in sig.items()})
