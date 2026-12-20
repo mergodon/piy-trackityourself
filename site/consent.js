@@ -22,7 +22,7 @@
   const ask = () => {
     document.querySelector(".consent")?.remove();
     document.body.insertAdjacentHTML("beforeend", `<div class="consent" role="dialog" aria-label="Cookie choice">
-      <p>May we count your visit? Google Analytics shows us which pages help. No ads, nothing sold. <a href="/about#privacy">Privacy</a></p>
+      <p>May we count your visit? Google Analytics shows us which pages people use. No ads, nothing sold. <a href="/about#privacy">Privacy</a></p>
       <div><button type="button" data-no>No thanks</button><button type="button" data-yes>Allow</button></div></div>`);
     const el = document.querySelector(".consent");
     el.addEventListener("click", (ev) => {
