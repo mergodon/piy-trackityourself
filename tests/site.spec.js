@@ -107,7 +107,7 @@ test("my list: save to a file, load it back", async ({ page }, info) => {
   await expect(page.locator("[data-msg]")).toHaveText("Added 1 title to your list.");
   await expect(page.locator(`#mine li[data-id="${id}"]`)).toBeVisible();
   await page.setInputFiles("[data-import]", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"a":1}') });
-  await expect(page.locator("[data-msg]")).toHaveText("This file is not a See It Coming list.");
+  await expect(page.locator("[data-msg]")).toHaveText("This file is not a Track It Yourself list.");
 });
 
 test("request a feature: the shared form opens with the three questions", async ({ page }) => {

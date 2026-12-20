@@ -13,7 +13,7 @@ Every page is full HTML, so a search engine sees every title without running a s
 """
 import argparse, datetime as dt, html, json, os, shutil, sys
 
-NAME = "See It Coming"
+NAME = "Track It Yourself"
 TAGLINE = "Upcoming series and film release dates"
 JUST_OUT_SHOWN = 5
 PIY = "https://promptityourself.com/?utm_source=seeitcoming&utm_medium=referral&utm_campaign=project"
@@ -134,11 +134,12 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 <meta property="og:url" content="{e(canon)}">
 {f'<meta property="og:image" content="{e(og_image)}">' if og_image else ''}
 <meta name="twitter:card" content="{'summary_large_image' if og_image else 'summary'}">
-<meta name="theme-color" content="#2f3a4f">
+<meta name="theme-color" content="#0b0b0c">
 {ld}
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -526,7 +527,7 @@ def main():
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
     shutil.copytree(src, a.out, ignore=shutil.ignore_patterns("_*"), dirs_exist_ok=True)   # _<name>.html: a body for a page below
     body = lambda n: open(os.path.join(src, n)).read()
-    write(f"{a.out}/about.html", page(f"About | {NAME}", "How See It Coming is made, its sources and what it keeps.", "/about", body("_about.html"), a.origin))
+    write(f"{a.out}/about.html", page(f"About | {NAME}", "How Track It Yourself is made, its sources and what it keeps.", "/about", body("_about.html"), a.origin))
     write(f"{a.out}/404.html", page(f"Not found | {NAME}", "This page is not on the calendar.", "/404", body("_404.html"), a.origin, index=False))
     hubs = hub_list(items, today)
     write(f"{a.out}/index.html", index(items, today, a.origin, hubs))

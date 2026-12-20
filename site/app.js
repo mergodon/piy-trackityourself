@@ -1,4 +1,4 @@
-// See It Coming: the one script of every page. No cookies, no third party.
+// Track It Yourself: the one script of every page. No cookies, no third party.
 // localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
 // once per title), sic-first (the day of the first visit, to count returning visitors), sic-filter, sic-view (grid or list), piy-strip-closed. The search box filters in the page: nothing is sent.
 // The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
@@ -155,7 +155,7 @@
   const msg = (t) => document.querySelectorAll("[data-msg]").forEach((el) => { el.textContent = t; });
   document.querySelector("[data-export]")?.addEventListener("click", () => {
     const blob = new Blob([JSON.stringify({ app: "seeitcoming", version: 1, saved: new Date().toISOString(), ids: [...watch] }, null, 1)], { type: "application/json" });
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `see-it-coming-list-${today}.json` });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `track-it-yourself-list-${today}.json` });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     msg(`Saved ${watch.size} ${watch.size === 1 ? "title" : "titles"}.`);
   });
@@ -171,16 +171,16 @@
       msg(`Added ${ids.length} ${ids.length === 1 ? "title" : "titles"} to your list.`);
       ids.forEach((id) => post("/api/watch", { id, voter, on: true }));
       setTimeout(() => location.reload(), 900);
-    } catch { msg("This file is not a See It Coming list."); }
+    } catch { msg("This file is not a Track It Yourself list."); }
     ev.target.value = "";
   });
 
   // "Request a feature": the shared Prompt It Yourself form, with the three questions we want answered.
-  const ASK = "What should See It Coming do for you?\n\n\nWhy do you need it?\n\n\nWould this make you a supporter of the site? What else would?\n";
+  const ASK = "What should Track It Yourself do for you?\n\n\nWhy do you need it?\n\n\nWould this make you a supporter of the site? What else would?\n";
   document.addEventListener("click", (ev) => {
     if (!ev.target.closest("[data-request]")) return;
     if (window.piyReport) window.piyReport.open("request", ASK);
-    else location.href = `mailto:contact@promptityourself.com?subject=${encodeURIComponent("See It Coming: feature request")}&body=${encodeURIComponent(ASK)}`;
+    else location.href = `mailto:contact@promptityourself.com?subject=${encodeURIComponent("Track It Yourself: feature request")}&body=${encodeURIComponent(ASK)}`;
   });
 
   countdown(document); paint();
