@@ -70,9 +70,9 @@ JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on 
 
 ## Logo and brand
 
-`node tools/logo.mjs` draws the logo: T)Y, a face in the Prompt It Yourself way, with PIY's own geometry
-(promptityourself-web `src/data/logo-mark.ts`): the eyes T and Y in PIY's font, scale, baseline and eye points; the
-smile turned on its side between them, orange. Our colours ("Dot", `site/style.css`): a black tile, white, orange.
+`node tools/logo.mjs` draws the logo: T|Y with the smile below, the Prompt It Yourself face, with PIY's own geometry
+(promptityourself-web `src/data/logo-mark.ts`): the eyes T and Y in PIY's font, scale, baseline and eye points; PIY's
+bar between them and the smile below, orange. Our colours ("Dot", `site/style.css`): a black tile, white, orange.
 It writes `site/img/icon.svg`, `site/favicon.ico`, `site/apple-touch-icon.png`, `site/img/icon-192|512.png`.
 `tools/brand_check.py` checks our words against brand.json `words.never` (no em or en dash, no "safe", the name in full);
 the nightly run stops on a fault.

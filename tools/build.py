@@ -25,10 +25,6 @@ def fmt_day(d):
     return dt.date.fromisoformat(d).strftime("%a %b %-d")
 
 
-def short_num(n):
-    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e3 else str(n)
-
-
 TODAY = [None]   # the snapshot's day, set in main()
 SIG = {}   # the signals of every title (tools/signals.py); empty when the build runs without them
 TWINS = set()   # titles that a film and a series share ("Steps"): their pages name the kind, so no two pages are the same
@@ -40,7 +36,7 @@ PARTS = (("views", "Wikipedia views this week", 50), ("growth", "Growth on the w
 
 
 def interest(t):
-    """The title's interest: our score, its rank, a graph of 14 days of Wikipedia views (SVG, drawn here: no script),
+    """The title's interest: our score, its rank, a line of 14 days of Wikipedia views (SVG, drawn here: no script),
     and the points of each input. Only our own numbers and Wikimedia's (CC0); never a SerpApi number."""
     g = SIG.get(t["id"])
     if not g or "score" not in g: return ""
@@ -48,36 +44,18 @@ def interest(t):
     out = [f'<div class="score"><span class="num"><b>{g["score"]:.0f}</b>/100</span><p>Trend rating<br><small>#{g["rank"]} of {n} titles this week</small></p></div>']
     v, until = g.get("views"), SIG.get("_meta", {}).get("views_until")
     if v and until and len(v) == 14 and max(x or 0 for x in v):
-        end = dt.date.fromisoformat(until)
-        days = [end - dt.timedelta(13 - k) for k in range(14)]
-        W, H, top, bot = 360, 150, 22, 20   # about the width of a phone, so the text stays readable
-        bw, top_v = W / 14, max(x or 0 for x in v)
-        bars = []
-        for k, (d, x) in enumerate(zip(days, v)):
-            if x is None:   # not published by Wikimedia yet: no bar, never a 0
-                bars.append(f'<rect class="wait" x="{k * bw + 2:.1f}" y="{top}" width="{bw - 4:.1f}" height="{H - top - bot}" rx="3">'
-                            f'<title>{d:%a %b %-d}: no count yet</title></rect>')
-                continue
-            h = (H - top - bot) * x / top_v
-            bars.append(f'<rect class="{"now" if k >= 7 else "before"}" x="{k * bw + 2:.1f}" y="{H - bot - h:.1f}" width="{bw - 4:.1f}" height="{h:.1f}" rx="3">'
-                        f'<title>{d:%a %b %-d}: {x:,} views</title></rect>')
-        marks = []
-        for ev in t["events"]:
-            d = dt.date.fromisoformat(ev["date"])
-            if days[0] <= d <= end:
-                x = (d - days[0]).days * bw + bw / 2
-                marks.append(f'<line class="rel" x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{H - bot}"/>'
-                             f'<text class="rel" x="{x:.1f}" y="{top - 9}" text-anchor="{"end" if x > W * .8 else "middle"}">{e(ev["label"])}</text>')
-        labels = (f'<text x="0" y="{H - 4}">{days[0]:%b %-d}</text><text x="{W / 2:.0f}" y="{H - 4}" text-anchor="middle">{days[7]:%b %-d}</text>'
-                  f'<text x="{W}" y="{H - 4}" text-anchor="end">{end:%b %-d}</text>'
-                  f'<text x="0" y="11">peak {short_num(top_v)} a day</text>')
+        # One line of the 14 days and one sentence (mate's pick, 2026-12-20: "the graphs should be simplified").
+        # A day Wikimedia has not published yet is no point on the line, never a 0.
+        W, H, top_v = 360, 64, max(x or 0 for x in v)
+        pts = [(k * W / 13, H - 4 - (H - 12) * x / top_v) for k, x in enumerate(v) if x is not None]
+        line = "".join(f'{"L" if k else "M"}{x:.1f} {y:.1f}' for k, (x, y) in enumerate(pts))
+        (lx, ly) = pts[-1]
         growth = g["growth"]
         trend = (f"{growth:.1f} times the week before" if growth >= 1.15 else f"down {100 - growth * 100:.0f}% on the week before" if growth <= .87
                  else "about the same as the week before")
         out.append(f'<figure class="chart"><svg viewBox="0 0 {W} {H}" role="img" aria-label="Wikipedia views a day, the last 14 days">'
-                   f'{"".join(bars)}{"".join(marks)}{labels}</svg>'
-                   f'<figcaption><b>{g["views7"]:,}</b> Wikipedia views in the last {g.get("days7") or 7} days, {trend}. '
-                   f'<span class="key"><i class="before"></i>week before <i class="now"></i>last 7 days</span></figcaption></figure>')
+                   f'<path class="area" d="{line}L{lx:.1f} {H}L0 {H}Z"/><path class="line" d="{line}"/><circle cx="{lx:.1f}" cy="{ly:.1f}" r="4.5"/></svg>'
+                   f'<figcaption><b>{g["views7"]:,}</b> Wikipedia views in the last {g.get("days7") or 7} days, {trend}.</figcaption></figure>')
     else:
         out.append('<p class="small">No Wikipedia article yet, so no graph. The score uses the other signals.</p>')
     p = g.get("parts") or {}
@@ -195,11 +173,6 @@ def where(t):
     return ", ".join(p.get("stream") or [])
 
 
-def short_label(ev):
-    """The badge on a poster: New, S3, In theaters, Digital."""
-    return {"series": "New", "cinema": "In theaters", "digital": "Digital"}.get(ev["kind"]) or (f'S{ev["season"]}' if ev.get("season") else "Season")
-
-
 def key_event(t):
     """The date a search is about: the next one to come, else the last one (a film out in cinemas: its digital date)."""
     up = [ev for ev in t["events"] if ev["date"] >= TODAY[0].isoformat()]
@@ -239,10 +212,9 @@ def row(t, ev):
               else f'<span class="noimg">{e(t["title"])}</span>')
     tr = f'<b class="tr" title="Trend rating {sc} of 100">{sc}</b>' if sc else ""   # 0: no signal yet, no chip
     return (f'<li class="row" data-kind="{t["kind"]}" data-ev="{e(ev["kind"])}" data-svc="{svcs(t)}" data-gen="{" ".join(slug(g) for g in genres_of(t))}" data-score="{sc if sc is not None else -1}" data-id="{t["id"]}">'
-            f'<a href="{e(t["path"])}"><span class="pic">{poster}<b class="badge tag-{e(ev["kind"])}">{e(short_label(ev))}</b>'
-            f'<span class="cd" data-date="{ev["date"]}"></span><span class="dt">{dt.date.fromisoformat(ev["date"]):%b %-d}</span></span>'
+            f'<a href="{e(t["path"])}"><span class="pic">{poster}<span class="dt" data-date="{ev["date"]}">{dt.date.fromisoformat(ev["date"]):%b %-d}</span></span>'
             f'<span class="txt"><span class="t">{e(t["title"])}</span>'
-            f'<span class="sub">{tr}<b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> {sub}</span></span>'
+            f'<span class="sub">{tr}<b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <span class="w">{sub}</span></span></span>'
             f'<span class="when"><time datetime="{ev["date"]}">{fmt_day(ev["date"])}</time><span class="cd" data-date="{ev["date"]}"></span></span></a>'
             f'<button type="button" class="star" data-watch="{t["id"]}" aria-label="Add {e(t["title"])} to my list" aria-pressed="false">&#9734;</button></li>')
 
@@ -645,8 +617,7 @@ def title_page(t, items, origin, hubs=()):
     first = t["events"][0]["date"]
     near = sorted((x for x in items if x is not t and any(abs((dt.date.fromisoformat(ev["date"]) - dt.date.fromisoformat(first)).days) <= 7 for ev in x["events"])),
                   key=lambda x: -x["rank"])[:6]
-    more = "".join(f'<li><a href="{e(x["path"])}">' + (f'<img src="{e(x["poster"])}" alt="" loading="lazy" width="120" height="180">' if x["poster"] else '<span class="noimg"></span>')
-                   + f'<span class="t">{e(x["title"])}</span><span class="sub">{kind_word(x)}, {fmt_day(x["events"][0]["date"])}</span></a></li>' for x in near)
+    more = "".join(row(x, key_event(x)) for x in near)   # the same card as Discover (mate's pick, 2026-12-20)
     mine = "".join(f'<a href="{h["path"]}">{e(h["h1"])}</a>' for h in hubs if not h.get("ranked") and any(x["id"] == t["id"] for x, _ in h["evs"]))
     poster = f'<img class="poster" src="{e(t["poster"])}" alt="Poster of {e(t["title"])}" width="342" height="513">' if t["poster"] else ""
     g = SIG.get(t["id"], {})
@@ -684,7 +655,7 @@ def title_page(t, items, origin, hubs=()):
 {interest(t)}
 {prov}
 {f'<section class="news"><h2>In the news</h2><ul>{news}</ul></section>' if news else ''}
-{f'<section class="near"><h2>Also coming that week</h2><ul class="cards">{more}</ul></section>' if more else ''}
+{f'<section class="near rail grid"><h2>Also coming that week</h2><ul class="list">{more}</ul></section>' if more else ''}
 {f'<nav class="more-pages" aria-label="More releases"><h2>More releases like this</h2><p>{mine}</p></nav>' if mine else ''}"""
     grp = radar_head(dt.date.fromisoformat(t["events"][0]["date"]), TODAY[0])   # its place on the Radar
     body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/radar">Radar</a> &rsaquo; <a href="/radar#r-{slug(grp)}">{e(grp)}</a></nav>' + body

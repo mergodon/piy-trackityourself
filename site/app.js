@@ -22,7 +22,7 @@
   // One count per page view: the path, and whether this browser came on an earlier day. Nothing that names a person.
   post("/api/hit", { path: location.pathname, returning: first < today });
 
-  // Prompt It Yourself strip above the bar. One tap closes it for a day.
+  // Prompt It Yourself strip above the bar; it stays at the top while the page scrolls (style.css --sb). One tap closes it for a day.
   const closed = Number(ls.get("piy-strip-closed", 0)) || 0;
   const bar = document.querySelector("header.bar");
   if (bar && Date.now() - closed > 864e5) {
@@ -30,18 +30,21 @@
       + '<a href="https://promptityourself.com/?utm_source=trackityourself&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=home-tile" target="_blank" rel="noopener" data-piy-promo>'
       + '<img src="/img/piy-tile.svg" alt="" width="22" height="22"><span>This site was prompted. Want to learn it for free? <b>Learn it &rarr;</b></span></a>'
       + '<button type="button" aria-label="Close" title="Close">&times;</button></div>');
-    const strip = bar.previousElementSibling;
-    strip.querySelector("button").addEventListener("click", () => { ls.set("piy-strip-closed", Date.now()); strip.remove(); });
+    const strip = bar.previousElementSibling, sb = (h) => { document.documentElement.style.setProperty("--sb", `${h}px`); dispatchEvent(new Event("resize")); };
+    sb(strip.offsetHeight);
+    strip.querySelector("button").addEventListener("click", () => { ls.set("piy-strip-closed", Date.now()); strip.remove(); sb(0); });
   }
 
-  // "in 3 days", drawn here so a page built last night is still right today.
+  // "in 3 days" and a poster's "Out Dec 18", drawn here so a page built last night is still right today.
   const day = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
-  const countdown = (root) => root.querySelectorAll(".cd[data-date]").forEach((el) => {
-    const n = Math.round((day(el.dataset.date) - day(today)) / 864e5);
-    el.textContent = n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
-    el.classList.toggle("soon", n >= 0 && n <= 7);
-    const dt = el.nextElementSibling; if (dt?.classList.contains("dt")) dt.classList.toggle("out", n < 0);   // a poster: "Out Dec 18"
-  });
+  const countdown = (root) => {
+    root.querySelectorAll(".cd[data-date]").forEach((el) => {
+      const n = Math.round((day(el.dataset.date) - day(today)) / 864e5);
+      el.textContent = n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
+      el.classList.toggle("soon", n >= 0 && n <= 7);
+    });
+    root.querySelectorAll(".dt[data-date]").forEach((el) => el.classList.toggle("out", day(el.dataset.date) < day(today)));
+  };
 
   // Stars and the Watch button.
   const paint = () => {
@@ -213,9 +216,13 @@
   const now = document.querySelector(".radar .now"), toToday = document.querySelector(".totoday");
   if (now) {
     const strip = document.querySelector(".rdjump");
-    const top = () => (document.querySelector(".bar")?.offsetHeight || 0) + (document.querySelector(".tools")?.offsetHeight || 0) + (strip?.offsetHeight || 0);   // the sticky stack, wherever the page is
+    // The sticky stack: the PIY strip, the bar (not on a phone: its links are at the bottom there), the tools, the group strip.
+    const h = (sel) => document.querySelector(sel)?.offsetHeight || 0;
+    const above = () => h(".piy-strip") + (getComputedStyle(document.querySelector(".bar")).position === "sticky" ? h(".bar") : 0) + h(".tools");
+    const top = () => above() + (strip?.offsetHeight || 0);
     const go = (smooth) => scrollTo({ top: Math.max(0, now.getBoundingClientRect().top + scrollY - top()), behavior: smooth ? "smooth" : "auto" });
-    if (strip) strip.style.top = `${(document.querySelector(".bar")?.offsetHeight || 0) + (document.querySelector(".tools")?.offsetHeight || 0)}px`;   // right under the tools, whatever their height
+    const place = () => { if (strip) strip.style.top = `${above()}px`; };   // right under the tools, whatever their height
+    place(); addEventListener("resize", place);
     if (!location.hash) requestAnimationFrame(() => go(false));
     toToday?.addEventListener("click", (ev) => { ev.preventDefault(); go(true); });
     const mark = () => {

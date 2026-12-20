@@ -319,6 +319,9 @@ test("radar: one timeline, opens at Today, the past above, the strip and the Tod
   await expect(now).toHaveCount(1);
   await expect.poll(() => now.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(260);   // opened at Today
   await expect(page.locator(".rdjump a[aria-current]")).toHaveText("Today");
+  await expect(page.locator(".piy-strip")).toBeInViewport();   // the strip stays at the top, also where the page opens scrolled down
+  const [strip, jump] = await Promise.all([".piy-strip", ".rdjump"].map((s) => page.locator(s).evaluate((el) => el.getBoundingClientRect())));
+  expect(jump.top).toBeGreaterThanOrEqual(strip.bottom - 1);   // the Radar's own sticky rows start under it
   const groups = await page.locator(".radar section").evaluateAll((ss) => ss.map((s) => [...s.querySelectorAll("li.row time")].map((t) => t.getAttribute("datetime")).sort()).filter((d) => d.length));
   for (let i = 1; i < groups.length; i++) expect(groups[i][0] >= groups[i - 1].at(-1)).toBe(true);   // one timeline, the oldest group at the top
   const sc = await page.locator(".radar section").nth(0).locator("li.row").evaluateAll((ls) => ls.map((l) => +l.dataset.score));
@@ -339,13 +342,14 @@ test("radar: one timeline, opens at Today, the past above, the strip and the Tod
   await noOverflow(page);
 });
 
-test("interest: score, rank, the 14-day graph and its parts on a top title", async ({ page }) => {
+test("interest: score, rank, the 14-day line and its parts on a top title", async ({ page }) => {
   await page.goto("/overview");
   await page.locator("section.rail").first().locator("li.row a").first().click();
   const box = page.locator("section.interest");
   await expect(box.locator(".score b")).toHaveText(/^\d{1,3}$/);
   await expect(box.locator(".score")).toContainText(/#1 of \d+ titles/);
-  await expect(box.locator(".chart rect")).toHaveCount(14);
+  await expect(box.locator(".chart path.line")).toHaveCount(1);   // one line of the 14 days (mate's pick: simpler)
+  await expect(box.locator(".chart rect, .chart text, .key")).toHaveCount(0);
   await expect(box.locator(".chart figcaption")).toContainText("Wikipedia views in the last 7 days");
   await box.locator("summary").click();
   await expect(box.locator(".parts li")).toHaveCount(6);   // views, growth, Trakt, TMDB, searches, TikTok
@@ -440,5 +444,24 @@ test("series page: how the season comes out, from TVmaze's episode list", async 
   expect(ld.containsSeason.find((s) => s.startDate === ev.date).numberOfEpisodes).toBe(ev.episodes);
   const none = pick((ev) => !ev.episodes);   // TVmaze does not know: no line, never a guess
   if (none) { await page.goto(none.path); await expect(page.locator(".events .eps")).toHaveCount(0); }
+  await noOverflow(page);
+});
+
+test("design (mate's picks): the face logo, 2 posters a row on a phone, the date alone on the poster, the links at the bottom", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.locator(".brand img")).toHaveAttribute("src", "/img/icon.svg");
+  expect(await (await page.request.get("/img/icon.svg")).text()).toContain('d="M50.3 14V57"');   // PIY's bar between T and Y
+  const pic = page.locator("#by-trend li.row .pic").first();
+  await expect(pic.locator(".dt")).toBeVisible();
+  await expect(pic.locator(".badge, .cd")).toHaveCount(0);
+  await expect(page.locator("#by-trend li.row .sub .tag").first()).toBeVisible();   // the type under the title
+  const nav = await page.locator(".bar nav").evaluate((el) => el.getBoundingClientRect());
+  const vp = page.viewportSize();
+  if (info.project.name === "laptop") { expect(nav.top).toBeLessThan(60); return; }
+  expect(Math.round(nav.bottom)).toBe(vp.height);   // a phone: the links and search at the bottom of the screen
+  const xs = await page.locator("#by-trend li.row").evaluateAll((ls) => new Set(ls.slice(0, 4).map((l) => Math.round(l.getBoundingClientRect().left))).size);
+  expect(xs).toBe(2);
+  await page.locator("#by-trend li.row").last().scrollIntoViewIfNeeded();
+  await expect(page.locator(".piy-strip")).toBeInViewport();
   await noOverflow(page);
 });

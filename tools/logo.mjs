@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// The Track It Yourself logo: T)Y, a face in the Prompt It Yourself way, its smile turned on its side in the middle. `node tools/logo.mjs`, then commit site/img/ and
+// The Track It Yourself logo: T|Y with the smile below, the Prompt It Yourself face with our letters as the eyes (mate, 2026-12-20, from the picker). `node tools/logo.mjs`, then commit site/img/ and
 // site/*.png|ico. `node tools/logo.mjs --preview <dir>` writes the other colour sets as SVG too, for a review.
 //
 // From PIY's own mark (mergodon/promptityourself-web src/data/logo-mark.ts, the one source of the mark): round corners
 // (17%), the face scaled .9, the eyes T and Y in PIY's font (Atkinson Hyperlegible Next ExtraBold, wght 800, outlined),
 // PIY's scale (0.050898 a font unit), baseline (y 53) and eye points (26.5 and 75), PIY's pen (9, round ends). Ours
-// (mate, 2026-12-20: "the smile in the middle"): the smile stands between the eyes, as tall as PIY's bar (y 14 to 57),
-// and the row sits in the middle of the tile. The colours are ours ("Dot", site/style.css): black, white, the orange smile.
+// ("face", mate's pick in tools/look.py, 2026-12-20): PIY's bar between the eyes and PIY's smile under them, the smile
+// orange. The other shapes stay for a preview: "smile" (T)Y, the smile on its side in the middle), "arrow", "bottom". The colours are ours ("Dot", site/style.css): black, white, the orange smile.
 //
 // Writes: site/img/icon.svg (the tile), site/favicon.ico (16, 32, 48), site/apple-touch-icon.png (180, square: iOS
 // rounds it), site/img/icon-192.png, site/img/icon-512.png. The font (OFL) is fetched to var/fonts/, never into git.
@@ -23,7 +23,7 @@ const NAME = "Track It Yourself";
 const RADIUS = 17, K = 0.050898, BASE = 53, EYES = [["T", 26.5], ["Y", 75]], PEN = 9;
 const NOSES = { smile: ["M46.6 14Q61 35.5 46.6 57", false], arrow: ["M47.6 14L55.6 35.5L47.6 57", false], bottom: ["M47.6 14L55.6 35.5L47.6 57", true],
   face: ["M50.3 14V57", true] };
-// smile: ")" the site's; arrow: ">" alone; bottom: ">" and PIY's smile under it (the earlier draft); face: PIY's own bar and smile (the first S|C idea). [path, the smile under it]
+// face: the site's (PIY's own bar and smile, the first S|C idea); smile: ")" the logo until 2026-12-20; arrow: ">" alone; bottom: ">" and the smile under it. [path, the smile under it]
 // The colour sets: the first is the site's. tile, eyes and nose, smile.
 const SETS = { dot: ["#0b0b0c", "#ffffff", "#ff4d00"], orange: ["#ff4d00", "#0b0b0c", "#ffffff"], white: ["#ffffff", "#0b0b0c", "#ff4d00"] };
 
@@ -39,7 +39,7 @@ const glyphs = EYES.map(([ch, cx]) => {
   const g = font.glyphForCodePoint(ch.codePointAt(0)), b = g.bbox;
   return [n(cx - ((b.minX + b.maxX) / 2) * K), g.path.toSVG()];
 });
-const tile = ({ square = false, set = "dot", nose = "smile" } = {}) => {
+const tile = ({ square = false, set = "dot", nose = "face" } = {}) => {
   const [bg, ink, smile] = SETS[set], [d, under] = NOSES[nose];
   const dy = under ? 5 : 18;   // without the smile under it, the row of three goes to the middle of the tile
   const edge = bg === "#ffffff" ? ` stroke="#e5e5e5" stroke-width="1"` : "";
