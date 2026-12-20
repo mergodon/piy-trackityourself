@@ -191,6 +191,43 @@ test("my list: save to a file, load it back", async ({ page }, info) => {
   await expect(page.locator("[data-msg]")).toHaveText("This file is not a Track It Yourself list.");
 });
 
+test("my list: My link carries the list and the choices to another browser, after a yes", async ({ browser }) => {
+  const a = await browser.newContext(), pa = await a.newPage();
+  await pa.addInitScript(() => {   // the copy path (a phone would open its share sheet), on every engine
+    Object.defineProperty(navigator, "share", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.copied = t; } } });
+  });
+  await pa.goto("/");
+  const ids = await pa.locator("li.row:visible").evaluateAll((ls) => ls.slice(0, 2).map((l) => l.dataset.id));
+  for (const id of ids) await pa.locator(`li.row[data-id="${id}"] button.star`).first().click();
+  await pa.click(".filterbtn"); await pa.click('[data-m="kind"][data-v="movie"]'); await pa.click("[data-done]");
+  await pa.evaluate(() => localStorage.setItem("sic-country", '"IE"'));
+  await pa.goto("/my");
+  await pa.click("[data-mylink]");
+  await expect(pa.locator("section.keep:not(.take) [data-msg]")).toHaveText("Link copied. Open it on your other phone or computer.");
+  const url = await pa.evaluate(() => window.copied);
+  expect(url).toMatch(/\/my#take=[\w-]+$/);
+  await a.close();
+  const b = await browser.newContext(), pb = await b.newPage();
+  const sent = [];
+  pb.on("request", (r) => { if (r.url().includes("take=")) sent.push(r.url()); });
+  await pb.goto(url);
+  await expect(pb.locator("[data-take]")).toBeVisible();
+  await expect(pb.locator("[data-taketext]")).toContainText("This link holds 2 titles");
+  await pb.click("[data-takeyes]");
+  await expect(pb.locator(`#mine li[data-id="${ids[0]}"]`)).toHaveCount(1);
+  await expect(pb).toHaveURL(/\/my$/);
+  await expect(pb.locator("[data-take]")).toBeHidden();
+  expect(await pb.evaluate(() => [localStorage.getItem("sic-country"), localStorage.getItem("sic-filters")])).toEqual(['"IE"', '{"/":"kind=movie"}']);
+  expect(sent).toEqual([]);   // the list never went to a server
+  await pb.goto("/my#take=broken!");
+  await expect(pb.locator("[data-take]")).toBeHidden();   // not a link of ours: nothing
+  await pb.goto("/my#take=abc");
+  await expect(pb.locator("[data-taketext]")).toHaveText("This link is broken. Make a new one on your other device.");
+  await expect(pb.locator("[data-takeyes]")).toBeHidden();
+  await b.close();
+});
+
 test("my list: a calendar of the list's dates, the list one tap away", async ({ page, request }) => {
   const list = await (await request.get("/data/list.json")).json();
   const today = new Date().toISOString().slice(0, 10);

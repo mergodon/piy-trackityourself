@@ -1,6 +1,6 @@
 // Track It Yourself: the one script of every page. No cookies, no third party (consent.js loads Google Analytics, only after a yes).
 // localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar or list), sic-filters (the filters, per page), sic-country (Where to watch), piy-strip-closed. The search popup reads /data/list.json: nothing is sent.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar or list), sic-filters (the filters, per page), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
 // The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
 (() => {
   const ls = {
@@ -495,6 +495,56 @@
     } catch { msg("This file is not a Track It Yourself list."); }
     ev.target.value = "";
   });
+
+  // My link: the list and the choices kept here (sic-watch, sic-filters, sic-country, sic-view, sic-myview) in one address,
+  // /my#take=<base64url JSON>. The part after # never reaches a server. Phones: the share sheet; else the clipboard.
+  // Opened in another browser: a box asks first; yes adds the titles to the list there and replaces its choices.
+  const ml = document.querySelector("[data-mylink]");
+  const b64 = { enc: (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+    dec: (t) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))) };
+  ml?.addEventListener("click", async () => {
+    const data = { v: 1, ids: [...watch].join("."), f: ls.get("sic-filters", {}), c: ls.get("sic-country", ""), view: ls.get("sic-view", ""), my: ls.get("sic-myview", "") };
+    const url = `${location.origin}/my#take=${b64.enc(data)}`;
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ title: document.title, url }); msg(ml.dataset.shared); return; }
+      catch (err) { if (err.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); msg(ml.dataset.copied); }
+    catch { prompt("Copy the link:", url); }
+  });
+  const takeBox = document.querySelector("[data-take]"), takeHash = location.hash.match(/^#take=([\w-]+)$/);
+  // A second link pasted into this tab changes only the part after #: the page does not load again by itself.
+  if (takeBox) addEventListener("hashchange", () => { if (location.hash.startsWith("#take=")) location.reload(); });
+  if (takeBox && takeHash) {
+    let d = null;
+    try {
+      const raw = b64.dec(takeHash[1]);
+      if (raw.v !== 1) throw new Error("version");
+      const ok = (v, list) => (list.includes(v) ? v : "");
+      d = { ids: String(raw.ids || "").split(".").filter((x) => /^(tv|movie)-\d{1,9}$/.test(x)),
+        f: Object.fromEntries(Object.entries(raw.f || {}).filter(([k, v]) => /^\/[\w\/-]*$/.test(k) && typeof v === "string" && v.length < 400).slice(-40)),
+        c: ok(raw.c, ["US", "GB", "CA", "AU", "IE"]), view: ok(raw.view, ["grid", "list"]), my: ok(raw.my, ["cal", "list"]) };
+    } catch { d = null; }
+    takeBox.hidden = false;
+    const p = takeBox.querySelector("[data-taketext]"), n = (t, k) => t.replace("{n} titles", k === 1 ? "1 title" : `${k} titles`);
+    if (!d) { p.textContent = ml.dataset.bad; takeBox.querySelector("[data-takeyes]").hidden = true; }
+    else p.textContent = n(p.dataset.taketext, d.ids.length);
+    const done = () => history.replaceState(null, "", location.pathname);
+    takeBox.querySelector("[data-takeno]").addEventListener("click", () => { takeBox.hidden = true; done(); });
+    takeBox.querySelector("[data-takeyes]").addEventListener("click", () => {
+      const add = d.ids.filter((x) => !watch.has(x));
+      add.forEach((x) => watch.add(x));
+      ls.set("sic-watch", [...watch]);
+      ls.set("sic-filters", d.f);
+      if (d.c) ls.set("sic-country", d.c);
+      if (d.view) ls.set("sic-view", d.view);
+      if (d.my) ls.set("sic-myview", d.my);
+      add.forEach((id) => post("/api/watch", { id, voter, on: true }));
+      takeBox.querySelector("[data-takemsg]").textContent = n(ml.dataset.taken, add.length);
+      done();
+      setTimeout(() => location.reload(), 900);
+    });
+  }
 
   // "Request a feature": the shared Prompt It Yourself form, with the three questions we want answered.
   const ASK = "What should Track It Yourself do for you?\n\n\nWhy do you need it?\n\n\nWould this make you a supporter of the site? What else would?\n";

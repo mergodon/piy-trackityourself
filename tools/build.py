@@ -836,8 +836,28 @@ def title_page(t, items, origin, hubs=()):
                 t["poster"], ld=[work, crumbs], index=not thin(t))
 
 
+# My link (app.js: data-mylink, data-take): words from the PIY writer (#85).
+MYLINK = {"link_p": "Or share your list with a link to your other stuff. My link holds your list and your choices. Send it to your other phone or computer, or bookmark it: Chrome and iCloud copy bookmarks to your other devices.",
+          "link_btn": "Share my link",
+          "link_note": "Anyone with this link can see your list. It is a copy of now: later stars are not in it.",
+          "copied": "Link copied. Open it on your other phone or computer.",
+          "shared": "Sent. Open it on your other device.",
+          "take_h2": "Add this list here?",
+          "take_p": "This link holds {n} titles and saved choices: the filters, the country and the view. Add them to this browser? Titles you have here stay; your choices here are replaced.",
+          "take_yes": "Add them here",
+          "take_no": "Not now",
+          "taken": "Done. {n} titles were added, and your choices are saved in this browser.",
+          "bad": "This link is broken. Make a new one on your other device."}
+
+
 def my(origin):
-    body = """<div class="myhead"><h1 class="h1 solo">My list</h1>
+    w = {k: e(v) for k, v in MYLINK.items()}
+    take = (f'<section class="keep take" data-take hidden><h2>{w["take_h2"]}</h2><p data-taketext="{w["take_p"]}"></p>'
+            f'<p class="btns"><button type="button" class="go" data-takeyes>{w["take_yes"]}</button><button type="button" data-takeno>{w["take_no"]}</button></p>'
+            f'<p class="msg" role="status" data-takemsg></p></section>')
+    link = (f'<p>{w["link_p"]}</p><p class="btns"><button type="button" data-mylink data-copied="{w["copied"]}" data-shared="{w["shared"]}" '
+            f'data-taken="{w["taken"]}" data-bad="{w["bad"]}">{w["link_btn"]}</button></p><p class="small">{w["link_note"]}</p>')
+    body = take + """<div class="myhead"><h1 class="h1 solo">My list</h1>
 <div class="seg" role="group" aria-label="View"><button type="button" data-myview="cal" aria-pressed="true">Calendar</button><button type="button" data-myview="list" aria-pressed="false">List</button></div></div>
 <div class="mycal" id="mycal"></div>
 <ul class="list" id="mine" hidden></ul>
@@ -858,6 +878,7 @@ def my(origin):
   <p>Your list lives only in this browser. Save it as a file: then you do not lose it, and you can move it to another device.</p>
   <p class="btns"><button type="button" data-export>Save my list</button>
     <label class="filebtn">Load a list<input type="file" accept="application/json,.json" data-import hidden></label></p>
+  """ + link + """
   <p class="msg" role="status" data-msg></p>
   <p>Want your list on every device, alerts or something else? <button type="button" class="reqbtn" data-request>Request a feature</button></p>
 </section>"""
