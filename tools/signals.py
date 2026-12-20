@@ -29,7 +29,10 @@ LOG = os.path.join(ROOT, "var", "serpapi-log.jsonl")
 TOP = 20
 
 
-def get(url, tries=3, **headers):
+def get(url, tries=5, **headers):
+    """JSON, None for a 404. A 429 or 5xx waits longer each time (Retry-After when the server sends one); the
+    last fault is in the message, so a failed night says why."""
+    last = ""
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, **headers})
@@ -39,10 +42,13 @@ def get(url, tries=3, **headers):
             if e.code == 404: return None
             if e.code == 400:   # our request is wrong: asking again spends another credit for the same answer
                 raise RuntimeError(f"400 {e.read()[:300]!r}: {hide(url)}")
-            time.sleep(2 + 3 * i)
-        except Exception:
-            time.sleep(2 + 3 * i)
-    raise RuntimeError(f"failed: {hide(url)}")
+            last = f"HTTP {e.code}"
+            wait = e.headers.get("Retry-After", "")
+            time.sleep(min(int(wait), 120) if wait.isdigit() else 3 * 2 ** i)   # 3, 6, 12, 24 s
+        except Exception as e:
+            last = f"{type(e).__name__}: {e}"
+            time.sleep(3 * 2 ** i)
+    raise RuntimeError(f"failed after {tries} tries ({last}): {hide(url)}")
 
 
 def hide(url):
