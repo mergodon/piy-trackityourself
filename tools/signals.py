@@ -3,20 +3,25 @@
 
     python3 -I tools/signals.py var/data/releases.json var/data/signals.json [--serpapi daily|weekly|none]
 
-Needs TMDB_API_KEY; SERPAPI_API_KEY for --serpapi (README "Trending"). Writes {id: {...}} for every title plus "_meta".
+Needs TMDB_API_KEY and TRAKT_CLIENT_ID; SERPAPI_API_KEY for --serpapi (README "Trending"). Writes {id: {...}} for every title plus "_meta".
 
 Sources, and what may be shown (README "Trending" has the terms):
 - Wikipedia page views (CC0, free): the article of each title through Wikidata (TMDB film id P4947, TVmaze id P8600),
   daily views for the last 14 days. The main signal, and the number we may show.
 - TMDB trending (films and series, the week): is the title on it (series through Wikidata P4983, TMDB series id).
+- Trakt (free, any use with the credit on /about; https://trakt.tv/docs, API use policy): "anticipated", how many
+  Trakt users' lists hold a coming title, and "trending", how many watch a title now (a title that is out drops off
+  anticipated). Films matched by TMDB id, series by IMDb id, else TMDB series id. A score input, named where the score
+  is explained; never shown as a Trakt rating.
 - SerpApi, daily (2 credits): Google Trends "Trending Now" (US, 24 h) and Yahoo trends, the Entertainment ones only,
   matched to the titles by name. Shown only as our own "Trending today" mark, never their words or numbers.
 - SerpApi, weekly (cached per ISO week in var/signals/, so a second run that week spends nothing): Google News links
   (headline, source, link: shown as links out) and TikTok plays (a score input only, never shown) for the top 20.
 Every SerpApi call is one line in var/serpapi-log.jsonl ({at, engine, q}): the credits each run spent.
 
-The score (0-100) is ours: 60 x the percentile of 7-day Wikipedia views, 15 x the percentile of their growth over the 7
-days before, 10 for TMDB trending, 10 for a Trending Now match, 5 x the percentile of TikTok plays (when known).
+The score (0-100) is ours: 50 x the percentile of 7-day Wikipedia views, 10 x the percentile of their growth over the 7
+days before, 15 x the better of two Trakt percentiles (lists or watchers), 10 for TMDB trending, 10 for a Trending Now match, 5 x the percentile
+of TikTok plays (when known).
 Each title keeps its "parts" (the points of each input) and its "rank" (1 = the highest score), for the title page.
 YouTube numbers are never an input (YouTube's developer policies forbid derived metrics).
 """
@@ -130,6 +135,26 @@ def matches(texts, items):
 
 
 # ---------------------------------------------------------------- main
+TRAKT_PAGES = 10   # 100 titles a page: at most 1,000 films and 1,000 series a list, about 30 calls a night
+
+
+def trakt(lst, field):
+    """{("movie", tmdb id) | ("imdb", id) | ("tv", tmdb id): count} from a Trakt list of films and series:
+    anticipated (list_count) or trending (watchers)."""
+    out, h = {}, {"trakt-api-version": "2", "trakt-api-key": os.environ["TRAKT_CLIENT_ID"]}
+    for kind, key in (("movies", "movie"), ("shows", "show")):
+        for page in range(1, TRAKT_PAGES + 1):
+            rows = get(f"https://api.trakt.tv/{kind}/{lst}?page={page}&limit=100", **h) or []
+            for r in rows:
+                ids, n = r[key]["ids"], r[field]
+                if kind == "movies" and ids.get("tmdb"): out[("movie", str(ids["tmdb"]))] = n
+                if kind == "shows":
+                    if ids.get("imdb"): out[("imdb", ids["imdb"])] = n
+                    if ids.get("tmdb"): out[("tv", str(ids["tmdb"]))] = n
+            if len(rows) < 100: break
+    return out
+
+
 def pct(values):
     xs = sorted(v for v in values.values() if v is not None)
     return {k: (sum(x <= v for x in xs) / len(xs) if xs and v is not None else 0) for k, v in values.items()}
@@ -157,13 +182,17 @@ def main():
         d = get(f"https://api.themoviedb.org/3/trending/{kind}/week?api_key={key}")
         trending |= {f"{kind}:{r['id']}" for r in d["results"]}
 
+    tl, tw = trakt("anticipated", "list_count"), trakt("trending", "watchers")
+    tk = lambda m, t: (m.get(("movie", t["id"][6:])) if t["kind"] == "movie" else
+                       m.get(("imdb", t.get("imdb") or "")) or m.get(("tv", str(wd.get(t["id"], {}).get("tmdb_tv") or ""))))
     sig = {}
     for t in items:
         v = views.get(t["id"])
         tmdb_id = f"movie:{t['id'][6:]}" if t["kind"] == "movie" else (f"tv:{wd[t['id']]['tmdb_tv']}" if wd.get(t["id"], {}).get("tmdb_tv") else "")
         sig[t["id"]] = {"article": wd.get(t["id"], {}).get("article"), "views": v,
                         "views7": sum(v[7:]) if v else None, "growth": (sum(v[7:]) + 1) / (sum(v[:7]) + 1) if v else None,
-                        "tmdb_trending": tmdb_id in trending, "trending_now": [], "news": [], "tiktok": None}
+                        "tmdb_trending": tmdb_id in trending, "trending_now": [], "news": [], "tiktok": None,
+                        "trakt": tk(tl, t), "trakt_watchers": tk(tw, t)}
 
     if a.serpapi != "none":
         tn = serp("google_trends_trending_now", geo="US", hours=24)
@@ -179,8 +208,11 @@ def main():
         p7 = pct({i: s["views7"] for i, s in sig.items()})
         pg = pct({i: s["growth"] for i, s in sig.items()})
         pt = pct({i: s["tiktok"] for i, s in sig.items()}) if with_tiktok else {}
+        pk = pct({i: s["trakt"] for i, s in sig.items()})
+        pw = pct({i: s["trakt_watchers"] for i, s in sig.items()})
         for i, s in sig.items():   # parts: the points of each input, so a page can show where the score comes from
-            s["parts"] = {"views": round(60 * p7[i] * (s["views7"] is not None), 1), "growth": round(15 * pg[i] * (s["growth"] is not None), 1),
+            s["parts"] = {"views": round(50 * p7[i] * (s["views7"] is not None), 1), "growth": round(10 * pg[i] * (s["growth"] is not None), 1),
+                          "trakt": round(15 * max(pk[i] * (s["trakt"] is not None), pw[i] * (s["trakt_watchers"] is not None)), 1),
                           "tmdb": 10 * s["tmdb_trending"], "searches": 10 * bool(s["trending_now"]), "tiktok": round(5 * pt.get(i, 0), 1)}
             s["score"] = round(sum(s["parts"].values()), 1)
         for n, i in enumerate(sorted(sig, key=lambda i: (-sig[i]["score"], i)), 1):
@@ -224,7 +256,9 @@ def main():
     m = sig["_meta"]
     print(f"signals: {m['with_article']}/{m['titles']} titles with a Wikipedia article, "
           f"{sum(1 for i, s in sig.items() if i != '_meta' and s['trending_now'])} trending now, "
-          f"{sum(1 for i, s in sig.items() if i != '_meta' and s['tmdb_trending'])} TMDB trending", file=sys.stderr)
+          f"{sum(1 for i, s in sig.items() if i != '_meta' and s['tmdb_trending'])} TMDB trending, "
+          f"{sum(1 for i, s in sig.items() if i != '_meta' and s['trakt'])} Trakt anticipated, "
+          f"{sum(1 for i, s in sig.items() if i != '_meta' and s['trakt_watchers'])} Trakt trending", file=sys.stderr)
 
 
 if __name__ == "__main__":

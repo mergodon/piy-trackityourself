@@ -22,6 +22,7 @@ SERP=weekly; [ "${1:-}" = "--no-serpapi" ] && SERP=none
 DAY=$(date -u +%F)
 mkdir -p var/snapshots var/data
 TMDB_API_KEY=$(sops -d --extract '["TMDB_API_KEY"]' "$HOME/projects/td-sops/apps/viskyfamily-mediatracker.enc.env"); export TMDB_API_KEY
+TRAKT_CLIENT_ID=$(sops -d --extract '["TRAKT_CLIENT_ID"]' "$HOME/projects/td-sops/apps/piy-trackityourself.enc.env"); export TRAKT_CLIENT_ID
 if [ "$SERP" != none ]; then SERPAPI_API_KEY=$(td-pw get serpapi key </dev/null | tr -d '\n'); export SERPAPI_API_KEY; fi
 
 echo "1 fetch"

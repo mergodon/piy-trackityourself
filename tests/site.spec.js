@@ -155,6 +155,7 @@ test("about: TMDB logo and notice, privacy", async ({ page }) => {
   await expect(page.locator("img.tmdb")).toBeVisible();
   await expect(page.locator("#sources ~ p").first()).toContainText("not endorsed, certified, or otherwise approved by TMDB");
   await expect(page.locator("#privacy")).toBeVisible();
+  await expect(page.locator("#sources ~ p", { hasText: "Track It Yourself uses Trakt but is not endorsed or certified by Trakt." })).toHaveCount(1);
 });
 
 test("unknown page: 404 with a way back", async ({ page }) => {
@@ -319,12 +320,13 @@ test("interest: score, rank, the 14-day graph and its parts on a top title", asy
   await expect(box.locator(".chart rect")).toHaveCount(14);
   await expect(box.locator(".chart figcaption")).toContainText("Wikipedia views in the last 7 days");
   await box.locator("summary").click();
-  await expect(box.locator(".parts li")).toHaveCount(5);
+  await expect(box.locator(".parts li")).toHaveCount(6);   // views, growth, Trakt, TMDB, searches, TikTok
+  await expect(box.locator(".parts")).toContainText("Trakt");
   await noOverflow(page);
 });
 
 test("topic pages: linked from the calendar, titles grouped, links to the others", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/", { waitUntil: "domcontentloaded" });   // not "load": every remote poster
   await page.locator('.browse a[href^="/genre/"]').first().click();
   await expect(page.locator("h1")).toHaveText(/^Upcoming .+ series and movies$/);
   expect(await page.locator(".cal li.row").count()).toBeGreaterThanOrEqual(5);
@@ -335,7 +337,7 @@ test("topic pages: linked from the calendar, titles grouped, links to the others
   await page.click('[data-view="list"]');
   await expect(page.locator(".cal")).not.toHaveClass(/grid/);
   await noOverflow(page);
-  await page.goto("/most-anticipated");
+  await page.goto("/most-anticipated", { waitUntil: "domcontentloaded" });
   await expect(page.locator("ol.list li.row")).not.toHaveCount(0);
   await page.locator("ol.list li.row a").first().click();
   await expect(page.locator(".more-pages a")).not.toHaveCount(0);   // a title links back to its topic pages

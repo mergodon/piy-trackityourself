@@ -34,7 +34,8 @@ SIG = {}   # the signals of every title (tools/signals.py); empty when the build
 TWINS = set()   # titles that a film and a series share ("Steps"): their pages name the kind, so no two pages are the same
 
 
-PARTS = (("views", "Wikipedia views this week", 60), ("growth", "Growth on the week before", 15), ("tmdb", "On TMDB trending", 10),
+PARTS = (("views", "Wikipedia views this week", 50), ("growth", "Growth on the week before", 10),
+         ("trakt", "On Trakt lists or watched now", 15), ("tmdb", "On TMDB trending", 10),
          ("searches", "Trending today in US searches", 10), ("tiktok", "Talk on TikTok", 5))
 
 
@@ -79,7 +80,7 @@ def interest(t):
     rows = "".join(f'<li><span>{e(name)}</span><span class="m"><i style="width:{100 * p.get(k, 0) / mx:.0f}%"></i></span><b>{p.get(k, 0):.0f}<small>/{mx}</small></b></li>'
                    for k, name, mx in PARTS)
     out.append(f'<details class="parts"><summary>How the score is made</summary><ul>{rows}</ul>'
-               '<p class="small">Our own score, made every night. Sources: Wikipedia page views (Wikimedia), TMDB trending, '
+               '<p class="small">Our own score, made every night. Sources: Wikipedia page views (Wikimedia), Trakt, TMDB trending, '
                'US search trends and TikTok. <a href="/about#interest">More</a></p></details>')
     return f'<section class="interest" id="interest"><h2>Trend</h2>{"".join(out)}</section>'
 

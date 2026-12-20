@@ -15,6 +15,7 @@ A login, alerts and game releases come only if the answer is yes.
 | [TVmaze API](https://www.tvmaze.com/api) | series: premiere dates on US broadcast and streaming, network, summary, poster, weight | CC BY-SA 4.0, any use, credit and link back |
 | [TMDB API](https://developer.themoviedb.org/) | films: US cinema and digital dates (else GB, CA), summary, poster, score + votes, trailer | non-commercial, TMDB logo + notice on /about, keep data at most 6 months |
 | JustWatch, through TMDB | where to watch in the US | must credit JustWatch (every page footer, every "Where to watch") |
+| [Trakt API](https://trakt.tv/docs) | a score input only: list counts (anticipated) and watchers (trending) | any use; the credit sentence on /about; call the result our own score and name Trakt where it is explained; `TRAKT_CLIENT_ID` in td-sops `apps/piy-trackityourself.enc.env`; an app unused for 30 days is deleted by Trakt |
 
 Never in the data path: IMDb data (its licence forbids a public database), releases.com or any scraped site.
 **TMDB data never goes into git**: `var/` is gitignored, and the nightly fetch replaces it (the 6-month rule).
@@ -25,7 +26,7 @@ decision (2026-12-19): if TMDB asks about it, they contact mate.
 ## Trending
 
 `tools/signals.py` (its header has the score and every rule): Wikipedia page views through Wikidata (CC0, free), TMDB
-trending, and SerpApi: Google Trends "Trending Now" + Yahoo trends daily (2 credits), Google News links + TikTok plays
+trending, Trakt anticipated + trending (free, about 30 calls a night), and SerpApi: Google Trends "Trending Now" + Yahoo trends daily (2 credits), Google News links + TikTok plays
 for the top 20 once per ISO week (cached in `var/signals/`, about 40 credits). Every SerpApi call is a line in
 `var/serpapi-log.jsonl`. We show our own result only: the "Trending" row and marks, Wikipedia views (CC0), news as links
 out. Never Google's words, numbers or pictures (SerpApi terms), never a YouTube number in the score (YouTube policy).
@@ -34,7 +35,7 @@ No Reddit (its API needs an agreement).
 ## Interest score and archive
 
 Each title page has an Interest section: our score (0-100) and rank, a graph of 14 days of Wikipedia views (SVG made by
-the build, no script), and the points of each input (`parts` in signals.json; /about#interest explains it).
+the build, no script), and the points of each input; never a Trakt number on its own (`parts` in signals.json; /about#interest explains it).
 `tools/archive.py` keeps every title ever in a snapshot (`var/data/archive.json`, 180 days after it was last seen: the
 TMDB cache limit). A title that left the calendar keeps its page and its sitemap line, so a found page never turns 404.
 
