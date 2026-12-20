@@ -1,22 +1,60 @@
 #!/usr/bin/env node
-// The Track It Yourself logo ("Dot"): a white ring and one orange dot on a black tile. The dot is the next date coming.
-// `node tools/logo.mjs`, then commit site/img/ and site/*.png|ico. Plain shapes: no font, the same on every device.
+// The Track It Yourself logo: T>Y, a face in the Prompt It Yourself way. `node tools/logo.mjs`, then commit site/img/ and
+// site/*.png|ico. `node tools/logo.mjs --preview <dir>` writes the other colour sets as SVG too, for a review.
+//
+// The face is PIY's own (mergodon/promptityourself-web src/data/logo-mark.ts, the one source of the mark): round corners
+// (17%), the face inset 5 and scaled .9, the round-ended smile, one ink. The eyes are T and Y in PIY's font (Atkinson
+// Hyperlegible Next ExtraBold, wght 800, outlined), PIY's scale (0.050898 a font unit), baseline (y 53) and eye points
+// (26.5 and 75). The nose is our own: ">", as tall and as thin as PIY's bar (y 14 to 57), the arrow of "coming next".
+// The colours are ours ("Dot", site/style.css): a black tile, white eyes and nose, the orange smile.
 //
 // Writes: site/img/icon.svg (the tile), site/favicon.ico (16, 32, 48), site/apple-touch-icon.png (180, square: iOS
-// rounds it), site/img/icon-192.png, site/img/icon-512.png.
-import { writeFileSync } from "node:fs";
+// rounds it), site/img/icon-192.png, site/img/icon-512.png. The font (OFL) is fetched to var/fonts/, never into git.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as fontkit from "fontkit";
 import { chromium } from "@playwright/test";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext%5Bwght%5D.ttf";
+const FONT = join(ROOT, "var", "fonts", "AtkinsonHyperlegibleNext.ttf");
 const NAME = "Track It Yourself";
-const INK = "#0b0b0c", RING = "#ffffff", DOT = "#ff4d00", RADIUS = 14;   // the --frame and --accent of site/style.css
-const tile = ({ square = false } = {}) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="${NAME}"><title>${NAME}</title>` +
-  `<rect width="100" height="100" rx="${square ? 0 : RADIUS}" fill="${INK}"/>` +
-  `<circle cx="44" cy="54" r="24" fill="none" stroke="${RING}" stroke-width="7"/><circle cx="74" cy="28" r="10" fill="${DOT}"/></svg>\n`;
+const RADIUS = 17, K = 0.050898, BASE = 53, EYES = [["T", 26.5], ["Y", 75]], PEN = 9;
+const NOSE = "M47.6 14L55.6 35.5L47.6 57";   // ">": 8 wide, its back clear of the T, its point clear of the Y
+// The colour sets: the first is the site's. tile, eyes and nose, smile.
+const SETS = { dot: ["#0b0b0c", "#ffffff", "#ff4d00"], orange: ["#ff4d00", "#0b0b0c", "#ffffff"], white: ["#ffffff", "#0b0b0c", "#ff4d00"] };
 
+if (!existsSync(FONT)) {
+  mkdirSync(dirname(FONT), { recursive: true });
+  const r = await fetch(FONT_URL);
+  if (!r.ok) throw new Error(`font: HTTP ${r.status}`);
+  writeFileSync(FONT, Buffer.from(await r.arrayBuffer()));
+}
+const font = fontkit.openSync(FONT).getVariation({ wght: 800 });
+const n = (v) => Math.round(v * 1000) / 1000;
+const glyphs = EYES.map(([ch, cx]) => {
+  const g = font.glyphForCodePoint(ch.codePointAt(0)), b = g.bbox;
+  return [n(cx - ((b.minX + b.maxX) / 2) * K), g.path.toSVG()];
+});
+const tile = ({ square = false, set = "dot" } = {}) => {
+  const [bg, ink, smile] = SETS[set];
+  const edge = bg === "#ffffff" ? ` stroke="#e5e5e5" stroke-width="1"` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="${NAME}"><title>${NAME}</title>` +
+    `<rect width="100" height="100" rx="${square ? 0 : RADIUS}" fill="${bg}"${edge}/><g transform="translate(5 5) scale(.9)">` +
+    glyphs.map(([tx, d]) => `<path fill="${ink}" transform="translate(${tx} ${BASE}) scale(${K} -${K})" d="${d}"/>`).join("") +
+    `<path fill="none" stroke="${ink}" stroke-width="${PEN}" stroke-linecap="round" stroke-linejoin="round" d="${NOSE}"/>` +
+    `<path fill="${smile}" stroke="${smile}" stroke-width="${PEN}" stroke-linejoin="round" d="M25 67Q50 90 75 67Q50 90 25 67Z"/></g></svg>\n`;
+};
+
+const pv = process.argv.indexOf("--preview");
+if (pv > 0) {
+  const dir = process.argv[pv + 1];
+  mkdirSync(dir, { recursive: true });
+  for (const set of Object.keys(SETS)) writeFileSync(join(dir, `logo-${set}.svg`), tile({ set }));
+  console.log(`logo: ${Object.keys(SETS).length} colour sets in ${dir}`);
+  process.exit(0);
+}
 writeFileSync(join(ROOT, "site", "img", "icon.svg"), tile());
 
 // PNGs through Chromium (the tests' browser): transparent round corners, or square for iOS.

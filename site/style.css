@@ -24,6 +24,8 @@ button{font-family:inherit}
 .bar nav{display:flex;gap:2px}
 .bar nav a{text-decoration:none;color:#fff;padding:8px 10px;border-radius:8px;font-weight:700;font-size:15px}
 .bar nav a:hover{background:rgba(255,255,255,.1)}
+.bar nav a[aria-current]{box-shadow:inset 0 -3px 0 var(--accent);border-radius:8px 8px 0 0}
+@media (max-width:380px){.bar nav a{padding:8px 7px;font-size:14px}}
 @media (max-width:420px){.brand span{display:none}}
 .piy-strip{display:flex;align-items:center;justify-content:center;gap:10px;height:40px;overflow:hidden;padding:0 4px 0 12px;background:var(--piy-blue);color:#fff;border-bottom:2px solid var(--piy-amber);font-weight:700;font-size:14px;line-height:1.2}
 .piy-strip a{display:flex;align-items:center;gap:10px;min-width:0;color:inherit;text-decoration:none}.piy-strip a:hover{text-decoration:underline}
@@ -44,7 +46,7 @@ button{font-family:inherit}
 .filterbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
 .filterbtn b{font-weight:700;color:var(--frame)}.filterbtn b:not(:empty):before{content:"· "}
 .filterbtn[aria-expanded="true"]{border-color:var(--frame)}
-.panel{max-height:60vh;overflow-y:auto;padding:4px 0 6px}
+.panel{max-height:70vh;overflow-y:auto;padding:4px 0 6px}
 .panel .lab{margin:10px 0 6px;font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 .panel .seg{display:inline-flex}
 .panel .jump{flex-wrap:wrap;overflow:visible;padding:0}
@@ -110,15 +112,13 @@ button{font-family:inherit}
 .promo img{border-radius:9px;flex:none}.promo .go{margin-left:auto;padding:8px 14px;border-radius:10px;background:var(--piy-amber);color:#0a0d16;white-space:nowrap}
 @media (max-width:560px){.promo a{font-size:14px;gap:10px;padding:10px}.promo img{width:32px;height:32px}}
 
-/* Trending row, and "Also coming that week": posters that scroll sideways */
-.trend h2{font-size:13.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--frame);margin:22px 0 10px}
+/* "Also coming that week" on a title page: posters that scroll sideways */
 .cards{list-style:none;margin:0;padding:0 0 8px;display:grid;grid-auto-flow:column;grid-auto-columns:120px;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}
 .cards li{scroll-snap-align:start}
 .cards a{position:relative;display:flex;flex-direction:column;gap:4px;text-decoration:none}
 .cards img,.cards .noimg{width:120px;height:180px;border-radius:10px;object-fit:cover;background:#e8eaef;box-shadow:0 2px 6px rgba(10,13,22,.18)}
 .cards .t{font-weight:700;font-size:13.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .cards .sub{color:var(--mute);font-size:12px}
-.hot{position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:6px;background:var(--cinema);color:#fff;font-size:11px;font-weight:800}
 
 /* A title page */
 .crumbs{padding:14px 0 0;font-size:14px;color:var(--mute)}.crumbs a{color:var(--frame);font-weight:700;text-decoration:none}
@@ -196,12 +196,11 @@ dt{color:var(--mute)}dd{margin:0}
 .search input{width:100%;min-height:46px;padding:10px 14px 10px 42px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:16px;color:var(--ink)}
 .search input:focus{outline:none;border-color:var(--frame);box-shadow:0 0 0 3px rgba(11,11,12,.12)}
 .search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:2.2}
-.bar nav a.find{display:flex;align-items:center}.bar nav a.find svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.4}
+
 
 /* Topic pages and the links to them */
-.quick{display:flex;flex-wrap:wrap;gap:6px}
-.quick a,.browse p a,.more-pages a{display:inline-block;padding:5px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--frame);font-weight:700;font-size:13.5px;text-decoration:none}
-.quick a:hover,.browse p a:hover,.more-pages a:hover{border-color:var(--frame)}
+.browse p a,.more-pages a{display:inline-block;padding:5px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--frame);font-weight:700;font-size:13.5px;text-decoration:none}
+.browse p a:hover,.more-pages a:hover{border-color:var(--frame)}
 .browse{margin-top:36px;padding-top:8px;border-top:1px solid var(--line)}
 .browse h2,.more-pages h2{font-size:18px}.browse h3{font-size:13.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);margin:16px 0 8px}
 .browse p,.more-pages p{display:flex;flex-wrap:wrap;gap:6px;margin:0}
@@ -209,3 +208,32 @@ dt{color:var(--mute)}dd{margin:0}
 .more-pages{margin-top:24px}
 .hub .toolrow{align-items:center}.hub ~ .browse{margin-top:28px}
 ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:counter(r) ". ";color:var(--frame);font-weight:800}
+
+/* Date and trend on a poster: the date chip, or the countdown in the last 7 days. The trend rating (0-100) in front of the line under the title. */
+.grid .pic .cd:not(.soon){display:none}
+.grid .pic .dt{position:absolute;left:6px;bottom:6px;padding:1px 6px;border-radius:5px;background:rgba(10,13,22,.75);color:#fff;font-size:11.5px;font-weight:700}
+.grid .pic .cd.soon+.dt,.cal:not(.grid) .pic .dt,#mine .pic .dt{display:none}
+.tr{display:inline-flex;align-items:center;gap:3px;margin-right:5px;padding:0 6px 0 5px;border-radius:5px;background:var(--ink);color:#fff;font-size:11.5px;font-weight:800;line-height:18px}
+.tr:before{content:"";width:10px;height:10px;background:var(--accent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 8l3-3 2 2 3-4M6 3h3v3' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 8l3-3 2 2 3-4M6 3h3v3' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* The overview: one row of posters per topic, sideways. */
+.rail h2{display:flex;align-items:baseline;justify-content:space-between;font-size:13.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--frame);margin:24px 0 10px}
+.rail h2 a{letter-spacing:0;text-transform:none;font-size:14px;color:var(--frame);text-decoration:none;font-weight:700;padding:4px 0 4px 12px}
+.rail h2 a:hover{text-decoration:underline}
+.grid.rail .list{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:132px;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;margin:0 -16px;padding-left:16px;padding-right:16px;scroll-padding-left:16px}
+.rail .row{scroll-snap-align:start}
+@media (min-width:600px){.grid.rail .list{grid-auto-columns:154px;gap:14px}}
+.overview .promo-wrap{list-style:none;margin:24px 0 0;padding:0}
+
+/* The search view: active filters as chips, the panel's own buttons */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.chips button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 12px;border-radius:999px;border:0;background:var(--ink);color:#fff;font-weight:700;font-size:13.5px;cursor:pointer}
+.chips button span{color:var(--accent);font-size:17px;line-height:1}
+.panel select{min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font:inherit;font-size:15px;color:var(--ink)}
+.panelfoot{display:flex;gap:8px;margin:16px 0 4px}
+.panelfoot button{min-height:44px;padding:8px 16px;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
+.panelfoot .reset{border:1.5px solid var(--line);background:#fff;color:var(--ink)}
+.panelfoot .done{flex:1;border:0;background:var(--ink);color:#fff}
+.filterbtn b:not(:empty){display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px}
+.filterbtn b:not(:empty):before{content:none}
+

@@ -32,20 +32,6 @@ TODAY = [None]   # the snapshot's day, set in main()
 SIG = {}   # the signals of every title (tools/signals.py); empty when the build runs without them
 
 
-def trending(items):
-    """The top 10 by our score: titles with a Wikipedia article or a Trending Now match, and a release in the window."""
-    xs = [t for t in items if SIG.get(t["id"], {}).get("score") and (SIG[t["id"]].get("views7") or SIG[t["id"]].get("trending_now"))]
-    xs.sort(key=lambda t: (-SIG[t["id"]]["score"], t["id"]))
-    cards = []
-    for t in xs[:10]:
-        g = SIG[t["id"]]
-        badge = '<b class="hot">Trending today</b>' if g.get("trending_now") else ""
-        line = f'{short_num(g["views7"])} Wikipedia views this week' if g.get("views7") else ""
-        img = f'<img src="{e(t["poster"])}" alt="" loading="lazy" width="120" height="180">' if t["poster"] else '<span class="noimg"></span>'
-        cards.append(f'<li><a href="{e(t["path"])}">{img}{badge}<span class="t">{e(t["title"])}</span><span class="sub">{line}</span></a></li>')
-    return f'<section class="trend"><h2>Trending now</h2><ul class="cards">{"".join(cards)}</ul></section>' if cards else ""
-
-
 PARTS = (("views", "Wikipedia views this week", 60), ("growth", "Growth on the week before", 15), ("tmdb", "On TMDB trending", 10),
          ("searches", "Trending today in US searches", 10), ("tiktok", "Talk on TikTok", 5))
 
@@ -56,7 +42,7 @@ def interest(t):
     g = SIG.get(t["id"])
     if not g or "score" not in g: return ""
     n = SIG.get("_meta", {}).get("titles") or len(SIG) - 1
-    out = [f'<div class="score"><span class="num"><b>{g["score"]:.0f}</b>/100</span><p>Interest score<br><small>#{g["rank"]} of {n} titles this week</small></p></div>']
+    out = [f'<div class="score"><span class="num"><b>{g["score"]:.0f}</b>/100</span><p>Trend rating<br><small>#{g["rank"]} of {n} titles this week</small></p></div>']
     v, until = g.get("views"), SIG.get("_meta", {}).get("views_until")
     if v and until and len(v) == 14 and max(v):
         end = dt.date.fromisoformat(until)
@@ -93,7 +79,7 @@ def interest(t):
     out.append(f'<details class="parts"><summary>How the score is made</summary><ul>{rows}</ul>'
                '<p class="small">Our own score, made every night. Sources: Wikipedia page views (Wikimedia), TMDB trending, '
                'US search trends and TikTok. <a href="/about#interest">More</a></p></details>')
-    return f'<section class="interest" id="interest"><h2>Interest</h2>{"".join(out)}</section>'
+    return f'<section class="interest" id="interest"><h2>Trend</h2>{"".join(out)}</section>'
 
 
 def fit(text, n):
@@ -145,7 +131,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 <body>
 <header class="bar">
   <a class="brand" href="/"><img src="/img/icon.svg" alt="" width="28" height="28"><span>{NAME}</span></a>
-  <nav><a class="find" href="/#search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a><a href="/">Calendar</a><a href="/my" data-my>My list</a><a href="/about">About</a></nav>
+  <nav><a href="/" data-nav="/">Overview</a><a href="/search" data-nav="/search">Search</a><a href="/my" data-my data-nav="/my">My list</a></nav>
 </header>
 <main>
 {body}
@@ -155,7 +141,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
   <a class="made" href="{e(PIY + '&utm_content=footer')}" target="_blank" rel="noopener" data-piy-promo><img src="/img/piy-tile.svg" alt="" width="28" height="28"><span>Made by Prompt It Yourself</span></a>
   <p>Series data from <a href="https://www.tvmaze.com/" rel="noopener">TVmaze</a> (CC BY-SA). Film data and pictures from
     <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>. Where to watch from <a href="https://www.justwatch.com/" rel="noopener">JustWatch</a>.
-    <a href="/about#sources">Sources</a> &middot; <a href="/about#privacy">Privacy</a> &middot; <a href="mailto:contact@promptityourself.com">contact@promptityourself.com</a></p>
+    <a href="/about">About</a> &middot; <a href="/about#sources">Sources</a> &middot; <a href="/about#privacy">Privacy</a> &middot; <a href="mailto:contact@promptityourself.com">contact@promptityourself.com</a></p>
   <p class="small">A free, open source project. Not affiliated with or endorsed by TVmaze, TMDB, JustWatch or any studio. Titles and pictures belong to their owners.</p>
 </footer>
 <script src="https://promptityourself.com/report.js" data-project="seeitcoming" defer></script>
@@ -181,16 +167,29 @@ def short_label(ev):
     return {"series": "New", "cinema": "Cinema", "digital": "Digital"}.get(ev["kind"]) or (f'S{ev["season"]}' if ev.get("season") else "Season")
 
 
+def score(t):
+    """The trend rating, 0-100 (tools/signals.py), or None."""
+    v = SIG.get(t["id"], {}).get("score")
+    return None if v is None else round(v)
+
+
+def svcs(t):
+    return " ".join(sl for sl, _, names in SERVICES if on_service(t, names))
+
+
 def row(t, ev):
-    """One title in the calendar. The same markup is a poster tile (grid view) or a row (list view): style.css decides."""
+    """One title in the calendar. The same markup is a poster tile (grid view) or a row (list view): style.css decides.
+    data-*: what the filters and the sort of the search view read (site/app.js)."""
     sub = e(where(t)) or e(", ".join(t["genres"][:2]))
+    sc = score(t)
     poster = (f'<img src="{e(t["poster"])}" alt="" loading="lazy" width="154" height="231">' if t["poster"]
               else f'<span class="noimg">{e(t["title"])}</span>')
-    return (f'<li class="row" data-kind="{t["kind"]}" data-id="{t["id"]}">'
+    tr = f'<b class="tr" title="Trend rating {sc} of 100">{sc}</b>' if sc else ""   # 0: no signal yet, no chip
+    return (f'<li class="row" data-kind="{t["kind"]}" data-ev="{e(ev["kind"])}" data-svc="{svcs(t)}" data-score="{sc if sc is not None else -1}" data-id="{t["id"]}">'
             f'<a href="{e(t["path"])}"><span class="pic">{poster}<b class="badge tag-{e(ev["kind"])}">{e(short_label(ev))}</b>'
-            f'<span class="cd" data-date="{ev["date"]}"></span></span>'
+            f'<span class="cd" data-date="{ev["date"]}"></span><span class="dt">{dt.date.fromisoformat(ev["date"]):%b %-d}</span></span>'
             f'<span class="txt"><span class="t">{e(t["title"])}</span>'
-            f'<span class="sub"><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> {sub}</span></span>'
+            f'<span class="sub">{tr}<b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> {sub}</span></span>'
             f'<span class="when"><time datetime="{ev["date"]}">{fmt_day(ev["date"])}</time><span class="cd" data-date="{ev["date"]}"></span></span></a>'
             f'<button type="button" class="star" data-watch="{t["id"]}" aria-label="Watch {e(t["title"])}" aria-pressed="false">&#9734;</button></li>')
 
@@ -261,35 +260,84 @@ def tools(lead, panel):
 </div>"""
 
 
+SEARCH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>'
+RAIL_MAX = 14   # posters in one row of the overview; "All" opens the rest
+
+
+def rail(name, evs, more, ranked=False):
+    """One row of the overview: posters that scroll sideways, and a link to all of them. One poster per title."""
+    seen, lis = set(), []
+    for t, ev in evs:
+        if t["id"] in seen: continue
+        seen.add(t["id"]); lis.append(row(t, ev))
+    if not lis: return ""
+    n = len(lis)
+    return (f'<section class="rail grid"><h2>{e(name)} <a href="{e(more)}">All {n} &rsaquo;</a></h2>'
+            f'<ul class="list">{"".join(lis[:RAIL_MAX])}</ul></section>')
+
+
 def index(items, today, origin, hubs):
-    evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
-    parts, jump = groups(evs, today)
-    top = "".join(f'<a href="{h["path"]}">{e(h["short"])}</a>' for h in hubs if h["kind"] == "intent"
-                  and h["path"] not in ("/this-week", "/next-week"))   # "Go to" has these two already
-    search = """<form class="search" role="search" action="/" method="get"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-    <input id="search" type="search" name="q" placeholder="Search titles" aria-label="Search a series or film" autocomplete="off" enterkeyhint="search"></form>"""
-    panel = f"""<p class="lab">Show</p><div class="seg" role="group" aria-label="Show">
-      <button type="button" data-filter="all" aria-pressed="true">All</button>
-      <button type="button" data-filter="tv" aria-pressed="false">Series</button>
-      <button type="button" data-filter="movie" aria-pressed="false">Films</button>
-      <button type="button" data-filter="mine" aria-pressed="false">&#9733; Mine</button>
-    </div>
-    <p class="lab">View</p>{VIEW}
-    <p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav>
-    <p class="lab">Pages</p><nav class="quick" aria-label="Popular pages">{top}</nav>"""
+    """The overview: one row of posters per topic. The full calendar, with search and filters, is /search."""
+    up = [(t, ev) for t in items for ev in t["events"] if ev["date"] >= today.isoformat()]
+    up.sort(key=lambda x: (x[1]["date"], -x[0]["rank"]))
+    best = {}
+    for t, ev in up: best.setdefault(t["id"], (t, ev))   # a title's next date, or its last one if it is out
+    for t in items: best.setdefault(t["id"], (t, max(t["events"], key=lambda ev: ev["date"])))
+    hot = sorted(best.values(), key=lambda x: (-(score(x[0]) or -1), x[1]["date"], x[0]["id"]))
+    by = {h["path"]: h for h in hubs}
+    rails = [rail("Trending now", hot, "/search?sort=trend", True)]
+    for path in ("/this-week", "/next-week", "/movies/in-theaters", "/movies/streaming", "/series/new", "/series/returning"):
+        h = by.get(path)
+        if not h: continue
+        evs = [x for x in h["evs"] if x[1]["date"] >= today.isoformat()] or h["evs"]
+        rails.append(rail(h["short"], evs, path))
+        if len(rails) == 2: rails.append(f'<ul class="list promo-wrap">{PROMO}</ul>')
+    past = sorted(((t, ev) for t in items for ev in t["events"] if ev["date"] < today.isoformat()), key=lambda x: -x[0]["rank"])
+    rails.append(rail("Just out", past, "/search#just-out"))
+    search = f"""<form class="search" role="search" action="/search" method="get">{SEARCH_ICON}
+    <input id="find" type="search" name="q" placeholder="Search titles" aria-label="Search a series or film" autocomplete="off" enterkeyhint="search"></form>"""
     body = f"""<h1 class="sr">{TAGLINE}</h1>
-{tools(search, panel)}
-{trending(items)}
-<div class="cal grid">{''.join(parts)}</div>
-<p class="empty" hidden>Nothing here yet. Tap the star on a title to add it to your list.</p>
-<p class="nohit" hidden>No title on the calendar matches <b data-q></b>. The calendar has new series, new seasons and films of the next four months.
-  <button type="button" class="reqbtn" data-request>Request a feature</button></p>
+<div class="tools"><div class="toolrow">{search}</div></div>
+<div class="overview">{''.join(rails)}</div>
 {browse(hubs)}"""
     return page(f"Upcoming series and film release dates | {NAME}", "New series, season premieres and film releases for the next four months in "
                 "one calendar: cinema, digital and streaming dates in the US. Free, no ads.", "/", body, origin,
                 ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/",
-                     "potentialAction": {"@type": "SearchAction", "target": origin.rstrip("/") + "/?q={search_term_string}",
+                     "potentialAction": {"@type": "SearchAction", "target": origin.rstrip("/") + "/search?q={search_term_string}",
                                          "query-input": "required name=search_term_string"}}])
+
+
+def seg(name, key, opts):
+    """A group of filter buttons: data-f is the filter, data-v its value ('' = any)."""
+    bs = "".join(f'<button type="button" data-f="{key}" data-v="{v}" aria-pressed="{str(not v).lower()}">{label}</button>' for v, label in opts)
+    return f'<p class="lab">{name}</p><div class="seg" role="group" aria-label="{name}">{bs}</div>'
+
+
+def search_page(items, today, origin, hubs):
+    """The search view: every title, the search box, and the filters and the sort behind one Filter button.
+    The filters live in the address (?kind=movie&rel=cinema&svc=netflix&sort=trend&q=), so a link keeps them."""
+    evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
+    parts, jump = groups(evs, today, promo=False)
+    have = {sl for t in items for sl in svcs(t).split()}
+    svc = "".join(f'<option value="{sl}">{e(name)}</option>' for sl, name, _ in SERVICES if sl in have)
+    search = f"""<form class="search" role="search" action="/search" method="get">{SEARCH_ICON}
+    <input id="search" type="search" name="q" placeholder="Search titles" aria-label="Search a series or film" autocomplete="off" enterkeyhint="search"></form>"""
+    panel = (seg("Sort", "sort", (("", "Date"), ("trend", "Trend"))) +
+             seg("Show", "kind", (("", "All"), ("tv", "Series"), ("movie", "Films"), ("mine", "&#9733; Mine"))) +
+             seg("Release", "rel", (("", "Any"), ("cinema", "Cinema"), ("digital", "Digital"), ("series", "New series"), ("season", "New season"))) +
+             f'<p class="lab">Service</p><select data-f="svc" aria-label="Service"><option value="">Any service</option>{svc}</select>' +
+             f'<p class="lab">View</p>{VIEW}' +
+             f'<div class="jumpbox"><p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav></div>' +
+             '<p class="panelfoot"><button type="button" class="reset" data-reset>Clear all</button><button type="button" class="done" data-done>Show <span data-n></span></button></p>')
+    body = f"""<h1 class="sr">Search upcoming series and films</h1>
+{tools(search, panel)}
+<p class="chips" data-chips hidden></p>
+<div class="cal grid">{''.join(parts)}</div>
+<p class="empty" hidden>Your list is empty. Tap the star on a title to add it.</p>
+<p class="nohit" hidden>No title matches. The calendar has new series, new seasons and films of the next four months.
+  <button type="button" class="reqbtn" data-request>Request a feature</button></p>"""
+    return page(f"Search upcoming series and films | {NAME}", "Search every new series, season premiere and film of the next four months. "
+                "Filter by series or film, cinema or streaming, service, and sort by date or trend.", "/search", body, origin)
 
 
 GENRE_FIX = {"Science-Fiction": "Science Fiction"}   # TVmaze and TMDB spell it differently
@@ -339,7 +387,7 @@ def hub_list(items, today):
              lead="When the next season of a series starts: the premiere date of each new season.",
              pick=lambda t, ev: ev["kind"] == "season"),
         dict(kind="intent", path="/most-anticipated", short="Most anticipated", h1="Most anticipated series and movies",
-             lead="The coming titles people look for most right now, ranked by our interest score (Wikipedia views, trending and searches).",
+             lead="The coming titles people look for most right now, ranked by our trend rating (Wikipedia views, trending and searches).",
              pick=lambda t, ev: up(ev) and SIG.get(t["id"], {}).get("score"), ranked=True),
     ]
     first = today.replace(day=1)
@@ -389,13 +437,13 @@ def hub_page(h, hubs, today, origin):
         best = sorted(titles, key=lambda i: (-SIG[i]["score"], i))[:30]
         lis = "".join(row(by_id[i], next(ev for t, ev in evs if t["id"] == i)).replace('<li class="row"', f'<li class="row" data-rank="{n}"', 1)
                       for n, i in enumerate(best, 1))
-        parts, jump = [f'<section id="ranked"><h2>Ranked by interest <small>{len(best)}</small></h2><ol class="list">{lis}</ol></section>'], []
+        parts, jump = [f'<section id="ranked"><h2>Ranked by trend <small>{len(best)}</small></h2><ol class="list">{lis}</ol></section>'], []
         stats = f"The top {len(best)} of {len(titles)} titles still to come. Updated every night."
         titles = best
     else:
         parts, jump = groups(evs, today, promo=False)
     panel = f'<p class="lab">View</p>{VIEW}' + (f'<p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav>' if jump else "")
-    body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Calendar</a> &rsaquo; {KIND_NAME[h["kind"]]}</nav>
+    body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Overview</a> &rsaquo; {KIND_NAME[h["kind"]]}</nav>
 {tools(f'<h1 class="h1">{e(h["h1"])}</h1>', panel)}
 <div class="cal grid hub">{''.join(parts)}</div>
 <p class="pagenote">{e(h["lead"])} {e(stats)}</p>
@@ -405,7 +453,7 @@ def hub_page(h, hubs, today, origin):
     ld = [{"@context": "https://schema.org", "@type": "ItemList", "name": h["h1"], "url": url, "numberOfItems": len(paths),
            "itemListElement": [{"@type": "ListItem", "position": n, "url": origin.rstrip("/") + p} for n, p in enumerate(paths, 1)]},
           {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-              {"@type": "ListItem", "position": 1, "name": "Calendar", "item": origin.rstrip("/") + "/"},
+              {"@type": "ListItem", "position": 1, "name": "Overview", "item": origin.rstrip("/") + "/"},
               {"@type": "ListItem", "position": 2, "name": h["h1"], "item": url}]}]
     names = ", ".join(by_id[i]["title"] for i in sorted(titles, key=lambda i: (-by_id[i]["rank"], i))[:3])   # the best known
     desc = f'{h["h1"]} in the US: {names} and more. {len(titles)} titles with cinema, streaming and premiere dates.'
@@ -443,7 +491,7 @@ def title_page(t, items, origin, hubs=()):
         hero = f'<div class="hero-img"><img src="{e(t["backdrop"])}" alt="" width="1280" height="720">{logo}</div>'
     if g.get("trending_now"): facts.insert(0, ("Now", "Trending today in US searches"))
     if g.get("views7") and g.get("article"):
-        facts.append(("Interest", f'{g["views7"]:,} Wikipedia views in the last 7 days'))
+        facts.append(("Trend", f'{g["views7"]:,} Wikipedia views in the last 7 days'))
     if g.get("article"):
         links.append(f'<a href="https://en.wikipedia.org/wiki/{e(g["article"])}" rel="noopener">Wikipedia</a>')
     dl = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts)
@@ -469,7 +517,7 @@ def title_page(t, items, origin, hubs=()):
 {f'<section class="near"><h2>Also coming that week</h2><ul class="cards">{more}</ul></section>' if more else ''}
 {f'<nav class="more-pages" aria-label="More releases"><h2>More releases like this</h2><p>{mine}</p></nav>' if mine else ''}"""
     grp = buckets([(t, t["events"][0])], TODAY[0])[0][0] if t in items else "Just out"
-    body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Calendar</a> &rsaquo; <a href="/#{slug(grp)}">{e(grp)}</a></nav>' + body
+    body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Overview</a> &rsaquo; <a href="/#{slug(grp)}">{e(grp)}</a></nav>' + body
     when = fmt_long(first)
     us = dt.date.fromisoformat(first).strftime("%b %-d, %Y")
     lead = f"{t['title']} release date: {label.lower()} on {when} in the US."
@@ -482,7 +530,7 @@ def title_page(t, items, origin, hubs=()):
     elif t["events"][0]["kind"] == "series": work["startDate"] = first
     if t["imdb"]: work["sameAs"] = [f'https://www.imdb.com/title/{t["imdb"]}/']
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "Calendar", "item": origin.rstrip("/") + "/"},
+        {"@type": "ListItem", "position": 1, "name": "Overview", "item": origin.rstrip("/") + "/"},
         {"@type": "ListItem", "position": 2, "name": t["title"], "item": url}]}
     return page(seo_title(f"{t['title']} release date: {us}", f"{t['title']} release date"), desc, t["path"], body, origin, t["poster"], ld=[work, crumbs])
 
@@ -531,6 +579,7 @@ def main():
     write(f"{a.out}/404.html", page(f"Not found | {NAME}", "This page is not on the calendar.", "/404", body("_404.html"), a.origin, index=False))
     hubs = hub_list(items, today)
     write(f"{a.out}/index.html", index(items, today, a.origin, hubs))
+    write(f"{a.out}/search.html", search_page(items, today, a.origin, hubs))
     for h in hubs:
         write(f"{a.out}{h['path']}.html", hub_page(h, hubs, today, a.origin))
     write(f"{a.out}/my.html", my(a.origin))
@@ -541,7 +590,7 @@ def main():
     lite = [{k: t[k] for k in ("id", "kind", "title", "path", "poster", "genres", "network", "rank")}
             | {"where": where(t), "events": t["events"]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
-    urls = ["/", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old]
+    urls = ["/", "/search", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old]
     write(f"{a.out}/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
           + "".join(f"<url><loc>{e(a.origin.rstrip('/') + u)}</loc><lastmod>{today}</lastmod></url>\n" for u in urls) + "</urlset>\n")
     write(f"{a.out}/robots.txt", f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {a.origin.rstrip('/')}/sitemap.xml\n")
