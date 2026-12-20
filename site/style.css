@@ -340,3 +340,4 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .recaplist{padding-left:0;list-style:none}
 .recaplist h3{font-size:15px;margin:16px 0 4px}
 .recaplist p{margin:0;line-height:1.5}
+.title h1 .yr{color:var(--mute);font-weight:400}

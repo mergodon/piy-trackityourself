@@ -281,9 +281,14 @@ test("views: posters or a list, remembered; group chips; schema.org on a title",
   const ld = await page.locator('script[type="application/ld+json"]').evaluateAll((s) => s.map((x) => JSON.parse(x.textContent)));
   expect(ld.map((x) => x["@type"])).toEqual(["Movie", "BreadcrumbList"]);
   expect(ld[0].name).toBe(t.title);
-  await expect(page.locator(".crumbs a").first()).toHaveAttribute("href", "/radar");
-  await page.locator(".crumbs a").nth(1).click();   // its group on the Radar
-  await expect(page.locator(`.radar li.row[data-id="${t.id}"]`).first()).toBeVisible();
+  expect(ld[0].releasedEvent.map((x) => x.startDate)).toEqual(t.events.map((x) => x.date));
+  // the breadcrumb: the topic pages that list the title (its service or kind, then its month), as in the JSON-LD
+  const crumbs = await page.locator(".crumbs a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  expect(ld[1].itemListElement.slice(0, -1).map((x) => new URL(x.item).pathname)).toEqual(crumbs.map((h) => h.split("#")[0]));
+  for (const h of crumbs.filter((h) => !h.startsWith("/radar"))) {
+    await page.goto(h);
+    await expect(page.locator(`a[href="${t.path}"]`).first()).toBeAttached();
+  }
 });
 
 test("search popup: as you type, typos forgiven, keys, from ?q=, the old /search", async ({ page }) => {

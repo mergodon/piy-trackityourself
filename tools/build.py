@@ -632,6 +632,21 @@ def story(t, ev):
     return "".join(out)
 
 
+def crumb_path(t, kev, hubs):
+    """The topic pages above a title, the way people search: its streaming service (else its kind of release), then the
+    month of its date; a month with no page: its group on the Radar. [(name, url)]"""
+    has = lambda h: any(x["id"] == t["id"] for x, _ in h["evs"])
+    top = next((h for h in hubs if h["kind"] == "service" and not h.get("group") and has(h)), None)
+    if not top:
+        want = {"cinema": "/movies/in-theaters", "digital": "/movies/streaming", "series": "/series/new", "season": "/series/returning"}.get(kev["kind"])
+        top = next((h for h in hubs if h["path"] == want and has(h)), None)
+    d = dt.date.fromisoformat(kev["date"])
+    month = next((h for h in hubs if h["path"] == f"/releases/{d:%B-%Y}".lower() and has(h)), None)
+    grp = radar_head(d, TODAY[0])
+    out = [(top["short"], top["path"])] if top else [("Radar", "/radar")]
+    return out + [(month["short"], month["path"]) if month else (grp, f"/radar#r-{slug(grp)}")]
+
+
 def title_page(t, items, origin, hubs=()):
     evs = "".join(f'<li><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_long(ev["date"])}</time>'
                   f' <span class="cd" data-date="{ev["date"]}"></span>'
@@ -679,7 +694,7 @@ def title_page(t, items, origin, hubs=()):
   {poster}
   <div class="info">
     <p class="kind">{kind_word(t)} &middot; release date</p>
-    <h1>{e(h1)}</h1>
+    <h1>{e(h1)}{f' <span class="yr">({first[:4]})</span>' if t["kind"] == "movie" else ""}</h1>
     <ul class="events">{evs}</ul>
     <p><button type="button" class="watchbtn" data-watch="{t['id']}" aria-pressed="false"><span class="s">&#9734;</span> <span class="l">Add to my list</span></button>
       <span class="count" data-count="{t['id']}"></span></p>
@@ -694,8 +709,8 @@ def title_page(t, items, origin, hubs=()):
 {f'<section class="news"><h2>In the news</h2><ul>{news}</ul></section>' if news else ''}
 {f'<section class="near rail grid"><h2>Also coming that week</h2><ul class="list">{more}</ul></section>' if more else ''}
 {f'<nav class="more-pages" aria-label="More releases"><h2>More releases like this</h2><p>{mine}</p></nav>' if mine else ''}"""
-    grp = radar_head(dt.date.fromisoformat(t["events"][0]["date"]), TODAY[0])   # its place on the Radar
-    body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/radar">Radar</a> &rsaquo; <a href="/radar#r-{slug(grp)}">{e(grp)}</a></nav>' + body
+    path = crumb_path(t, kev, hubs)
+    body = ('<nav class="crumbs" aria-label="Breadcrumb">' + " &rsaquo; ".join(f'<a href="{u}">{e(n)}</a>' for n, u in path) + '</nav>') + body
     when = fmt_long(kev["date"])
     us = dt.date.fromisoformat(kev["date"]).strftime("%b %-d, %Y")
     phrase = "streaming & digital release date" if kev["kind"] == "digital" else "release date"
@@ -717,8 +732,15 @@ def title_page(t, items, origin, hubs=()):
                                   for ev in t["events"]]
     if t["imdb"]: work["sameAs"] = [f'https://www.imdb.com/title/{t["imdb"]}/']
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "Radar", "item": origin.rstrip("/") + "/radar"},
-        {"@type": "ListItem", "position": 2, "name": t["title"], "item": url}]}
+        {"@type": "ListItem", "position": i + 1, "name": n, "item": origin.rstrip("/") + u.split("#")[0]} for i, (n, u) in enumerate(path)]
+        + [{"@type": "ListItem", "position": len(path) + 1, "name": t["title"], "item": url}]}
+    if t["kind"] == "movie":   # each US release (theaters, digital) as its own dated event
+        work["releasedEvent"] = [{"@type": "PublicationEvent", "name": ev["label"], "startDate": ev["date"],
+                                  "location": {"@type": "Country", "name": "United States"}} for ev in t["events"]]
+    if t["trailer"]:
+        work["trailer"] = {"@type": "VideoObject", "name": f"{search_name(t, kev)} trailer", "description": f"The trailer of {search_name(t, kev)}.",
+                           "embedUrl": f"https://www.youtube.com/embed/{t['trailer']}", "url": f"https://www.youtube.com/watch?v={t['trailer']}",
+                           "thumbnailUrl": f"https://i.ytimg.com/vi/{t['trailer']}/hqdefault.jpg"} | ({"uploadDate": t["trailer_date"]} if t.get("trailer_date") else {})
     net = f" ({t['network']})" if t["kind"] == "tv" and t["network"] else ""
     short = phrase.replace("streaming & ", "")   # a long name: "digital release date", then the name without its year
     forms = [f"{sname} {phrase}: {us}{net}", f"{sname} {phrase}: {us}", f"{sname} {short}: {us}", f"{t['title']} {short}: {us}",

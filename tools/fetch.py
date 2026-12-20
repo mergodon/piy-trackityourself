@@ -141,10 +141,11 @@ def providers(det):
     return {"stream": names("flatrate"), "rent": names("rent"), "buy": names("buy")} if us else None
 
 
-def trailer(videos):
-    """The YouTube key of the first official trailer, else the first trailer, else None."""
+def trailer(videos, date=False):
+    """The YouTube key of the first official trailer, else the first trailer, else None; date=True: its upload day."""
     vids = [v for v in (videos or {}).get("results", []) if v.get("site") == "YouTube" and v.get("type") == "Trailer"]
     vids.sort(key=lambda v: (not v.get("official"), v.get("published_at") or ""))
+    if date: return (vids[0].get("published_at") or "")[:10] if vids else ""
     return vids[0]["key"] if vids else None
 
 
@@ -160,8 +161,9 @@ def tv_tmdb(t):
     det = tmdb(f"/tv/{hit['id']}", append_to_response="watch/providers,videos", language="en-US")
     if not isinstance(det, dict): return {}
     n = t["events"][0]["season"]
-    key = trailer(tmdb(f"/tv/{hit['id']}/season/{n}/videos", language="en-US"))
-    return {"providers": providers(det), "trailer": key or (trailer(det.get("videos")) if n == 1 else None), "tmdb": hit["id"]}
+    vids = tmdb(f"/tv/{hit['id']}/season/{n}/videos", language="en-US")
+    if not trailer(vids) and n == 1: vids = det.get("videos")
+    return {"providers": providers(det), "trailer": trailer(vids), "trailer_date": trailer(vids, date=True), "tmdb": hit["id"]}
 
 
 def season_facts(n, seasons, episodes, today):
@@ -224,7 +226,7 @@ def film(m):
             "votes": det.get("vote_count") or 0, "runtime": det.get("runtime") or None,
             "language": det.get("original_language") or "",
             "source": "TMDB", "source_url": f"https://www.themoviedb.org/movie/{m['id']}", "imdb": det.get("imdb_id"),
-            "trailer": trailer(det.get("videos")),
+            "trailer": trailer(det.get("videos")), "trailer_date": trailer(det.get("videos"), date=True),
             "backdrop": f"https://image.tmdb.org/t/p/w1280{det['backdrop_path']}" if det.get("backdrop_path") else "",
             "logo": next((f"https://image.tmdb.org/t/p/w500{i['file_path']}" for i in (det.get("images") or {}).get("logos", [])
                           if i.get("iso_639_1") == "en"), ""),
