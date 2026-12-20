@@ -346,7 +346,7 @@ test("radar: one timeline, opens at Today, the past above, the strip and the Tod
   await expect.poll(() => now.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(260);
   await page.click(".filterbtn");
   await page.click('[data-m="kind"][data-v="movie"]');
-  await expect(page).toHaveURL(/\/radar\?kind=movie/);
+  await expect(page).toHaveURL(/\/radar\?sort=date&kind=movie$/);   // the Date order of the visit before is kept
   expect(await page.locator('.radar li.row[data-kind="tv"]:visible').count()).toBe(0);
   await noOverflow(page);
 });
@@ -555,6 +555,49 @@ test("title page: where to watch in each country; the visitor's own country open
   for (const q of await page.locator("#where .q").allTextContents()) expect(q).not.toMatch(/\bNo\b|not on/);
   await expect(page.locator('#where a[href="https://www.justwatch.com/"]')).toHaveCount(1);
   await ctx.close();
+});
+
+test("filters: kept per page in this browser; a link with its own filters wins; Clear all forgets them", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".keepnote")).toHaveText("This browser keeps your filters for next time. Clear all removes them.");
+  await page.click(".filterbtn");
+  await page.click('[data-m="kind"][data-v="movie"]');
+  await page.click("[data-done]");
+  await page.goto("/radar");
+  await expect(page).toHaveURL(/\/radar$/);   // another page: its own filters, none
+  await page.goto("/");
+  await expect(page).toHaveURL(/\?kind=movie$/);   // the next visit: the same filter
+  await expect(page.locator('li.row[data-kind="tv"]').filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator('.quick [data-m="kind"][data-v="movie"]')).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/?kind=tv");   // a shared link: its filter, not the kept one
+  await expect(page.locator('li.row[data-kind="movie"]').filter({ visible: true })).toHaveCount(0);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\?kind=tv$/);   // the last one used is kept
+  await page.click(".filterbtn");
+  await page.click("#panel [data-reset]");
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  expect(await page.evaluate(() => localStorage.getItem("sic-filters"))).toBe("{}");
+});
+
+test("where to watch: the country opened last opens first on the next title page", async ({ page }) => {
+  await page.goto("/");
+  const { items } = await (await page.request.get("/data/list.json")).json();
+  const pages = [];
+  for (const t of items.filter((x) => x.kind === "movie").slice(0, 40)) {
+    await page.goto(t.path);
+    if (await page.locator('#where details[data-cc="CA"]').count()) pages.push(t.path);
+    if (pages.length === 2) break;
+  }
+  test.skip(pages.length < 2, "fewer than 2 films with a Canada box in the first 40");
+  await page.goto(pages[0]);
+  await expect(page.locator('#where details[data-cc="US"]')).toHaveAttribute("open", "");   // en-US: the US first
+  await expect(page.locator("#where").getByText("This browser keeps the country you open last, so it opens first next time.")).toBeVisible();
+  await page.click('#where details[data-cc="CA"] > summary');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("sic-country"))).toBe('"CA"');
+  await page.goto(pages[1]);
+  await expect(page.locator('#where details[data-cc="CA"]')).toHaveAttribute("open", "");
+  await expect(page.locator('#where details[data-cc="US"]')).not.toHaveAttribute("open", "");
 });
 
 test("design (mate's picks): the face logo, 2 posters a row on a phone, the date alone on the poster, the links at the bottom", async ({ page }, info) => {

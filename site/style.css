@@ -231,6 +231,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .chips button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 12px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);font-weight:700;font-size:13.5px;cursor:pointer}
 .chips button span{color:var(--accent);font-size:17px;line-height:1}
 .panel select{min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);font:inherit;font-size:15px;color:var(--ink)}
+.keepnote{margin:12px 0 0}
 .panelfoot{display:flex;gap:8px;margin:16px 0 0;padding:8px 0 4px;position:sticky;bottom:0;background:var(--bg)}
 .panelfoot button{min-height:44px;padding:8px 16px;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
 .panelfoot .reset{border:1.5px solid var(--line);background:var(--card);color:var(--ink)}

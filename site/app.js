@@ -1,6 +1,6 @@
 // Track It Yourself: the one script of every page. No cookies, no third party (consent.js loads Google Analytics, only after a yes).
 // localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar or list), piy-strip-closed. The search popup reads /data/list.json: nothing is sent.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar or list), sic-filters (the filters, per page), sic-country (Where to watch), piy-strip-closed. The search popup reads /data/list.json: nothing is sent.
 // The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
 (() => {
   const ls = {
@@ -77,9 +77,15 @@
   const here = location.pathname.replace(/\/$/, "") || "/";
   document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === here) a.setAttribute("aria-current", "page"); });
 
-  // Where to watch (title pages): the visitor's own country open, from the browser's language (en-GB: the UK); else the US.
-  const cc = (navigator.languages || [navigator.language]).map((l) => (String(l).split("-")[1] || "").toUpperCase()).find((c) => ["GB", "CA", "AU", "IE"].includes(c));
+  // Where to watch (title pages): the country the visitor last opened (sic-country), else the browser's language (en-GB: the UK), else the US.
+  const CCS = ["US", "GB", "CA", "AU", "IE"];
+  const saved = ls.get("sic-country", "");
+  const cc = CCS.includes(saved) ? saved : (navigator.languages || [navigator.language]).map((l) => (String(l).split("-")[1] || "").toUpperCase()).find((c) => CCS.includes(c) && c !== "US");
   if (cc) document.querySelectorAll("#where details.cty").forEach((d) => { d.open = d.dataset.cc === cc; });
+  // A tap that opens a country keeps it: the next title page opens there too.
+  document.querySelectorAll("#where details.cty > summary").forEach((sm) => sm.addEventListener("click", () => {
+    const d = sm.parentElement; setTimeout(() => { if (d.open) ls.set("sic-country", d.dataset.cc); });
+  }));
 
   // The Filter button opens the filters; "Show", a jump or Escape closes them.
   const fb = document.querySelector(".filterbtn"), panel = document.getElementById("panel");
@@ -121,9 +127,17 @@
   }
   document.querySelectorAll("[data-showall]").forEach((b) => b.addEventListener("click", () => b.closest("section").classList.add("open", "opened")));
 
-  // Discover (/) and the Radar (/radar): the filters and the sort. They live in the address, never in the browser:
-  // a reload or a shared link shows the same list, and a new visit starts with everything.
-  try { localStorage.removeItem("sic-filter"); } catch { /* an old key: the filter is in the address now */ }
+  // Discover (/), the Radar (/radar) and the topic pages: the filters and the sort. They live in the address (a reload or a
+  // shared link shows the same list) and, per page, in this browser (sic-filters: {path: query}): a new visit to a page
+  // with no filters in its address gets the ones it had last time. "Clear all" empties them.
+  try { localStorage.removeItem("sic-filter"); } catch { /* an old key */ }
+  const kept = ls.get("sic-filters", {});
+  const keepFilters = (query) => {
+    const all = ls.get("sic-filters", {});
+    delete all[location.pathname];
+    if (query) all[location.pathname] = query;
+    ls.set("sic-filters", Object.fromEntries(Object.entries(all).slice(-40)));   // the 40 pages used last
+  };
   const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
   // st.sort: one of the page's orders (data-sort on .cal is its default). The rest are sets: several values at once,
   // OR inside one filter (Series or Films), AND between filters (Films on Netflix). "Mine" narrows any of them.
@@ -211,7 +225,10 @@
     if (st.sort && st.sort !== def) u.set("sort", st.sort);
     MULTI.forEach((k) => { if (st[k].size) u.set(k, [...st[k]].join(",")); });
     dispatchEvent(new Event("resize"));   // the chips row changed the tools' height: the Radar's month strip follows
-    const url = location.pathname + (u.toString() ? "?" + u.toString().replace(/%2C/g, ",") : "") + location.hash;
+    const query = u.toString().replace(/%2C/g, ",");
+    const own = new URLSearchParams(query); own.delete("q");   // a search is not a filter: not kept
+    keepFilters(own.toString().replace(/%2C/g, ","));
+    const url = location.pathname + (query ? "?" + query : "") + location.hash;
     if (url !== location.pathname + location.search + location.hash) history[push ? "pushState" : "replaceState"](null, "", url);
   };
   // A filter tap keeps the rows you look at where they are: the rows above them come and go, the page must not jump.
@@ -230,6 +247,12 @@
   const filter = () => apply(false);
   const filtering = !!(cal && document.querySelector("[data-done]"));
   if (filtering) {
+    // No filter in the address: the ones this page had last time, in this browser.
+    const given = new URLSearchParams(location.search);
+    if (kept[location.pathname] && !["sort", ...MULTI].some((k) => given.has(k))) {
+      new URLSearchParams(kept[location.pathname]).forEach((v, k) => given.set(k, v));
+      history.replaceState(null, "", location.pathname + "?" + given.toString().replace(/%2C/g, ",") + location.hash);
+    }
     const read = () => {
       const u = new URLSearchParams(location.search), sort = u.get("sort") || "";
       st.sort = known.sort?.has(sort) ? sort : "";

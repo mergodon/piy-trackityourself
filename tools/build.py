@@ -363,8 +363,13 @@ def filters(items, jump, sorts):
             fold("svc", "Service", chips("svc", [(sl, e(name)) for sl, name, _ in SERVICES if sl in have])) +
             fold("gen", "Genre", chips("gen", [(slug(g), e(g)) for g in gs])) +
             (f'<details class="fgroup fold jumpbox"><summary class="lab">Go to</summary><nav class="jump" aria-label="Go to">{"".join(jump)}</nav></details>' if jump else "") +
+            f'<p class="small keepnote">{e(SAVED["panel_note"])}</p>'
             '<p class="panelfoot"><button type="button" class="reset" data-reset>Clear all</button><button type="button" class="done" data-done>Show <span data-n></span></button></p>')
 
+
+# The choices this browser keeps (app.js: sic-filters, sic-country): words from the PIY writer (#83).
+SAVED = {"panel_note": "This browser keeps your filters for next time. Clear all removes them.",
+         "where_note": "This browser keeps the country you open last, so it opens first next time."}
 
 EMPTY = """<p class="empty" hidden>Your list is empty. Tap the star on a title to add it.</p>
 <p class="nohit" hidden>No title matches these filters. <button type="button" class="reqbtn" data-reset>Clear the filters</button></p>"""
@@ -714,6 +719,7 @@ def where_box(t, hubs):
         body = f'<dl>{lines}</dl>{q}' if lines else f'<p>{e(CW["box_none"])}</p>'
         out.append(f'<details class="cty" data-cc="{cc}"{" open" if cc == "US" else ""}><summary>{e(name)}</summary>{body}{more}</details>')
     return (f'<section class="watchon" id="where"><h2>{e(CW["box_h2"].format(title=t["title"]))}</h2>{"".join(out)}'
+            f'<p class="small">{e(SAVED["where_note"])}</p>'
             f'<p class="small">{e(CW["box_source"]).replace("JustWatch", "<a href=\"https://www.justwatch.com/\" rel=\"noopener\">JustWatch</a>", 1)}</p></section>')
 
 
