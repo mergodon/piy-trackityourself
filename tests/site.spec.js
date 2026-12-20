@@ -206,6 +206,7 @@ test("search popup: as you type, typos forgiven, keys, from ?q=, the old /search
   await expect(dlg.locator('.hits li[aria-selected="true"]')).toHaveCount(1);
   await input.press("Enter");
   await expect(page).toHaveURL(/\/movie\//);
+  await page.waitForLoadState("load");   // the script listens for "/" only once it runs
   await page.keyboard.press("/");
   await expect(dlg).toBeVisible();
   await page.keyboard.press("Escape");

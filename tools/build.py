@@ -30,6 +30,7 @@ def short_num(n):
 
 TODAY = [None]   # the snapshot's day, set in main()
 SIG = {}   # the signals of every title (tools/signals.py); empty when the build runs without them
+TWINS = set()   # titles that a film and a series share ("Steps"): their pages name the kind, so no two pages are the same
 
 
 PARTS = (("views", "Wikipedia views this week", 60), ("growth", "Growth on the week before", 15), ("tmdb", "On TMDB trending", 10),
@@ -154,6 +155,10 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 </body>
 </html>
 """
+
+
+def norm_title(s):
+    return " ".join("".join(c if c.isalnum() else " " for c in s.lower()).split())
 
 
 def kind_word(t):
@@ -576,6 +581,7 @@ def title_page(t, items, origin, hubs=()):
     when = fmt_long(first)
     us = dt.date.fromisoformat(first).strftime("%b %-d, %Y")
     lead = f"{t['title']} release date: {label.lower()} on {when} in the US."
+    if norm_title(t["title"]) in TWINS: lead = f"{t['title']} ({kind_word(t).lower()}) release date: {label.lower()} on {when} in the US."
     desc = fit(f"{lead} {t['summary']}", 158)
     url = origin.rstrip("/") + t["path"]
     work = {"@context": "https://schema.org", "@type": "Movie" if t["kind"] == "movie" else "TVSeries", "name": t["title"], "url": url,
@@ -587,7 +593,8 @@ def title_page(t, items, origin, hubs=()):
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": "Radar", "item": origin.rstrip("/") + "/radar"},
         {"@type": "ListItem", "position": 2, "name": t["title"], "item": url}]}
-    return page(seo_title(f"{t['title']} release date: {us}", f"{t['title']} release date"), desc, t["path"], body, origin, t["poster"], ld=[work, crumbs])
+    name = f"{t['title']} ({kind_word(t).lower()})" if norm_title(t["title"]) in TWINS else t["title"]
+    return page(seo_title(f"{name} release date: {us}", f"{name} release date"), desc, t["path"], body, origin, t["poster"], ld=[work, crumbs])
 
 
 def my(origin):
@@ -644,6 +651,9 @@ def main():
     write(f"{a.out}/my.html", my(a.origin))
     now = {t["id"] for t in items}
     old = [t for i, t in sorted(json.load(open(a.archive)).items()) if i not in now] if a.archive else []
+    kinds = {}
+    for t in items + old: kinds.setdefault(norm_title(t["title"]), set()).add(t["kind"])
+    TWINS.update(n for n, k in kinds.items() if len(k) > 1)
     for t in items + old:   # an archived title: its page, its sitemap line; never a calendar row
         write(f"{a.out}{t['path']}.html", title_page(t, items, a.origin, hubs))
     lite = [{k: t[k] for k in ("id", "kind", "title", "path", "poster", "genres", "network", "rank")}
