@@ -17,7 +17,7 @@ test("overview: rows of posters with a trend rating, promotion, credits", async 
   expect([...scores].sort((a, b) => b - a)).toEqual(scores);   // the highest rating first
   await expect(rails.first().locator(".tr").first()).toHaveText(/^\d{1,3}$/);
   await expect(page.locator("li.promo a[data-piy-promo]")).toHaveCount(1);
-  await expect(page.locator(".piy-strip a[data-piy-promo]")).toHaveAttribute("href", /utm_source=seeitcoming/);
+  await expect(page.locator(".piy-strip a[data-piy-promo]")).toHaveAttribute("href", /utm_source=trackityourself/);
   for (const w of ["TVmaze", "TMDB", "JustWatch"]) await expect(page.locator("footer")).toContainText(w);
   await expect(page.locator(".cd").first()).not.toBeEmpty();   // the countdown is drawn
   await noOverflow(page);
@@ -137,7 +137,7 @@ test("my list: save to a file, load it back", async ({ page }, info) => {
   const file = info.outputPath("list.json");
   await dl.saveAs(file);
   const saved = JSON.parse(require("fs").readFileSync(file, "utf8"));
-  expect(saved.app).toBe("seeitcoming");
+  expect(saved.app).toBe("trackityourself");
   expect(saved.ids).toContain(id);
   await page.evaluate(() => localStorage.removeItem("sic-watch"));
   await page.reload();

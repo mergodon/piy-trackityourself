@@ -27,7 +27,7 @@
   const bar = document.querySelector("header.bar");
   if (bar && Date.now() - closed > 864e5) {
     bar.insertAdjacentHTML("beforebegin", '<div class="piy-strip" role="complementary" aria-label="How this site was made">'
-      + '<a href="https://promptityourself.com/?utm_source=seeitcoming&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=strip" target="_blank" rel="noopener" data-piy-promo>'
+      + '<a href="https://promptityourself.com/?utm_source=trackityourself&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=strip" target="_blank" rel="noopener" data-piy-promo>'
       + '<img src="/img/piy-tile.svg" alt="" width="22" height="22"><span>This site was prompted. Want to learn it for free?</span></a>'
       + '<button type="button" aria-label="Close" title="Close">&times;</button></div>');
     const strip = bar.previousElementSibling;
@@ -221,7 +221,7 @@
   // Save and load the list as a file. It stays a browser list: nothing goes to the server.
   const msg = (t) => document.querySelectorAll("[data-msg]").forEach((el) => { el.textContent = t; });
   document.querySelector("[data-export]")?.addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ app: "seeitcoming", version: 1, saved: new Date().toISOString(), ids: [...watch] }, null, 1)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "trackityourself", version: 1, saved: new Date().toISOString(), ids: [...watch] }, null, 1)], { type: "application/json" });
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `track-it-yourself-list-${today}.json` });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     msg(`Saved ${watch.size} ${watch.size === 1 ? "title" : "titles"}.`);
@@ -231,7 +231,7 @@
     if (!f) return;
     try {
       const d = JSON.parse(await f.text());
-      if (d.app !== "seeitcoming" || !Array.isArray(d.ids)) throw new Error("not a list");
+      if (!["trackityourself", "seeitcoming"].includes(d.app) || !Array.isArray(d.ids)) throw new Error("not a list");
       const ids = d.ids.filter((x) => /^(tv|movie)-\d{1,9}$/.test(x) && !watch.has(x));
       ids.forEach((x) => watch.add(x));
       ls.set("sic-watch", [...watch]);

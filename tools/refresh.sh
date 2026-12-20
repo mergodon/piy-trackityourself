@@ -3,9 +3,10 @@
 #   1 fetch     TVmaze + TMDB -> var/snapshots/<day>.json (the last 7 kept: the diff and a rollback; TMDB allows 6 months)
 #   2 check     tools/check.py against the snapshot before it
 #   3 signals   tools/signals.py --serpapi weekly (2 SerpApi credits a day, news and TikTok once a week)
-#   4 build     tools/build.py -> dist/ (the dev server serves it: http://192.168.172.11:11011/)
-#   5 test      Playwright on the dev server, laptop + iPhone + Android
-#   6 deploy    only when wrangler.jsonc names a real D1 database (README "Deploy"); until the domain: skipped
+#   4 build     tools/build.py -> dist/, for https://trackityourself.com (the dev server serves it too: http://192.168.172.11:11011/)
+#   5 test      Playwright on the dev server, laptop + iPhone + Android (the server restarts first: a rebuilt dist/ 404s until then)
+#   6 deploy    wrangler deploy: the live site
+#   7 live      the live site serves today's data, its pages and the API (a fault fails the run: ciu alerts)
 #   tools/refresh.sh [--no-serpapi]
 # Every run pings ciu.mergodon.com (project piy-seeitcoming, check `refresh`, daily 05:30 UTC + 1 h grace) with its exit
 # code and the last 10 kB of its log: a failure, or no run at all, shows in mate's morning email.
@@ -34,15 +35,23 @@ ls var/snapshots/*.json | sort | head -n -7 | xargs -r rm --   # keep the newest
 echo "3 signals ($SERP)"
 python3 -I tools/signals.py var/data/releases.json var/data/signals.json --serpapi "$SERP"
 echo "4 build"
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --origin "${SIC_ORIGIN:-http://192.168.172.11:11011}"
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
 python3 -I tools/brand_check.py   # our words against the PIY brand rules
 python3 -I tools/seo_check.py dist   # titles, descriptions, h1, canonical, JSON-LD, links, sitemap: a fault stops the release
 echo "5 test"
+systemctl --user restart seeitcoming-web
+for i in $(seq 30); do curl -fso /dev/null http://192.168.172.11:11011/data/list.json && break; sleep 2; done
 npx playwright test --reporter=line
 echo "6 deploy"
-if grep -q '"database_id": "00000000-0000-0000-0000-000000000000"' wrangler.jsonc; then
-  echo "skipped: no domain and no D1 database yet (README \"Deploy\")"
-else
-  npx wrangler deploy
-fi
+source <(grep -E '^export CLOUDFLARE_(API_TOKEN|ACCOUNT_ID)=' "$HOME/.secrets")   # systemd has no shell env: only these two
+WRANGLER_HIDE_BANNER=true npx wrangler deploy
+echo "7 live"
+LIVE=https://trackityourself.com
+for i in $(seq 10); do
+  GEN=$(curl -fsS -m 20 "$LIVE/data/list.json" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["generated"][:10])' || true)
+  [ "$GEN" = "$(python3 -I -c 'import json; print(json.load(open("var/data/releases.json"))["generated"][:10])')" ] && break; sleep 6
+done
+[ "$GEN" = "$(python3 -I -c 'import json; print(json.load(open("var/data/releases.json"))["generated"][:10])')" ] || { echo "live data is $GEN, not today's"; exit 1; }
+for u in / /search /about /sitemap.xml "/api/watch?ids=movie-1"; do curl -fsS -m 20 -o /dev/null "$LIVE$u" || { echo "live $u failed"; exit 1; }; done
+echo "live: data $GEN, pages and API answer"
 echo "done $DAY: $(wc -l < var/serpapi-log.jsonl 2>/dev/null || echo 0) SerpApi calls in the log"

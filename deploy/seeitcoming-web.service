@@ -1,5 +1,5 @@
 [Unit]
-Description=See It Coming dev server (piy-seeitcoming): wrangler dev on devproxy port 11011, local D1
+Description=Track It Yourself dev server (piy-seeitcoming): wrangler dev on devproxy port 11011, local D1
 
 [Service]
 WorkingDirectory=%h/projects/piy-seeitcoming

@@ -7,7 +7,7 @@ Deterministic: the same snapshot, signals, code and site/ give the same dist/. "
 the clock, and nothing here asks a service.
 
 dist/ = site/ (the hand-written files: style, script, pictures; site/_<name>.html is the body of /<name>) + the generated pages:
-index.html (the calendar), tv/<slug>.html and movie/<slug>.html (one page per title), my.html (the
+index.html (the overview), search.html (the full calendar), tv/<slug>.html and movie/<slug>.html (one page per title), my.html (the
 watch list, drawn in the browser), data/list.json (what my.html and the filters read), sitemap.xml, robots.txt.
 Every page is full HTML, so a search engine sees every title without running a script.
 """
@@ -16,7 +16,7 @@ import argparse, datetime as dt, html, json, os, shutil, sys
 NAME = "Track It Yourself"
 TAGLINE = "Upcoming series and film release dates"
 JUST_OUT_SHOWN = 5
-PIY = "https://promptityourself.com/?utm_source=seeitcoming&utm_medium=referral&utm_campaign=project"
+PIY = "https://promptityourself.com/?utm_source=trackityourself&utm_medium=referral&utm_campaign=project"
 e = lambda s: html.escape(str(s if s is not None else ""), quote=True)
 
 
@@ -144,7 +144,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
     <a href="/about">About</a> &middot; <a href="/about#sources">Sources</a> &middot; <a href="/about#privacy">Privacy</a> &middot; <a href="mailto:contact@promptityourself.com">contact@promptityourself.com</a></p>
   <p class="small">A free, open source project. Not affiliated with or endorsed by TVmaze, TMDB, JustWatch or any studio. Titles and pictures belong to their owners.</p>
 </footer>
-<script src="https://promptityourself.com/report.js" data-project="seeitcoming" defer></script>
+<script src="https://promptityourself.com/report.js" data-project="trackityourself" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

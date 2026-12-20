@@ -1,5 +1,5 @@
 [Unit]
-Description=See It Coming nightly refresh (piy-seeitcoming tools/refresh.sh)
+Description=Track It Yourself nightly refresh (piy-seeitcoming tools/refresh.sh)
 After=network-online.target seeitcoming-web.service
 
 [Service]

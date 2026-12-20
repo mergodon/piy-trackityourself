@@ -1,6 +1,6 @@
 # Track It Yourself
 
-One calendar of release dates for new series and films: season premieres, new series, cinema dates and digital
+https://trackityourself.com: one calendar of release dates for new series and films: season premieres, new series, cinema dates and digital
 dates for the next four months. US dates for everyone (mate, 2026-12-19): in English-speaking countries they are
 mostly the same or close (the header of `tools/fetch.py` has the numbers). Free, open source, no account, no ads. Star a title to keep it on your list (in your browser; save and load it as a file). "Request a feature"
 opens the shared Prompt It Yourself form with three questions: what, why, and would it make you a supporter.
@@ -38,6 +38,16 @@ the build, no script), and the points of each input (`parts` in signals.json; /a
 `tools/archive.py` keeps every title ever in a snapshot (`var/data/archive.json`, 180 days after it was last seen: the
 TMDB cache limit). A title that left the calendar keeps its page and its sitemap line, so a found page never turns 404.
 
+## The two views
+
+`/` is the overview: one row of posters per topic (Trending now by trend rating, this week, next week, in theaters,
+streaming, new series, new seasons, just out), each with a link to all of them. `/search` is the full calendar: the
+search box, and behind the Filter button the sort (date or trend), kind (series, films, my list), release (cinema,
+digital, new series, new season), service and the view (posters or rows). The filters live in the address
+(`/search?kind=movie&rel=cinema&svc=netflix&sort=trend&q=`), never in the browser, so a reload, Back or a shared link
+shows the same list; a value the page does not know is ignored. Every poster shows its date and its trend rating
+(the interest score below, 0-100; no chip at 0).
+
 ## Topic pages and SEO
 
 `tools/build.py` makes a topic page wherever the data has 5 titles or more (`hub_list`): intent pages (`/this-week`,
@@ -49,17 +59,17 @@ JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on 
 
 ## Logo and brand
 
-`node tools/logo.mjs` draws the logo: S|C on the Prompt It Yourself tile, with PIY's own geometry (promptityourself-web
-`src/data/logo-mark.ts`): the amber gradient, the nose bar and the smile; the eyes S and C in PIY's font, scale, baseline
-and eye points. It writes `site/img/icon.svg`, `site/favicon.ico`, `site/apple-touch-icon.png`, `site/img/icon-192|512.png`.
+`node tools/logo.mjs` draws the logo: T>Y as a face in the Prompt It Yourself way, with PIY's own geometry
+(promptityourself-web `src/data/logo-mark.ts`): the eyes T and Y in PIY's font, scale, baseline and eye points, the
+smile; the nose is a tall thin ">". Our colours ("Dot", `site/style.css`): a black tile, white, the orange smile.
+It writes `site/img/icon.svg`, `site/favicon.ico`, `site/apple-touch-icon.png`, `site/img/icon-192|512.png`.
 `tools/brand_check.py` checks our words against brand.json `words.never` (no em or en dash, no "safe", the name in full);
 the nightly run stops on a fault.
 
 ## Nightly release
 
 `tools/refresh.sh` (deploy/seeitcoming-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept)
--> `tools/check.py` against the last one (stops on 30% of titles gone) -> archive -> signals -> build -> tests -> deploy (skipped
-until the domain). The build is deterministic: same snapshot + signals + code = same `dist/` ("today" is the snapshot's
+-> `tools/check.py` against the last one (stops on 30% of titles gone) -> archive -> signals -> build -> tests -> deploy -> a check of the live site. The build is deterministic: same snapshot + signals + code = same `dist/` ("today" is the snapshot's
 day). Every run pings ciu.mergodon.com, project `piy-seeitcoming`, check `refresh`, with its exit code and log tail
 (keys: `td-sops/apps/piy-seeitcoming.enc.env`). Log of the last run: `var/refresh.log`.
 
@@ -100,6 +110,9 @@ say more than views.
 
 ## Deploy
 
-Not live yet: it needs a domain. The first deploy then: create the D1 database and put its id in `wrangler.jsonc`, add
-the domain routes, `wrangler deploy`, a ciu check, and register the site in `promptityourself-web` `words.projects`
-(the shared report form refuses an unknown origin).
+Live at https://trackityourself.com (Cloudflare zone on mergodon's account). `wrangler deploy` (the nightly run does it)
+publishes `dist/` and the Worker `piy-seeitcoming` on both custom domains (`wrangler.jsonc` routes), with the D1 database
+`piy-seeitcoming`. Set once in the zone, not in this repo: a redirect rule `www` -> the bare domain (301, keeps the path
+and query), Always Use HTTPS, and no mail (`v=spf1 -all`, DMARC `p=reject`, a null MX). The internal names (repo,
+Worker, D1, ciu project, systemd units) keep `seeitcoming`; what visitors and the PIY sites see is `trackityourself`
+(`utm_source`, the report form's `data-project`, the list file's `app`; an old `seeitcoming` file still loads).
