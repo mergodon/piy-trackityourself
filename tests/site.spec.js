@@ -447,6 +447,37 @@ test("series page: how the season comes out, from TVmaze's episode list", async 
   await noOverflow(page);
 });
 
+test("series page: the episode guide and the recap of the season before, TVmaze credited", async ({ page, request }) => {
+  const { items } = await (await request.get("/data/list.json")).json();
+  const today = new Date().toISOString().slice(0, 10);
+  const shown = (t) => t.events.filter((ev) => ev.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] || t.events.at(-1);
+  const t = items.find((t) => t.kind === "tv" && shown(t).recap && shown(t).guide);
+  test.skip(!t, "no series with a recap and a guide in tonight's data");
+  const ev = shown(t);
+  await page.goto(t.path);
+  const guide = page.locator("#episodes");
+  await expect(guide.locator("h2")).toHaveText(new RegExp(`season ${ev.season} episode guide$`));
+  await expect(guide.locator(".eplist li")).toHaveCount(ev.guide);
+  await expect(guide.locator('a[href*="tvmaze.com"]')).toHaveText("TVmaze");
+  const recap = page.locator("#recap");
+  await expect(recap.locator("h2")).toHaveText(new RegExp(`season ${ev.season - 1} recap before season ${ev.season}$`));
+  await expect(recap.locator(".warn")).toBeVisible();   // the spoiler warning shows before the fold opens
+  await expect(recap.locator(".recaplist")).toBeHidden();
+  await recap.locator("summary").click();
+  await expect(recap.locator(".recaplist li")).toHaveCount(ev.recap);
+  const ld = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());
+  expect(ld.containsSeason.find((s) => s.startDate === ev.date).episode).toHaveLength(ev.guide);
+  await noOverflow(page);
+});
+
+test("a title page: 'Also coming that week' is only that week, Monday to Sunday", async ({ page }) => {
+  await page.goto("/tv/batwheels");
+  test.skip(!(await page.locator(".near").count()), "no near titles");
+  const own = await page.locator(".events time").first().getAttribute("datetime");
+  const monday = (d) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+  for (const d of await page.locator(".near .dt").evaluateAll((ls) => ls.map((l) => l.dataset.date))) expect(monday(d)).toBe(monday(own));
+});
+
 test("design (mate's picks): the face logo, 2 posters a row on a phone, the date alone on the poster, the links at the bottom", async ({ page }, info) => {
   await page.goto("/");
   await expect(page.locator(".brand img")).toHaveAttribute("src", "/img/icon.svg");

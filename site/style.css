@@ -327,3 +327,16 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .tophero .hw{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}.tophero .cd{color:var(--accent)}
 .tophero:hover strong{text-decoration:underline}
 @media (max-width:600px){.tophero{aspect-ratio:16/10}}
+/* series pages: the episode guide and the recap of the season before (build.py story) */
+.story{background:var(--card);border-radius:12px;padding:4px 20px 12px;margin-top:24px}
+.story h2{font-size:18px}
+.eplist{list-style:none;padding:0;margin:0;display:flex;flex-direction:column}
+.eplist li{display:grid;grid-template-columns:2.2em 1fr auto;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.eplist li:first-child{border-top:0}
+.eplist b{color:var(--accent)}
+.eplist time{color:var(--mute);white-space:nowrap;font-size:14px}
+.story .warn{font-weight:700;margin:0 0 8px}
+.recap summary{cursor:pointer;font-weight:700;color:var(--accent);padding:6px 0}
+.recaplist{padding-left:0;list-style:none}
+.recaplist h3{font-size:15px;margin:16px 0 4px}
+.recaplist p{margin:0;line-height:1.5}

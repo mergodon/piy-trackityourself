@@ -596,6 +596,42 @@ def season_line(ev):
     return SEASON[case].format(n=n, k=k, weekday=wd, date=date)
 
 
+# The new season's episodes and the recap of the season before (tools/fetch.py season_story). Words: the PIY writer, #81.
+STORY = {"list_h2": "{show} season {n} episode guide", "list_tba": "Title not announced",
+         "list_more": "{k} of {total} episodes listed so far. Titles and dates can change.",
+         "recap_h2": "{show} season {prev} recap before season {n}", "recap_open": "Read the season {prev} recap",
+         "recap_warn": "Spoilers: this tells the whole story of season {prev}."}
+
+
+def lite_ev(ev):
+    """An event for list.json: the episode guide and the recap are page text, so only their size goes to the browser."""
+    return {k: v for k, v in ev.items() if k not in ("list", "recap")} | (
+        {"guide": len(ev["list"])} if ev.get("list") else {}) | ({"recap": len(ev["recap"]["episodes"])} if ev.get("recap") else {})
+
+
+def story(t, ev):
+    """The episode guide of season n and the recap of season n-1, TVmaze's words unchanged, with its credit."""
+    if t["kind"] != "tv": return ""
+    n, show, out = ev.get("season") or 1, t["title"], []
+    credit = (f'<p class="small">Episode summaries, titles and US air dates from <a href="{e(t["source_url"])}" rel="noopener">TVmaze</a>'
+              f' (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license">CC BY-SA</a>).</p>')
+    if eps := ev.get("list"):
+        lis = "".join(f'<li><b>{x["n"]}</b> <span>{e(x["name"]) or "<i>" + STORY["list_tba"] + "</i>"}</span>'
+                      + (f' <time datetime="{x["date"]}">{dt.date.fromisoformat(x["date"]):%b %-d}</time>' if x["date"] else "") + "</li>" for x in eps)
+        total = ev.get("episodes") or 0
+        more = f'<p class="small">{STORY["list_more"].format(k=len(eps), total=total)}</p>' if total > len(eps) else ""
+        out.append(f'<section class="story" id="episodes"><h2>{e(STORY["list_h2"].format(show=show, n=n))}</h2><ol class="eplist">{lis}</ol>{more}{credit}</section>')
+    if rc := ev.get("recap"):
+        prev = n - 1
+        lis = "".join(f'<li><h3>{x["n"]}. {e(x["name"]) or "Episode " + str(x["n"])}</h3>' + (f'<p>{e(x["summary"])}</p>' if x["summary"] else "") + "</li>"
+                      for x in rc["episodes"])
+        whole = f'<p>{e(rc["summary"])}</p>' if rc.get("summary") else ""
+        out.append(f'<section class="story" id="recap"><h2>{e(STORY["recap_h2"].format(show=show, prev=prev, n=n))}</h2>'
+                   f'<p class="warn">{e(STORY["recap_warn"].format(prev=prev))}</p>'
+                   f'<details class="recap"><summary>{e(STORY["recap_open"].format(prev=prev))}</summary>{whole}<ol class="recaplist">{lis}</ol></details>{credit}</section>')
+    return "".join(out)
+
+
 def title_page(t, items, origin, hubs=()):
     evs = "".join(f'<li><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_long(ev["date"])}</time>'
                   f' <span class="cd" data-date="{ev["date"]}"></span>'
@@ -615,8 +651,8 @@ def title_page(t, items, origin, hubs=()):
     if t["trailer"]: links.insert(0, f'<a href="https://www.youtube.com/watch?v={e(t["trailer"])}" rel="noopener">Watch the trailer on YouTube</a>')
     if t["imdb"]: links.append(f'<a href="https://www.imdb.com/title/{e(t["imdb"])}/" rel="noopener">IMDb page</a>')
     first = t["events"][0]["date"]
-    near = sorted((x for x in items if x is not t and any(abs((dt.date.fromisoformat(ev["date"]) - dt.date.fromisoformat(first)).days) <= 7 for ev in x["events"])),
-                  key=lambda x: -x["rank"])[:6]
+    week = lambda d: dt.date.fromisoformat(d).isocalendar()[:2]   # Monday to Sunday: the week of the date each card shows
+    near = sorted((x for x in items if x is not t and week(key_event(x)["date"]) == week(key_event(t)["date"])), key=lambda x: -x["rank"])[:6]
     more = "".join(row(x, key_event(x)) for x in near)   # the same card as Discover (mate's pick, 2026-12-20)
     mine = "".join(f'<a href="{h["path"]}">{e(h["h1"])}</a>' for h in hubs if not h.get("ranked") and any(x["id"] == t["id"] for x, _ in h["evs"]))
     poster = f'<img class="poster" src="{e(t["poster"])}" alt="Poster of {e(t["title"])}" width="342" height="513">' if t["poster"] else ""
@@ -653,6 +689,7 @@ def title_page(t, items, origin, hubs=()):
   </div>
 </article>
 {interest(t)}
+{story(t, key_event(t))}
 {prov}
 {f'<section class="news"><h2>In the news</h2><ul>{news}</ul></section>' if news else ''}
 {f'<section class="near rail grid"><h2>Also coming that week</h2><ul class="list">{more}</ul></section>' if more else ''}
@@ -674,7 +711,10 @@ def title_page(t, items, origin, hubs=()):
     if t["kind"] == "tv":
         work["containsSeason"] = [{"@type": "TVSeason", "seasonNumber": ev.get("season") or 1, "startDate": ev["date"]}
                                   | ({"numberOfEpisodes": ev["episodes"]} if ev.get("episodes") else {})
-                                  | ({"endDate": ev["finale"]} if ev.get("finale") else {}) for ev in t["events"]]
+                                  | ({"endDate": ev["finale"]} if ev.get("finale") else {})
+                                  | ({"episode": [{"@type": "TVEpisode", "episodeNumber": x["n"]} | ({"name": x["name"]} if x["name"] else {})
+                                                  | ({"datePublished": x["date"]} if x["date"] else {}) for x in ev["list"]]} if ev.get("list") else {})
+                                  for ev in t["events"]]
     if t["imdb"]: work["sameAs"] = [f'https://www.imdb.com/title/{t["imdb"]}/']
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": "Radar", "item": origin.rstrip("/") + "/radar"},
@@ -775,7 +815,7 @@ def main():
     for t in items + old:   # an archived title: its page, its sitemap line; never a calendar row
         write(f"{a.out}{t['path']}.html", title_page(t, items, a.origin, hubs))
     lite = [{k: t[k] for k in ("id", "kind", "title", "path", "poster", "genres", "network", "rank")}
-            | {"where": where(t), "events": t["events"]} for t in items]
+            | {"where": where(t), "events": [lite_ev(ev) for ev in t["events"]]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
     urls = ["/", "/overview", "/radar", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
     seen = json.load(open(a.lastmod)) if a.lastmod and os.path.exists(a.lastmod) else {}

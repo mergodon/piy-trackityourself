@@ -12,8 +12,8 @@ A login, alerts and game releases come only if the answer is yes.
 
 | Source | Gives | Terms |
 |---|---|---|
-| [TVmaze API](https://www.tvmaze.com/api) | series: premiere dates on US broadcast and streaming, network, summary, poster, weight | CC BY-SA 4.0, any use, credit and link back |
-| [TMDB API](https://developer.themoviedb.org/) | films: US cinema and digital dates (else GB, CA), summary, poster, score + votes, trailer | non-commercial, TMDB logo + notice on /about, keep data at most 6 months |
+| [TVmaze API](https://www.tvmaze.com/api) | series: premiere dates on US broadcast and streaming, network, summary, poster, weight; the new season's episode guide and the recap of the season before (episode summaries, credited and linked under each) | CC BY-SA 4.0, any use, credit and link back |
+| [TMDB API](https://developer.themoviedb.org/) | films: US cinema and digital dates (else GB, CA), summary, poster, score + votes, trailer; series (found by TVmaze's IMDb or TheTVDB id): the new season's trailer | non-commercial, TMDB logo + notice on /about, keep data at most 6 months |
 | JustWatch, through TMDB | where to watch in the US | must credit JustWatch (every page footer, every "Where to watch") |
 | [Wikidata](https://www.wikidata.org/) | the Wikipedia article of a title; director, creator, based on, follows (title page) | CC0, any use; credited on /about |
 | [Trakt API](https://trakt.tv/docs) | a score input only: list counts (anticipated) and watchers (trending) | any use; the credit sentence on /about; call the result our own score and name Trakt where it is explained; `TRAKT_CLIENT_ID` in td-sops `apps/piy-trackityourself.enc.env`; an app unused for 30 days is deleted by Trakt |
@@ -87,7 +87,7 @@ day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `re
 ## Layout
 
 - `tools/fetch.py` - TVmaze + TMDB -> `var/data/releases.json`. Its header says what is kept and its checks. Each series
-  premiere carries what TVmaze's episode list knows of its season (`season_facts`: episodes, all on day one or weekly, the last date).
+  premiere carries what TVmaze's episode list knows of its season (`season_facts`: episodes, all on day one or weekly, the last date) and its story (`season_story`: the episode guide, and the recap of the season before when half its episodes have a summary; build.py `story`, words from the writer #81).
 - `tools/signals.py` - trending signals -> `var/data/signals.json`; `tools/check.py` - the snapshot check; `tools/refresh.sh` - the nightly run.
 - `tools/build.py` - `var/data/releases.json` (+ signals) + `site/` -> `dist/`: the calendar, one page per title, `/my`, `/about`, sitemap.
   The sitemap's lastmod is the day a page last changed (`var/data/lastmod.json`: a hash without the nightly trend numbers).

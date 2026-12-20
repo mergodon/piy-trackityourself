@@ -93,7 +93,8 @@ def fetch_tv(start, end):
                     "poster": ((sh.get("image") or {}).get("medium") or "").replace("http://", "https://"),
                     "popularity": sh.get("weight") or 0, "rating": (sh.get("rating") or {}).get("average"),
                     "votes": None, "source": "TVmaze", "source_url": sh.get("url"),
-                    "imdb": (sh.get("externals") or {}).get("imdb"), "trailer": None, "providers": None,
+                    "imdb": (sh.get("externals") or {}).get("imdb"), "tvdb": (sh.get("externals") or {}).get("thetvdb"),
+                    "trailer": None, "providers": None,
                     "events": []})
                 if not any(e["season"] == season for e in t["events"]):   # broadcast and web list one premiere twice
                     t["events"].append(ev)
@@ -105,10 +106,62 @@ def fetch_tv(start, end):
             imgs = em.get("images") if isinstance(em.get("images"), list) else []
             for ev in t["events"]:
                 ev.update(season_facts(ev["season"], em.get("seasons") or [], em.get("episodes") or [], dt.date.today().isoformat()))
+                ev.update(season_story(ev["season"], em.get("seasons") or [], em.get("episodes") or []))
             url = lambda kind: next((((i.get("resolutions") or {}).get("original") or {}).get("url", "").replace("http://", "https://")
                                     for i in imgs if i.get("type") == kind), "")
             t["backdrop"], t["logo"] = url("background"), url("typography")
+        for t, extra in zip(out, pool.map(tv_tmdb, out)): t.update(extra)
     return out
+
+
+PLACEHOLDER = re.compile(r"^(episode\s*#?[\d.]+|tba|tbd|untitled.*)$", re.I)   # TVmaze's name for an episode with no title yet
+
+
+def season_story(n, seasons, episodes):
+    """The episodes of season n (number, title, date: what TVmaze lists so far, a title "" when it has none yet) and, for
+    season 2 on, the recap of season n-1: TVmaze's season summary and its episode summaries, unchanged (CC BY-SA). The recap
+    is left out when fewer than half of its episodes have a summary: a recap with holes tells no story."""
+    regular = lambda k: sorted((x for x in episodes if x.get("season") == k and x.get("type", "regular") == "regular"),
+                               key=lambda x: x.get("number") or 0)
+    name = lambda x: "" if PLACEHOLDER.match((x.get("name") or "").strip()) else (x.get("name") or "").strip()
+    out = {}
+    if eps := [{"n": x.get("number"), "name": name(x), "date": x.get("airdate") or ""} for x in regular(n)]:
+        out["list"] = eps
+    prev = [{"n": x.get("number"), "name": name(x), "summary": clean(x.get("summary"))} for x in regular(n - 1)] if n > 1 else []
+    if prev and sum(bool(p["summary"]) for p in prev) * 2 >= len(prev):
+        s = next((x for x in seasons if x.get("number") == n - 1), {}) or {}
+        out["recap"] = {"summary": clean(s.get("summary")), "episodes": prev}
+    return out
+
+
+def providers(det):
+    """The US watch providers of a TMDB title (JustWatch data, credited on the page), or None."""
+    us = ((det.get("watch/providers") or {}).get("results") or {}).get("US") or {}
+    names = lambda k: [p["provider_name"] for p in sorted(us.get(k) or [], key=lambda p: p.get("display_priority", 99))][:6]
+    return {"stream": names("flatrate"), "rent": names("rent"), "buy": names("buy")} if us else None
+
+
+def trailer(videos):
+    """The YouTube key of the first official trailer, else the first trailer, else None."""
+    vids = [v for v in (videos or {}).get("results", []) if v.get("site") == "YouTube" and v.get("type") == "Trailer"]
+    vids.sort(key=lambda v: (not v.get("official"), v.get("published_at") or ""))
+    return vids[0]["key"] if vids else None
+
+
+def tv_tmdb(t):
+    """A series' US watch providers and the trailer of its new season, from TMDB, found by the IMDb or TheTVDB id TVmaze
+    gives. The trailer is the season's own; a show's general trailer only for a new series: a season 1 trailer on a
+    season 4 page would show the wrong season."""
+    hit = None
+    for ext, src in ((t.get("imdb"), "imdb_id"), (t.get("tvdb"), "tvdb_id")):
+        if ext and not hit:
+            hit = next(iter((tmdb(f"/find/{ext}", external_source=src) or {}).get("tv_results") or []), None)
+    if not hit: return {}
+    det = tmdb(f"/tv/{hit['id']}", append_to_response="watch/providers,videos", language="en-US")
+    if not isinstance(det, dict): return {}
+    n = t["events"][0]["season"]
+    key = trailer(tmdb(f"/tv/{hit['id']}/season/{n}/videos", language="en-US"))
+    return {"providers": providers(det), "trailer": key or (trailer(det.get("videos")) if n == 1 else None), "tmdb": hit["id"]}
 
 
 def season_facts(n, seasons, episodes, today):
@@ -162,10 +215,6 @@ def film(m):
     if not isinstance(det, dict): return None   # failed (in FAILED) or a 404 ([]): leave it out
     events = film_dates(det)
     if not events: return None                 # no dated release in our countries: not on the calendar
-    vids = [v for v in (det.get("videos") or {}).get("results", []) if v.get("site") == "YouTube" and v.get("type") == "Trailer"]
-    vids.sort(key=lambda v: (not v.get("official"), v.get("published_at") or ""))
-    us = ((det.get("watch/providers") or {}).get("results") or {}).get("US") or {}
-    names = lambda k: [p["provider_name"] for p in sorted(us.get(k) or [], key=lambda p: p.get("display_priority", 99))][:6]
     pcs = det.get("production_countries") or []
     return {"id": f"movie-{m['id']}", "kind": "movie", "slug": slug(det.get("title")), "title": det.get("title"),
             "network": "", "country": pcs[0]["iso_3166_1"] if pcs else "",
@@ -175,11 +224,11 @@ def film(m):
             "votes": det.get("vote_count") or 0, "runtime": det.get("runtime") or None,
             "language": det.get("original_language") or "",
             "source": "TMDB", "source_url": f"https://www.themoviedb.org/movie/{m['id']}", "imdb": det.get("imdb_id"),
-            "trailer": vids[0]["key"] if vids else None,
+            "trailer": trailer(det.get("videos")),
             "backdrop": f"https://image.tmdb.org/t/p/w1280{det['backdrop_path']}" if det.get("backdrop_path") else "",
             "logo": next((f"https://image.tmdb.org/t/p/w500{i['file_path']}" for i in (det.get("images") or {}).get("logos", [])
                           if i.get("iso_639_1") == "en"), ""),
-            "providers": {"stream": names("flatrate"), "rent": names("rent"), "buy": names("buy")} if us else None,
+            "providers": providers(det),
             "events": events}
 
 
