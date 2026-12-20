@@ -21,6 +21,9 @@ STYLES = {
     "dot": "Minimal flat graphic illustration, bold geometric shapes, crisp edges, generous empty black space, Swiss poster feel, {scene}. ",
     # B: the feeling of a night in: photo, dark room, one warm orange light
     "night": "Cinematic photograph, dark moody room at night, shallow depth of field, soft film grain, lit only by a warm orange glow, {scene}. ",
+    # D: a film still of no real film: anamorphic, graded, one warm orange light (mate: "cinematic real movies")
+    "cinema": "Cinematic film still, anamorphic widescreen, 35mm film look, dramatic teal and orange colour grade, volumetric light, "
+              "photorealistic, original characters only, faces small or turned away, {scene}. ",
     # C: the PIY family's clay look, in our colours
     "clay": "Cute 3D clay render, soft studio light, rounded toy-like objects, matte surfaces, {scene}. ",
 }
