@@ -218,6 +218,34 @@ test("discover: a poster says its date; the main filters are in view without the
   await expect(page.locator('li.row[data-kind="tv"]:visible')).toHaveCount(0);
 });
 
+test("my list: a calendar link that follows the list, read-only", async ({ page, request }) => {
+  const list = await (await request.get("/data/list.json")).json();
+  const today = new Date().toISOString().slice(0, 10);
+  const t = list.items.find((x) => x.events.some((e) => e.date > today));
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.locator(`li.row[data-id="${t.id}"] button.star`).first().click();
+  await expect(page.locator(`li.row[data-id="${t.id}"] button.star`).first()).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/my", { waitUntil: "domcontentloaded" });
+  await page.click("[data-calget]");
+  const webcal = page.locator("[data-calwebcal]");
+  await expect(webcal).toBeVisible();
+  const href = await webcal.getAttribute("href");
+  expect(href).toMatch(/^webcal:\/\/.+\/api\/cal\/[a-f0-9]{64}\.ics$/);
+  await expect(page.locator("[data-calgoogle]")).toHaveAttribute("href", /^https:\/\/calendar\.google\.com\/calendar\/r\?cid=webcal/);
+  const feed = await (await request.get(href.replace(/^webcal:\/\/[^/]+/, ""))).text();
+  expect(feed).toContain("BEGIN:VCALENDAR");
+  expect(feed).toContain(`UID:${t.id}-`);
+  const voter = await page.evaluate(() => JSON.parse(localStorage.getItem("sic-voter")));
+  expect(href).not.toContain(voter);   // the link never holds the id that can change the list
+});
+
+test("title page: facts from Wikidata", async ({ page }) => {
+  await page.goto("/movie/avengers-doomsday", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".facts dt", { hasText: "Directed by" })).toHaveCount(1);
+  await page.goto("/about", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#sources ~ p", { hasText: "Wikidata" })).toHaveCount(1);
+});
+
 test("request a feature: the shared form opens with the three questions", async ({ page }) => {
   await page.goto("/my");
   await page.locator("section.keep [data-request]").click();

@@ -6,6 +6,7 @@
 Needs TMDB_API_KEY and TRAKT_CLIENT_ID; SERPAPI_API_KEY for --serpapi (README "Trending"). Writes {id: {...}} for every title plus "_meta".
 
 Sources, and what may be shown (README "Trending" has the terms):
+- Wikidata (CC0): the article of each title, and the facts of its page: director, creator, based on, follows.
 - Wikipedia page views (CC0, free): the article of each title through Wikidata (TMDB film id P4947, TVmaze id P8600),
   daily views for the last 14 days. The main signal, and the number we may show.
 - TMDB trending (films and series, the week): is the title on it (series through Wikidata P4983, TMDB series id).
@@ -89,6 +90,31 @@ def wikidata(items):
             x = out.setdefault(f"{kind}-{b['id']['value']}", {})
             if "article" in b: x["article"] = b["article"]["value"].replace(" ", "_")
             if "tmdbtv" in b: x["tmdb_tv"] = b["tmdbtv"]["value"]
+    return out
+
+
+FACTS = (("director", "P57"), ("creator", "P170"), ("based_on", "P144"), ("follows", "P155"))
+
+
+def wikidata_facts(items):
+    """{title id: {"director": [names], "creator": [...], "based_on": [...], "follows": [...]}} from Wikidata (CC0), for
+    the title page. No cast: Wikidata gives an order (P1545) for almost none (3 of 683 titles, 2026-12-20)."""
+    out = {}
+    for kind, prop, ids in (("movie", "P4947", [t["id"][6:] for t in items if t["kind"] == "movie"]),
+                            ("tv", "P8600", [t["id"][3:] for t in items if t["kind"] == "tv"])):
+        for k in range(0, len(ids), 150):   # one query per 150 titles: the endpoint stops a query after 60 s
+            values = " ".join(f'"{i}"' for i in ids[k:k + 150])
+            parts = " ".join(f"OPTIONAL {{ ?item wdt:{p} ?{f} . ?{f} rdfs:label ?{f}L . FILTER(LANG(?{f}L) = \"en\") }}" for f, p in FACTS)
+            sel = " ".join(f'(GROUP_CONCAT(DISTINCT ?{f}L; separator="|") AS ?{f})' for f, _ in FACTS)
+            sparql = f"""SELECT ?id {sel} WHERE {{ VALUES ?id {{ {values} }} ?item wdt:{prop} ?id . {parts} }} GROUP BY ?id"""
+            d = get("https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"query": sparql, "format": "json"}),
+                    Accept="application/sparql-results+json")
+            for b in d["results"]["bindings"]:
+                x = {}
+                for f, _ in FACTS:
+                    v = [s for s in b.get(f, {}).get("value", "").split("|") if s]
+                    if v: x[f] = sorted(v)[:3]
+                if x: out[f"{kind}-{b['id']['value']}"] = x
     return out
 
 
@@ -182,6 +208,7 @@ def main():
     os.makedirs(os.path.join(ROOT, "var", "signals"), exist_ok=True)
 
     wd = wikidata(items)
+    facts = wikidata_facts(items)
     with ThreadPoolExecutor(4) as pool:   # 200 requests a minute allowed with a User-Agent: 4 at a time stays far below
         arts = [(t["id"], wd[t["id"]]["article"]) for t in items if wd.get(t["id"], {}).get("article")]
         views = dict(zip([i for i, _ in arts], pool.map(lambda x: pageviews(x[1], day), arts)))
@@ -204,7 +231,7 @@ def main():
                         "days7": sum(x is not None for x in v[7:]) if v else None,   # under 7: the last day not published yet
                         "growth": rate(v) if v else None,
                         "tmdb_trending": tmdb_id in trending, "trending_now": [], "news": [], "tiktok": None,
-                        "trakt": tk(tl, t), "trakt_watchers": tk(tw, t)}
+                        "trakt": tk(tl, t), "trakt_watchers": tk(tw, t), "facts": facts.get(t["id"], {})}
 
     if a.serpapi != "none":
         tn = serp("google_trends_trending_now", geo="US", hours=24)

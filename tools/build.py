@@ -610,6 +610,9 @@ def title_page(t, items, origin, hubs=()):
         logo = f'<img class="logo" src="{e(t["logo"])}" alt="" loading="lazy">' if t.get("logo") else ""
         hero = f'<div class="hero-img"><img src="{e(t["backdrop"])}" alt="" width="1280" height="720">{logo}</div>'
     if g.get("trending_now"): facts.insert(0, ("Now", "Trending today in US searches"))
+    wf = g.get("facts") or {}   # Wikidata (CC0): signals.py wikidata_facts
+    for k, name in (("director", "Directed by"), ("creator", "Created by"), ("based_on", "Based on"), ("follows", "Follows")):
+        if wf.get(k): facts.append((name, ", ".join(wf[k])))
     if g.get("views7") and g.get("article"):
         facts.append(("Trend", f'{g["views7"]:,} Wikipedia views in the last {g.get("days7") or 7} days'))
     if g.get("article"):
@@ -672,6 +675,17 @@ def my(origin):
 <div class="mycal" id="mycal"></div>
 <ul class="list" id="mine" hidden></ul>
 <p class="empty" hidden>Your list is empty. Tap the star on a title in the <a href="/">calendar</a> to add it.</p>
+<section class="keep subcal">
+  <h2>Your list in your calendar</h2>
+  <p>Add your list to Google Calendar, Apple Calendar or Outlook. Every date of every title on your list shows up there, and the calendar keeps
+    itself up to date: a new star or a changed date arrives on its own.</p>
+  <p class="btns"><button type="button" data-calget>Get the calendar link</button></p>
+  <div class="callinks" data-callinks hidden>
+    <p class="btns"><a data-calgoogle target="_blank" rel="noopener">Add to Google Calendar</a><a data-calwebcal>Add to Apple Calendar or Outlook</a>
+      <button type="button" data-calcopy>Copy the link</button></p>
+    <p class="small">Anyone with this link can see your list, not change it.</p>
+  </div>
+</section>
 <section class="keep">
   <h2>Keep your list</h2>
   <p>Your list lives only in this browser. Save it as a file: then you do not lose it, and you can move it to another device.</p>

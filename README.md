@@ -15,6 +15,7 @@ A login, alerts and game releases come only if the answer is yes.
 | [TVmaze API](https://www.tvmaze.com/api) | series: premiere dates on US broadcast and streaming, network, summary, poster, weight | CC BY-SA 4.0, any use, credit and link back |
 | [TMDB API](https://developer.themoviedb.org/) | films: US cinema and digital dates (else GB, CA), summary, poster, score + votes, trailer | non-commercial, TMDB logo + notice on /about, keep data at most 6 months |
 | JustWatch, through TMDB | where to watch in the US | must credit JustWatch (every page footer, every "Where to watch") |
+| [Wikidata](https://www.wikidata.org/) | the Wikipedia article of a title; director, creator, based on, follows (title page) | CC0, any use; credited on /about |
 | [Trakt API](https://trakt.tv/docs) | a score input only: list counts (anticipated) and watchers (trending) | any use; the credit sentence on /about; call the result our own score and name Trakt where it is explained; `TRAKT_CLIENT_ID` in td-sops `apps/piy-trackityourself.enc.env`; an app unused for 30 days is deleted by Trakt |
 
 Never in the data path: IMDb data (its licence forbids a public database), releases.com or any scraped site.

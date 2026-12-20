@@ -382,6 +382,23 @@
     myview(ls.get("sic-myview", "cal") === "list" ? "list" : "cal");
   }
 
+  // The calendar link: the Worker keeps a key for this browser (sha-256 of its voter id), the feed reads the list by it.
+  // The link can read the list, never change it. Copy: clipboard, else select the text.
+  const calget = document.querySelector("[data-calget]");
+  calget?.addEventListener("click", async () => {
+    const r = await post("/api/cal", { voter });
+    if (!r?.key) { msg("The calendar link did not load. Try again in a minute."); return; }
+    const https = `${location.origin}/api/cal/${r.key}.ics`, webcal = https.replace(/^https?:/, "webcal:");
+    document.querySelector("[data-calgoogle]").href = `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`;
+    document.querySelector("[data-calwebcal]").href = webcal;
+    document.querySelector("[data-calcopy]").onclick = async () => {
+      try { await navigator.clipboard.writeText(https); msg("The link is copied."); }
+      catch { prompt("Copy the link:", https); }
+    };
+    document.querySelector("[data-callinks]").hidden = false;
+    calget.hidden = true;
+  });
+
   // A title page shows how many people watch it.
   const art = document.querySelector("article.title[data-id]");
   if (art) fetch(`/api/watch?ids=${encodeURIComponent(art.dataset.id)}`).then((r) => (r.ok ? r.json() : null))

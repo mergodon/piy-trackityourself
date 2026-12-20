@@ -318,3 +318,5 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .month .ev:hover span{text-decoration:underline}
 .month .ev.tag-tv{--c:var(--tv)}.month .ev.tag-season{--c:var(--season)}.month .ev.tag-cinema{--c:var(--cinema)}.month .ev.tag-digital{--c:var(--digital)}
 @media (max-width:600px){.month .ev{display:block}.month .ev img{width:100%;height:auto;aspect-ratio:2/3}.month .ev span,.month .ev small{display:none}.month .d{min-height:56px;padding:3px}}
+.btns a{display:inline-block;min-height:40px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--ink);color:var(--ink);font-weight:700;font-size:15px;text-decoration:none;margin:0 8px 8px 0}
+.subcal .btns a:first-child{background:var(--accent);border-color:var(--accent);color:#fff}
