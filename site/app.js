@@ -1,4 +1,4 @@
-// Track It Yourself: the one script of every page. No cookies, no third party.
+// Track It Yourself: the one script of every page. No cookies, no third party (consent.js loads Google Analytics, only after a yes).
 // localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
 // once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), piy-strip-closed. The search popup reads /data/list.json: nothing is sent.
 // The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
@@ -27,8 +27,8 @@
   const bar = document.querySelector("header.bar");
   if (bar && Date.now() - closed > 864e5) {
     bar.insertAdjacentHTML("beforebegin", '<div class="piy-strip" role="complementary" aria-label="How this site was made">'
-      + '<a href="https://promptityourself.com/?utm_source=trackityourself&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=strip" target="_blank" rel="noopener" data-piy-promo>'
-      + '<img src="/img/piy-tile.svg" alt="" width="22" height="22"><span>This site was prompted. Want to learn it for free?</span></a>'
+      + '<a href="https://promptityourself.com/?utm_source=trackityourself&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=home-tile" target="_blank" rel="noopener" data-piy-promo>'
+      + '<img src="/img/piy-tile.svg" alt="" width="22" height="22"><span>This site was prompted. Want to learn it for free? <b>Learn it &rarr;</b></span></a>'
       + '<button type="button" aria-label="Close" title="Close">&times;</button></div>');
     const strip = bar.previousElementSibling;
     strip.querySelector("button").addEventListener("click", () => { ls.set("piy-strip-closed", Date.now()); strip.remove(); });

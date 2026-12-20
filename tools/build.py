@@ -17,6 +17,7 @@ NAME = "Track It Yourself"
 TAGLINE = "Upcoming series and film release dates"
 JUST_OUT_SHOWN = 5
 PIY = "https://promptityourself.com/?utm_source=trackityourself&utm_medium=referral&utm_campaign=project"
+PIY_FOOT = "https://promptityourself.com/?utm_source=trackityourself.com&utm_medium=referral&utm_campaign=project"   # piy-social's footer link
 e = lambda s: html.escape(str(s if s is not None else ""), quote=True)
 
 
@@ -122,6 +123,8 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 {f'<meta property="og:image" content="{e(og_image)}">' if og_image else ''}
 <meta name="twitter:card" content="{'summary_large_image' if og_image else 'summary'}">
 <meta name="theme-color" content="#0b0b0c">
+<meta name="google-site-verification" content="S4rhztnXjRVZHqqsqb4aLuKfijOmZF_mHcfB30zl30U">
+<meta name="msvalidate.01" content="035204A22CECAF320CD0049CCE7EBAA3">
 {ld}
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
@@ -144,13 +147,15 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 </dialog>
 <footer class="foot">
   <p class="ask">Missing something? <button type="button" class="reqbtn" data-request>Request a feature</button></p>
-  <a class="made" href="{e(PIY + '&utm_content=footer')}" target="_blank" rel="noopener" data-piy-promo><img src="/img/piy-tile.svg" alt="" width="28" height="28"><span>Made by Prompt It Yourself</span></a>
+  <a class="made" href="{e(PIY_FOOT)}" target="_blank" rel="noopener" data-piy-promo><img src="/img/piy-tile.svg" alt="" width="28" height="28"><span>Made by Prompt It Yourself</span></a>
   <p>Series data from <a href="https://www.tvmaze.com/" rel="noopener">TVmaze</a> (CC BY-SA). Film data and pictures from
     <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>. Where to watch from <a href="https://www.justwatch.com/" rel="noopener">JustWatch</a>.
-    <a href="/about">About</a> &middot; <a href="/about#sources">Sources</a> &middot; <a href="/about#privacy">Privacy</a> &middot; <a href="mailto:contact@promptityourself.com">contact@promptityourself.com</a></p>
+    <a href="/about">About</a> &middot; <a href="/about#sources">Sources</a> &middot; <a href="/about#privacy">Privacy</a> &middot; <a href="mailto:contact@promptityourself.com">contact@promptityourself.com</a>
+    <button type="button" class="linkbtn" data-consent hidden>Cookie choice</button></p>
   <p class="small">A free, open source project. Not affiliated with or endorsed by TVmaze, TMDB, JustWatch or any studio. Titles and pictures belong to their owners.</p>
 </footer>
 <script src="https://promptityourself.com/report.js" data-project="trackityourself" defer></script>
+<script src="/consent.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

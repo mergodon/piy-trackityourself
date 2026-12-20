@@ -288,3 +288,12 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .panel details.fold[open] summary:after{content:"\2212"}
 .panel details.fold summary b:not(:empty){display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;letter-spacing:0}
 .panel details.fold .chips-in,.panel details.fold .jump{padding:6px 0 4px}
+
+/* The cookie question (consent.js): a box at the bottom right, full width on a phone */
+.consent{position:fixed;right:16px;bottom:16px;z-index:50;max-width:380px;padding:14px 16px;border-radius:12px;background:var(--ink);color:#fff;box-shadow:0 12px 32px rgba(0,0,0,.35);font-size:14px;line-height:1.45}
+.consent p{margin:0 0 10px}.consent a{color:#fff;text-decoration:underline}
+.consent div{display:flex;gap:8px;justify-content:flex-end}
+.consent button{min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid #fff;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.consent button[data-yes]{background:var(--accent);border-color:var(--accent)}
+.foot .linkbtn{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+@media (max-width:600px){.consent{left:8px;right:8px;bottom:8px;max-width:none}}

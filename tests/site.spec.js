@@ -113,7 +113,7 @@ test("star a title: on the list after a reload, counted on its page", async ({ p
   await expect(page.locator(`[data-count="${id}"]`)).toHaveText(/1 person watches this|\d+ people watch this/);
   await page.click(".watchbtn");
   await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "false");
-  await page.goto("/my");
+  await page.goto("/my", { waitUntil: "domcontentloaded" });   // not "load": every remote poster
   await expect(page.locator(".empty")).toBeVisible();
 });
 
@@ -286,4 +286,32 @@ test("topic pages: linked from the calendar, titles grouped, links to the others
   await expect(page.locator("ol.list li.row")).not.toHaveCount(0);
   await page.locator("ol.list li.row a").first().click();
   await expect(page.locator(".more-pages a")).not.toHaveCount(0);   // a title links back to its topic pages
+});
+
+test("tracking: the search tags in the static head; Google Analytics only after a yes", async ({ page, request }) => {
+  const html = await (await request.get("/")).text();
+  const head = html.slice(0, html.indexOf("</head>"));
+  expect(head).toContain('<meta name="google-site-verification" content="S4rhztnXjRVZHqqsqb4aLuKfijOmZF_mHcfB30zl30U">');
+  expect(head).toContain('<meta name="msvalidate.01" content="035204A22CECAF320CD0049CCE7EBAA3">');
+  expect(html).toContain("utm_source=trackityourself.com&amp;utm_medium=referral&amp;utm_campaign=project\"");
+  const tags = [];
+  await page.route(/googletagmanager\.com/, (r) => { tags.push(r.request().url()); r.abort(); });
+  await page.goto("/");   // the dev server: no question, no tag
+  await expect(page.locator(".piy-strip a")).toHaveAttribute("href", /utm_content=home-tile/);
+  await expect(page.locator(".consent")).toHaveCount(0);
+  await expect(page.locator("[data-consent]")).toBeHidden();
+  await page.evaluate(() => localStorage.setItem("tiy-analytics-test", "1"));
+  await page.reload();
+  await page.click(".consent [data-no]");
+  await expect(page.locator(".consent")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".consent")).toHaveCount(0);   // "no" is kept
+  expect(tags).toEqual([]);
+  await page.click("[data-consent]");   // "Cookie choice" asks again
+  await page.click(".consent [data-yes]");
+  await expect.poll(() => tags.length).toBe(1);
+  expect(tags[0]).toContain("id=G-TJNFBRSH6T");
+  await page.reload();
+  await expect.poll(() => tags.length).toBe(2);   // "yes" is kept: the tag loads with no question
+  await expect(page.locator(".consent")).toHaveCount(0);
 });
