@@ -1,6 +1,6 @@
 // Track It Yourself: the one script of every page. No cookies, no third party.
 // localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), piy-strip-closed. The search box filters in the page: nothing is sent.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), piy-strip-closed. The search popup reads /data/list.json: nothing is sent.
 // The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
 (() => {
   const ls = {
@@ -64,7 +64,7 @@
     on ? watch.add(id) : watch.delete(id);
     ls.set("sic-watch", [...watch]);
     paint();
-    if (box && cal && st.kind === "mine") filter();
+    if (filtering && st.kind === "mine") filter();
     const r = await post("/api/watch", { id, voter, on });
     if (r) showCount(id, r.count);
   });
@@ -96,13 +96,12 @@
   }
   document.querySelectorAll("[data-showall]").forEach((b) => b.addEventListener("click", () => b.closest("section").classList.add("open", "opened")));
 
-  // The search view (/search): the search box, the filters and the sort. They live in the address, never in the browser:
+  // Discover (/) and the Radar (/radar): the filters and the sort. They live in the address, never in the browser:
   // a reload or a shared link shows the same list, and a new visit starts with everything.
   try { localStorage.removeItem("sic-filter"); } catch { /* an old key: the filter is in the address now */ }
-  const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const box = document.getElementById("search");
-  const KEYS = ["kind", "rel", "svc", "sort"];
-  const st = { q: "", kind: "", rel: "", svc: "", sort: "" };
+  const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+  const KEYS = ["sort", "kind", "rel", "svc", "gen"];
+  const st = { sort: "", kind: "", rel: "", svc: "", gen: "" };
   // The known values of each filter, and their names, from the page itself: a value from the address must be one of them.
   const known = {};
   document.querySelectorAll("button[data-f], select[data-f] option").forEach((el) => {
@@ -123,8 +122,9 @@
     return ranked;
   };
   const apply = (push) => {
-    const trend = st.sort === "trend";
+    const trend = cal.dataset.sort === "trend" && st.sort !== "date";
     if (trend) byTrend();
+    const filtered = !!(st.kind || st.rel || st.svc || st.gen);
     let total = 0;
     const ids = new Set();
     cal.querySelectorAll("section").forEach((s) => {
@@ -134,21 +134,19 @@
       s.querySelectorAll("li.row").forEach((li) => {
         const d = li.dataset;
         const show = (!st.kind || (st.kind === "mine" ? watch.has(d.id) : d.kind === st.kind))
-          && (!st.rel || d.ev === st.rel) && (!st.svc || d.svc.split(" ").includes(st.svc))
-          && (!st.q || (" " + norm(li.querySelector(".t").textContent)).includes(" " + st.q));
+          && (!st.rel || d.ev === st.rel) && (!st.svc || d.svc.split(" ").includes(st.svc)) && (!st.gen || d.gen.split(" ").includes(st.gen));
         li.hidden = !show; n += show;
         if (show) ids.add(d.id);
       });
-      s.hidden = !n; total += n;
-      const filtered = !!(st.q || st.kind || st.rel || st.svc);
+      s.hidden = !n && !s.classList.contains("now"); total += n;   // the Radar's Today stays, empty or not
       if (s.classList.contains("past")) s.classList.toggle("open", filtered || s.classList.contains("opened"));
       const c = s.querySelector("h2 small");
       if (c) { c.dataset.all ??= c.textContent; c.textContent = filtered || isRanked ? n : c.dataset.all; }
     });
     // The panel and the button say what is on.
     document.querySelectorAll("button[data-f]").forEach((b) => b.setAttribute("aria-pressed", String(st[b.dataset.f] === b.dataset.v)));
-    const sel = document.querySelector('select[data-f="svc"]'); if (sel) sel.value = st.svc;
-    document.querySelectorAll(".jump a").forEach((a) => { a.hidden = !!document.getElementById(a.hash.slice(1))?.hidden; });
+    document.querySelectorAll("select[data-f]").forEach((sel) => { sel.value = st[sel.dataset.f]; });
+    document.querySelectorAll(".jump a, .rdjump a").forEach((a) => { a.hidden = !!document.getElementById(a.hash.slice(1))?.hidden; });
     const jb = document.querySelector(".jumpbox"); if (jb) jb.hidden = trend;
     const on = KEYS.filter((k) => st[k]);
     const tag = document.querySelector(".filterbtn [data-active]"); if (tag) tag.textContent = on.length ? String(on.length) : "";
@@ -164,34 +162,155 @@
       }));
     }
     const empty = document.querySelector(".empty"), nohit = document.querySelector(".nohit");
-    if (empty) empty.hidden = !(st.kind === "mine" && !watch.size);
-    if (nohit) nohit.hidden = total > 0 || (st.kind === "mine" && !watch.size);
+    const mineEmpty = st.kind === "mine" && !watch.size;
+    if (empty) empty.hidden = !mineEmpty;
+    if (nohit) nohit.hidden = total > 0 || mineEmpty;
     // The address keeps the state: Back works, a link can be shared.
-    const u = new URLSearchParams();
-    if (box?.value.trim()) u.set("q", box.value.trim());
+    const u = new URLSearchParams(), q = new URLSearchParams(location.search).get("q");
+    if (q) u.set("q", q);   // a search link (/?q=) keeps its query: the popup shows it
     on.forEach((k) => u.set(k, st[k]));
     const url = location.pathname + (u.toString() ? "?" + u : "") + location.hash;
     if (url !== location.pathname + location.search + location.hash) history[push ? "pushState" : "replaceState"](null, "", url);
   };
   const filter = () => apply(false);
-  if (box && cal) {
+  const filtering = !!(cal && document.querySelector("[data-done]"));
+  if (filtering) {
     const read = () => {
       const u = new URLSearchParams(location.search);
       KEYS.forEach((k) => { const v = u.get(k) || ""; st[k] = known[k]?.has(v) ? v : ""; });   // an unknown value: ignored
-      box.value = u.get("q") || ""; st.q = norm(box.value);
     };
     read();
     document.querySelectorAll("button[data-f]").forEach((b) => b.addEventListener("click", () => { st[b.dataset.f] = b.dataset.v; apply(true); }));
-    document.querySelector('select[data-f="svc"]')?.addEventListener("change", (ev) => { st.svc = ev.target.value; apply(true); });
-    document.querySelector("[data-reset]")?.addEventListener("click", () => { KEYS.forEach((k) => { st[k] = ""; }); apply(true); });
+    document.querySelectorAll("select[data-f]").forEach((sel) => sel.addEventListener("change", () => { st[sel.dataset.f] = sel.value; apply(true); }));
+    document.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", () => { KEYS.forEach((k) => { st[k] = ""; }); apply(true); }));
     document.querySelector("[data-chips]")?.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-unset]"); if (b) { st[b.dataset.unset] = ""; apply(true); }
     });
-    box.addEventListener("input", () => { st.q = norm(box.value); apply(false); });
-    box.form.addEventListener("submit", (ev) => { ev.preventDefault(); box.blur(); st.q = norm(box.value); apply(false); });
     addEventListener("popstate", () => { read(); apply(false); });
     apply(false);
-    if (box.value || location.hash === "#search") box.focus();
+  }
+
+  // The Radar opens at Today (unless the address names a group); the Today button comes back when Today is out of view.
+  const now = document.querySelector(".radar .now"), toToday = document.querySelector(".totoday");
+  if (now) {
+    const strip = document.querySelector(".rdjump");
+    const top = () => (document.querySelector(".bar")?.offsetHeight || 0) + (document.querySelector(".tools")?.offsetHeight || 0) + (strip?.offsetHeight || 0);   // the sticky stack, wherever the page is
+    const go = (smooth) => scrollTo({ top: Math.max(0, now.getBoundingClientRect().top + scrollY - top()), behavior: smooth ? "smooth" : "auto" });
+    if (strip) strip.style.top = `${(document.querySelector(".bar")?.offsetHeight || 0) + (document.querySelector(".tools")?.offsetHeight || 0)}px`;   // right under the tools, whatever their height
+    if (!location.hash) requestAnimationFrame(() => go(false));
+    toToday?.addEventListener("click", (ev) => { ev.preventDefault(); go(true); });
+    const mark = () => {
+      const line = top() + 8;
+      let cur = null;
+      cal.querySelectorAll("section.rdsec:not([hidden])").forEach((sec) => { if (sec.getBoundingClientRect().top <= line) cur = sec.id; });
+      strip?.querySelectorAll("a").forEach((a) => {
+        const on = a.hash.slice(1) === cur;
+        if (on && !a.hasAttribute("aria-current")) strip.scrollTo({ left: a.offsetLeft - (strip.clientWidth - a.offsetWidth) / 2 });   // the strip only: scrollIntoView stops the page's own smooth scroll in Safari
+        a.toggleAttribute("aria-current", on);
+      });
+      const r = now.getBoundingClientRect();
+      toToday?.classList.toggle("show", r.bottom < 0 || r.top > innerHeight);
+    };
+    addEventListener("scroll", mark, { passive: true });
+    setTimeout(mark, 50);
+  }
+
+  // The search popup: every title (the Radar's too), found as you type, a typo or two forgiven.
+  // Each word of the query must fit a word of the title: its start, inside it, or within 1 edit (2 for long words).
+  const dlg = document.querySelector("dialog.finder");
+  let titles = null;
+  const load = () => titles ||= fetch("/data/list.json").then((r) => r.json()).then((d) => d.items.map((t) => {
+    const n = norm(t.title);
+    return { ...t, n, words: n.split(" "), flat: n.replace(/ /g, "") };
+  }));
+  const edits = (a, b, max) => {   // Damerau-Levenshtein distance, stopped early above max
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev2 = null, prev = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let low = i;
+      for (let j = 1; j <= b.length; j++) {
+        let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+        cur.push(v); low = Math.min(low, v);
+      }
+      if (low > max) return max + 1;
+      prev2 = prev; prev = cur;
+    }
+    return prev[b.length];
+  };
+  const fit = (q, w) => {
+    if (w.startsWith(q)) return 3;
+    if (q.length >= 3 && w.includes(q)) return 2;
+    const max = q.length >= 8 ? 2 : q.length >= 4 ? 1 : 0;
+    if (!max) return 0;
+    if (edits(q, w, max) <= max || (w.length > q.length && edits(q, w.slice(0, q.length), max) <= max)) return 1;
+    return 0;
+  };
+  const find = (q, list) => {
+    const qs = norm(q).split(" ").filter(Boolean);
+    if (!qs.length) return [];
+    const flat = qs.join("");
+    const out = [];
+    for (const t of list) {
+      let sc = 0;
+      for (const w of qs) { const f = Math.max(0, ...t.words.map((x) => fit(w, x))); if (!f) { sc = -1; break; } sc += f; }
+      if (sc < 0 && flat.length >= 5 && (t.flat.includes(flat) || edits(flat, t.flat.slice(0, flat.length), 2) <= 2)) sc = 1;   // "spiderman" for "Spider-Man"
+      if (sc > 0) out.push([sc + (t.n.startsWith(qs.join(" ")) ? 3 : 0), t]);
+    }
+    return out.sort((a, b) => b[0] - a[0] || b[1].rank - a[1].rank).slice(0, 8).map((x) => x[1]);
+  };
+  if (dlg) {
+    const input = dlg.querySelector("input"), hits = dlg.querySelector(".hits"), hint = dlg.querySelector("[data-hint]");
+    let sel = -1;
+    const fmtd = (s) => new Date(day(s)).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: s.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
+    const show = async () => {
+      const q = input.value.trim(), list = await load();
+      const rs = find(q, list);
+      sel = rs.length ? 0 : -1;
+      hits.replaceChildren(...rs.map((t, i) => {
+        const e = t.events.find((x) => x.date >= today) || t.events[t.events.length - 1];
+        const li = document.createElement("li"), a = document.createElement("a"), img = document.createElement("img"), tx = document.createElement("span");
+        li.setAttribute("role", "option"); li.id = `hit${i}`; li.setAttribute("aria-selected", String(i === sel));
+        a.href = t.path;
+        img.alt = ""; img.width = 34; img.height = 51; img.loading = "lazy"; if (t.poster) img.src = t.poster;
+        const b1 = document.createElement("b"); b1.textContent = t.title;
+        const s1 = document.createElement("small"); s1.textContent = `${e.label} · ${fmtd(e.date)}${t.where ? " · " + t.where : ""}`;
+        tx.append(b1, s1); a.append(img, tx); li.append(a);
+        return li;
+      }));
+      input.setAttribute("aria-expanded", String(rs.length > 0));
+      input.setAttribute("aria-activedescendant", sel >= 0 ? "hit0" : "");
+      hint.textContent = !q ? "Type a title. A typo is fine." : rs.length ? "" : `No title fits "${q}".`;
+      hint.hidden = !hint.textContent;
+    };
+    const move = (d) => {
+      const lis = hits.querySelectorAll("li"); if (!lis.length) return;
+      sel = (sel + d + lis.length) % lis.length;
+      lis.forEach((li, i) => li.setAttribute("aria-selected", String(i === sel)));
+      input.setAttribute("aria-activedescendant", `hit${sel}`);
+      lis[sel].scrollIntoView({ block: "nearest" });
+    };
+    const openFind = (q = "") => { input.value = q; dlg.showModal(); input.focus(); show(); };
+    document.querySelectorAll("[data-find]").forEach((b) => b.addEventListener("click", () => openFind()));
+    dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });   // a tap outside the box
+    input.addEventListener("input", show);
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown") { ev.preventDefault(); move(1); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); move(-1); }
+      else if (ev.key === "Escape") { ev.preventDefault(); dlg.close(); }   // a search field clears on the first Escape: close at once
+    });
+    dlg.querySelector("form").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const a = hits.querySelectorAll("li a")[Math.max(sel, 0)];
+      if (a) location.href = a.getAttribute("href");
+    });
+    document.addEventListener("keydown", (ev) => {   // "/" opens it, as on most sites
+      if (ev.key === "/" && !dlg.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) { ev.preventDefault(); openFind(); }
+    });
+    const q0 = new URLSearchParams(location.search).get("q");   // a search engine's link: /?q=
+    if (q0) openFind(q0);
   }
 
   // My list: drawn from /data/list.json.

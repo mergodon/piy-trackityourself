@@ -1,4 +1,4 @@
-// The PoC's promises: the overview and the search view list both kinds, the filters work, a star survives a reload and is counted,
+// The PoC's promises: Discover, the overview and the Radar list both kinds, the filters work, a star survives a reload and is counted,
 // every page credits its sources and carries the Prompt It Yourself promotion, and nothing overflows a phone.
 const { test, expect } = require("@playwright/test");
 
@@ -6,8 +6,7 @@ const noOverflow = async (page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
 test("overview: rows of posters with a trend rating, promotion, credits", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("h1")).toHaveText("Upcoming series and film release dates");
+  await page.goto("/overview");
   await expect(page.locator('.bar a[aria-current="page"]')).toHaveText("Overview");
   const rails = page.locator("section.rail");
   expect(await rails.count()).toBeGreaterThanOrEqual(4);
@@ -21,15 +20,15 @@ test("overview: rows of posters with a trend rating, promotion, credits", async 
   for (const w of ["TVmaze", "TMDB", "JustWatch"]) await expect(page.locator("footer")).toContainText(w);
   await expect(page.locator(".cd").first()).not.toBeEmpty();   // the countdown is drawn
   await noOverflow(page);
-  await page.fill("#find", "avengers");   // the overview's search opens the search view
-  await page.press("#find", "Enter");
-  await expect(page).toHaveURL(/\/search\?q=avengers/);
-  await expect(page.locator("li.row:visible").first()).toContainText(/avengers/i);
 });
 
-test("search view: filters in the address, chips, sort by trend, no stale filter", async ({ page }) => {
+test("discover: the opening page, by trend; filters in the address, chips, no stale filter", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("sic-filter", '"mine"'));   // an old visitor's stored filter is ignored
-  await page.goto("/search");
+  await page.goto("/");
+  await expect(page.locator("h1")).toHaveText("Upcoming series and film release dates");
+  await expect(page.locator('.bar a[aria-current="page"]')).toHaveText("Discover");
+  const first = await page.locator("#by-trend li.row").evaluateAll((ls) => ls.slice(0, 20).map((l) => +l.dataset.score));
+  expect([...first].sort((a, b) => b - a)).toEqual(first);   // trend first, without a click
   const tv = page.locator('li.row[data-kind="tv"]'), film = page.locator('li.row[data-kind="movie"]');
   const shown = (l) => l.filter({ visible: true }).count();
   expect(await shown(tv)).toBeGreaterThan(30);
@@ -44,7 +43,10 @@ test("search view: filters in the address, chips, sort by trend, no stale filter
   await expect.poll(() => shown(tv)).toBe(0);
   for (const ev of await page.locator("li.row:visible").evaluateAll((ls) => ls.map((l) => l.dataset.ev))) expect(ev).toBe("cinema");
   await expect(page.locator("[data-chips] button")).toHaveCount(2);
-  await page.click('[data-f="sort"][data-v="trend"]');
+  await page.click('[data-f="sort"][data-v="date"]');
+  await expect(page.locator("#by-trend")).toBeHidden();
+  await expect(page).toHaveURL(/sort=date/);
+  await page.click('[data-f="sort"][data-v=""]');
   const scores = await page.locator("#by-trend li.row:visible").evaluateAll((ls) => ls.map((l) => +l.dataset.score));
   expect(scores.length).toBeGreaterThan(10);
   expect([...scores].sort((a, b) => b - a)).toEqual(scores);
@@ -59,11 +61,11 @@ test("search view: filters in the address, chips, sort by trend, no stale filter
   await expect.poll(() => shown(tv)).toBeGreaterThan(30);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto('/search?kind=%22%5D%3Cimg%20src%3Dx%3E&svc=nope&sort=x');   // unknown values: ignored, no error
+  await page.goto('/?kind=%22%5D%3Cimg%20src%3Dx%3E&svc=nope&gen=x&sort=x');   // unknown values: ignored, no error
   await expect(page.locator("[data-chips]")).toBeHidden();
   await expect.poll(() => shown(tv)).toBeGreaterThan(30);
   expect(errors).toEqual([]);
-  await page.goto("/search");   // a new visit starts with everything
+  await page.goto("/?sort=date");   // a new visit starts with everything
   await expect.poll(() => shown(film)).toBeGreaterThan(30);
   // "Just out": the first five, then all of them after "Show all"
   const past = page.locator("section.past li.row");
@@ -82,7 +84,7 @@ test("strip closes for a day", async ({ page }) => {
 });
 
 test("star a title: on the list after a reload, counted on its page", async ({ page }) => {
-  await page.goto("/search");
+  await page.goto("/");
   const row = page.locator('li.row[data-kind="movie"]').first();
   const id = await row.getAttribute("data-id");
   await row.locator("button.star").click();
@@ -90,7 +92,7 @@ test("star a title: on the list after a reload, counted on its page", async ({ p
   await page.click(".filterbtn");
   await page.click('[data-f="kind"][data-v="mine"]');
   await expect(page.locator(`li.row[data-id="${id}"]`).first()).toBeVisible();
-  await expect(page.locator('li.row[data-kind="movie"]:visible')).toHaveCount(await page.locator(`li.row[data-id="${id}"]`).count());
+  await expect(page.locator('li.row[data-kind="movie"]:visible')).toHaveCount(await page.locator(`li.row[data-id="${id}"]:visible`).count());
   await page.goto("/my");
   await expect(page.locator(`#mine li[data-id="${id}"]`)).toBeVisible();
   await page.click(`#mine li[data-id="${id}"] a`);
@@ -158,7 +160,7 @@ test("request a feature: the shared form opens with the three questions", async 
 });
 
 test("trending: the top title has its Wikipedia facts and link", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/overview");
   await page.locator("section.rail").first().locator("li.row a").first().click();
   await expect(page.locator(".facts")).toContainText("Wikipedia views");
   await expect(page.locator('.links a[href^="https://en.wikipedia.org/wiki/"]')).toHaveCount(1);
@@ -166,7 +168,7 @@ test("trending: the top title has its Wikipedia facts and link", async ({ page }
 });
 
 test("views: posters or a list, remembered; group chips; schema.org on a title", async ({ page, request }) => {
-  await page.goto("/search");
+  await page.goto("/?sort=date");
   await expect(page.locator(".cal")).toHaveClass(/grid/);
   await page.click(".filterbtn");
   await page.click('[data-view="list"]');
@@ -184,33 +186,59 @@ test("views: posters or a list, remembered; group chips; schema.org on a title",
   const ld = await page.locator('script[type="application/ld+json"]').evaluateAll((s) => s.map((x) => JSON.parse(x.textContent)));
   expect(ld.map((x) => x["@type"])).toEqual(["Movie", "BreadcrumbList"]);
   expect(ld[0].name).toBe(t.title);
-  await expect(page.locator(".crumbs a").first()).toHaveAttribute("href", "/");
+  await expect(page.locator(".crumbs a").first()).toHaveAttribute("href", "/radar");
+  await page.locator(".crumbs a").nth(1).click();   // its group on the Radar
+  await expect(page.locator(`.radar li.row[data-id="${t.id}"]`).first()).toBeVisible();
 });
 
-test("search: filters as you type, says when nothing matches, works from ?q=", async ({ page }) => {
-  await page.goto("/search");
-  const shown = () => page.locator("li.row").filter({ visible: true }).count();
-  const all = await shown();
-  await page.fill("#search", "avengers");
-  await expect.poll(shown).toBeGreaterThanOrEqual(1);
-  expect(await shown()).toBeLessThan(all);
-  for (const t of await page.locator("li.row:visible .t").allTextContents()) expect(t.toLowerCase()).toContain("avengers");
-  await page.fill("#search", "zzqx no such title");
-  await expect(page.locator(".nohit")).toBeVisible();
-  await page.fill("#search", "");
-  await expect.poll(shown).toBe(all);
-  await page.goto("/search?q=Avengers");
-  await expect(page.locator("#search")).toHaveValue("Avengers");
-  await expect(page.locator("li.row:visible").first()).toContainText(/avengers/i);
-  await expect(page.locator("#search")).toBeFocused();
-  await page.goto("/");
-  await page.click('.bar a[href="/search"]');
-  await expect(page.locator('.bar a[aria-current="page"]')).toHaveText("Search");
+test("search popup: as you type, typos forgiven, keys, from ?q=, the old /search", async ({ page }) => {
+  await page.goto("/radar");
+  await page.click("[data-find]");
+  const dlg = page.locator("dialog.finder"), input = dlg.locator("input");
+  await expect(input).toBeFocused();
+  const top = async (q) => { await input.fill(q); await expect(dlg.locator(".hits li").first()).toBeVisible(); return dlg.locator(".hits li b").first().textContent(); };
+  expect(await top("avengers")).toMatch(/avengers/i);
+  expect(await top("avngers")).toMatch(/avengers/i);   // a letter missing
+  expect(await top("avengres")).toMatch(/avengers/i);   // two letters swapped
+  await input.fill("zzqx no such title");
+  await expect(dlg.locator("[data-hint]")).toContainText("No title fits");
+  await input.fill("avengers");
+  await expect(dlg.locator('.hits li[aria-selected="true"]')).toHaveCount(1);
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/movie\//);
+  await page.keyboard.press("/");
+  await expect(dlg).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dlg).toBeHidden();
+  await page.goto("/search?q=Avengers");   // the old search view: Discover, with the popup open
+  await expect(page).toHaveURL(/\/\?q=Avengers$/);
+  await expect(dlg.locator(".hits li b").first()).toContainText(/avengers/i);
+  await noOverflow(page);
+});
+
+test("radar: one timeline, opens at Today, the past above, the strip and the Today button", async ({ page }) => {
+  await page.goto("/radar");
+  await expect(page.locator('.bar a[aria-current="page"]')).toHaveText("Radar");
+  const now = page.locator(".radar section.now");
+  await expect(now).toHaveCount(1);
+  await expect.poll(() => now.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(260);   // opened at Today
+  await expect(page.locator(".rdjump a[aria-current]")).toHaveText("Today");
+  const dates = await page.locator(".radar li.row time").evaluateAll((ts) => ts.map((t) => t.getAttribute("datetime")));
+  expect([...dates].sort()).toEqual(dates);   // one timeline, the oldest at the top
+  expect(await page.locator(".radar section.was").count()).toBeGreaterThanOrEqual(1);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(page.locator(".totoday")).toHaveClass(/show/);
+  await page.click(".totoday");
+  await expect.poll(() => now.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(260);
+  await page.click(".filterbtn");
+  await page.click('[data-f="kind"][data-v="movie"]');
+  await expect(page).toHaveURL(/\/radar\?kind=movie/);
+  expect(await page.locator('.radar li.row[data-kind="tv"]:visible').count()).toBe(0);
   await noOverflow(page);
 });
 
 test("interest: score, rank, the 14-day graph and its parts on a top title", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/overview");
   await page.locator("section.rail").first().locator("li.row a").first().click();
   const box = page.locator("section.interest");
   await expect(box.locator(".score b")).toHaveText(/^\d{1,3}$/);
@@ -224,7 +252,6 @@ test("interest: score, rank, the 14-day graph and its parts on a top title", asy
 
 test("topic pages: linked from the calendar, titles grouped, links to the others", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".rail h2 a").first()).toHaveAttribute("href", /^\/search\?sort=trend$/);
   await page.locator('.browse a[href^="/genre/"]').first().click();
   await expect(page.locator("h1")).toHaveText(/^Upcoming .+ series and movies$/);
   expect(await page.locator(".cal li.row").count()).toBeGreaterThanOrEqual(5);

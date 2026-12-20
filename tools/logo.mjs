@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// The Track It Yourself logo: T>Y, a face in the Prompt It Yourself way. `node tools/logo.mjs`, then commit site/img/ and
+// The Track It Yourself logo: T)Y, a face in the Prompt It Yourself way, its smile turned on its side in the middle. `node tools/logo.mjs`, then commit site/img/ and
 // site/*.png|ico. `node tools/logo.mjs --preview <dir>` writes the other colour sets as SVG too, for a review.
 //
-// The face is PIY's own (mergodon/promptityourself-web src/data/logo-mark.ts, the one source of the mark): round corners
-// (17%), the face inset 5 and scaled .9, the round-ended smile, one ink. The eyes are T and Y in PIY's font (Atkinson
-// Hyperlegible Next ExtraBold, wght 800, outlined), PIY's scale (0.050898 a font unit), baseline (y 53) and eye points
-// (26.5 and 75). The nose is our own: ">", as tall and as thin as PIY's bar (y 14 to 57), the arrow of "coming next".
-// The colours are ours ("Dot", site/style.css): a black tile, white eyes and nose, the orange smile.
+// From PIY's own mark (mergodon/promptityourself-web src/data/logo-mark.ts, the one source of the mark): round corners
+// (17%), the face scaled .9, the eyes T and Y in PIY's font (Atkinson Hyperlegible Next ExtraBold, wght 800, outlined),
+// PIY's scale (0.050898 a font unit), baseline (y 53) and eye points (26.5 and 75), PIY's pen (9, round ends). Ours
+// (mate, 2026-12-20: "the smile in the middle"): the smile stands between the eyes, as tall as PIY's bar (y 14 to 57),
+// and the row sits in the middle of the tile. The colours are ours ("Dot", site/style.css): black, white, the orange smile.
 //
 // Writes: site/img/icon.svg (the tile), site/favicon.ico (16, 32, 48), site/apple-touch-icon.png (180, square: iOS
 // rounds it), site/img/icon-192.png, site/img/icon-512.png. The font (OFL) is fetched to var/fonts/, never into git.
@@ -21,7 +21,8 @@ const FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/atkins
 const FONT = join(ROOT, "var", "fonts", "AtkinsonHyperlegibleNext.ttf");
 const NAME = "Track It Yourself";
 const RADIUS = 17, K = 0.050898, BASE = 53, EYES = [["T", 26.5], ["Y", 75]], PEN = 9;
-const NOSE = "M47.6 14L55.6 35.5L47.6 57";   // ">": 8 wide, its back clear of the T, its point clear of the Y
+const NOSES = { smile: ["M46.6 14Q61 35.5 46.6 57", false], arrow: ["M47.6 14L55.6 35.5L47.6 57", false], bottom: ["M47.6 14L55.6 35.5L47.6 57", true] };
+// smile: ")" the site's; arrow: ">" alone; bottom: ">" and PIY's smile under it (the earlier draft). [path, the smile under it]
 // The colour sets: the first is the site's. tile, eyes and nose, smile.
 const SETS = { dot: ["#0b0b0c", "#ffffff", "#ff4d00"], orange: ["#ff4d00", "#0b0b0c", "#ffffff"], white: ["#ffffff", "#0b0b0c", "#ff4d00"] };
 
@@ -37,22 +38,24 @@ const glyphs = EYES.map(([ch, cx]) => {
   const g = font.glyphForCodePoint(ch.codePointAt(0)), b = g.bbox;
   return [n(cx - ((b.minX + b.maxX) / 2) * K), g.path.toSVG()];
 });
-const tile = ({ square = false, set = "dot" } = {}) => {
-  const [bg, ink, smile] = SETS[set];
+const tile = ({ square = false, set = "dot", nose = "smile" } = {}) => {
+  const [bg, ink, smile] = SETS[set], [d, under] = NOSES[nose];
+  const dy = under ? 5 : 18;   // without the smile under it, the row of three goes to the middle of the tile
   const edge = bg === "#ffffff" ? ` stroke="#e5e5e5" stroke-width="1"` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="${NAME}"><title>${NAME}</title>` +
-    `<rect width="100" height="100" rx="${square ? 0 : RADIUS}" fill="${bg}"${edge}/><g transform="translate(5 5) scale(.9)">` +
+    `<rect width="100" height="100" rx="${square ? 0 : RADIUS}" fill="${bg}"${edge}/><g transform="translate(5 ${dy}) scale(.9)">` +
     glyphs.map(([tx, d]) => `<path fill="${ink}" transform="translate(${tx} ${BASE}) scale(${K} -${K})" d="${d}"/>`).join("") +
-    `<path fill="none" stroke="${ink}" stroke-width="${PEN}" stroke-linecap="round" stroke-linejoin="round" d="${NOSE}"/>` +
-    `<path fill="${smile}" stroke="${smile}" stroke-width="${PEN}" stroke-linejoin="round" d="M25 67Q50 90 75 67Q50 90 25 67Z"/></g></svg>\n`;
+    `<path fill="none" stroke="${under ? ink : smile}" stroke-width="${PEN}" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>` +
+    (under ? `<path fill="${smile}" stroke="${smile}" stroke-width="${PEN}" stroke-linejoin="round" d="M25 67Q50 90 75 67Q50 90 25 67Z"/>` : "") +
+    `</g></svg>\n`;
 };
 
 const pv = process.argv.indexOf("--preview");
 if (pv > 0) {
   const dir = process.argv[pv + 1];
   mkdirSync(dir, { recursive: true });
-  for (const set of Object.keys(SETS)) writeFileSync(join(dir, `logo-${set}.svg`), tile({ set }));
-  console.log(`logo: ${Object.keys(SETS).length} colour sets in ${dir}`);
+  for (const nose of Object.keys(NOSES)) for (const set of Object.keys(SETS)) writeFileSync(join(dir, `logo-${nose}-${set}.svg`), tile({ set, nose }));
+  console.log(`logo: ${Object.keys(NOSES).length} shapes x ${Object.keys(SETS).length} colour sets in ${dir}`);
   process.exit(0);
 }
 writeFileSync(join(ROOT, "site", "img", "icon.svg"), tile());

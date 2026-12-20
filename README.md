@@ -38,15 +38,21 @@ the build, no script), and the points of each input (`parts` in signals.json; /a
 `tools/archive.py` keeps every title ever in a snapshot (`var/data/archive.json`, 180 days after it was last seen: the
 TMDB cache limit). A title that left the calendar keeps its page and its sitemap line, so a found page never turns 404.
 
-## The two views
+## The views
 
-`/` is the overview: one row of posters per topic (Trending now by trend rating, this week, next week, in theaters,
-streaming, new series, new seasons, just out), each with a link to all of them. `/search` is the full calendar: the
-search box, and behind the Filter button the sort (date or trend), kind (series, films, my list), release (cinema,
-digital, new series, new season), service and the view (posters or rows). The filters live in the address
-(`/search?kind=movie&rel=cinema&svc=netflix&sort=trend&q=`), never in the browser, so a reload, Back or a shared link
-shows the same list; a value the page does not know is ignored. Every poster shows its date and its trend rating
-(the interest score below, 0-100; no chip at 0).
+- `/` Discover, the opening page: every title of the last week and the next four months, the best trending first;
+  sort by date, and behind the Filter button: kind (series, films, my list), release (cinema, digital, new series, new
+  season), service, genre, view (posters or rows). Without a script it lists the same titles by date.
+- `/overview`: one row of posters per topic (Trending now, this week, next week, in theaters, streaming, new series,
+  new seasons, just out).
+- `/radar`: one timeline from 90 days back (`fetch.py --days-back 90`) to four months ahead, the past at the top; it
+  opens at Today, a strip of groups stays on top, a Today button comes back. The same filters.
+- The search popup (the bar's search button, or "/"): every title, as you type, a typo or two forgiven (each word: its
+  start, inside a word, or 1 edit, 2 for long words). `/?q=` opens it; the old `/search` is a 301 to `/`.
+
+The filters live in the address (`/?kind=movie&rel=cinema&svc=netflix&gen=drama&sort=date`), never in the browser,
+so a reload, Back or a shared link shows the same list; a value the page does not know is ignored. Every poster shows
+its date and its trend rating (the interest score below, 0-100; no chip at 0).
 
 ## Topic pages and SEO
 
@@ -59,9 +65,9 @@ JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on 
 
 ## Logo and brand
 
-`node tools/logo.mjs` draws the logo: T>Y as a face in the Prompt It Yourself way, with PIY's own geometry
-(promptityourself-web `src/data/logo-mark.ts`): the eyes T and Y in PIY's font, scale, baseline and eye points, the
-smile; the nose is a tall thin ">". Our colours ("Dot", `site/style.css`): a black tile, white, the orange smile.
+`node tools/logo.mjs` draws the logo: T)Y, a face in the Prompt It Yourself way, with PIY's own geometry
+(promptityourself-web `src/data/logo-mark.ts`): the eyes T and Y in PIY's font, scale, baseline and eye points; the
+smile turned on its side between them, orange. Our colours ("Dot", `site/style.css`): a black tile, white, orange.
 It writes `site/img/icon.svg`, `site/favicon.ico`, `site/apple-touch-icon.png`, `site/img/icon-192|512.png`.
 `tools/brand_check.py` checks our words against brand.json `words.never` (no em or en dash, no "safe", the name in full);
 the nightly run stops on a fault.

@@ -7,7 +7,7 @@ Deterministic: the same snapshot, signals, code and site/ give the same dist/. "
 the clock, and nothing here asks a service.
 
 dist/ = site/ (the hand-written files: style, script, pictures; site/_<name>.html is the body of /<name>) + the generated pages:
-index.html (the overview), search.html (the full calendar), tv/<slug>.html and movie/<slug>.html (one page per title), my.html (the
+index.html (Discover), overview.html, radar.html, tv/<slug>.html and movie/<slug>.html (one page per title), my.html (the
 watch list, drawn in the browser), data/list.json (what my.html and the filters read), sitemap.xml, robots.txt.
 Every page is full HTML, so a search engine sees every title without running a script.
 """
@@ -131,11 +131,16 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 <body>
 <header class="bar">
   <a class="brand" href="/"><img src="/img/icon.svg" alt="" width="28" height="28"><span>{NAME}</span></a>
-  <nav><a href="/" data-nav="/">Overview</a><a href="/search" data-nav="/search">Search</a><a href="/my" data-my data-nav="/my">My list</a></nav>
+  <nav><a href="/" data-nav="/">Discover</a><a href="/overview" data-nav="/overview">Overview</a><a href="/radar" data-nav="/radar">Radar</a><a href="/my" data-my data-nav="/my">My list</a><button type="button" class="find" data-find aria-label="Search" title="Search">{SEARCH_ICON}</button></nav>
 </header>
 <main>
 {body}
 </main>
+<dialog class="finder" aria-label="Search">
+  <form class="search" role="search" action="/" method="get">{SEARCH_ICON}<input type="search" name="q" placeholder="Search a series or film" aria-label="Search a series or film" autocomplete="off" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><button type="button" class="x" data-close aria-label="Close">&times;</button></form>
+  <ul class="hits" id="hits" role="listbox"></ul>
+  <p class="hint" data-hint>Type a title. A typo is fine.</p>
+</dialog>
 <footer class="foot">
   <p class="ask">Missing something? <button type="button" class="reqbtn" data-request>Request a feature</button></p>
   <a class="made" href="{e(PIY + '&utm_content=footer')}" target="_blank" rel="noopener" data-piy-promo><img src="/img/piy-tile.svg" alt="" width="28" height="28"><span>Made by Prompt It Yourself</span></a>
@@ -185,7 +190,7 @@ def row(t, ev):
     poster = (f'<img src="{e(t["poster"])}" alt="" loading="lazy" width="154" height="231">' if t["poster"]
               else f'<span class="noimg">{e(t["title"])}</span>')
     tr = f'<b class="tr" title="Trend rating {sc} of 100">{sc}</b>' if sc else ""   # 0: no signal yet, no chip
-    return (f'<li class="row" data-kind="{t["kind"]}" data-ev="{e(ev["kind"])}" data-svc="{svcs(t)}" data-score="{sc if sc is not None else -1}" data-id="{t["id"]}">'
+    return (f'<li class="row" data-kind="{t["kind"]}" data-ev="{e(ev["kind"])}" data-svc="{svcs(t)}" data-gen="{" ".join(slug(g) for g in genres_of(t))}" data-score="{sc if sc is not None else -1}" data-id="{t["id"]}">'
             f'<a href="{e(t["path"])}"><span class="pic">{poster}<b class="badge tag-{e(ev["kind"])}">{e(short_label(ev))}</b>'
             f'<span class="cd" data-date="{ev["date"]}"></span><span class="dt">{dt.date.fromisoformat(ev["date"]):%b %-d}</span></span>'
             f'<span class="txt"><span class="t">{e(t["title"])}</span>'
@@ -262,22 +267,22 @@ def tools(lead, panel):
 
 SEARCH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>'
 RAIL_MAX = 14   # posters in one row of the overview; "All" opens the rest
+RECENT = 7      # days: what came out in the last week stays on Discover, the overview and the topic pages ("Just out")
 
 
-def rail(name, evs, more, ranked=False):
+def rail(name, evs, more):
     """One row of the overview: posters that scroll sideways, and a link to all of them. One poster per title."""
     seen, lis = set(), []
     for t, ev in evs:
         if t["id"] in seen: continue
         seen.add(t["id"]); lis.append(row(t, ev))
     if not lis: return ""
-    n = len(lis)
-    return (f'<section class="rail grid"><h2>{e(name)} <a href="{e(more)}">All {n} &rsaquo;</a></h2>'
+    return (f'<section class="rail grid"><h2>{e(name)} <a href="{e(more)}">All {len(lis)} &rsaquo;</a></h2>'
             f'<ul class="list">{"".join(lis[:RAIL_MAX])}</ul></section>')
 
 
-def index(items, today, origin, hubs):
-    """The overview: one row of posters per topic. The full calendar, with search and filters, is /search."""
+def overview(items, today, origin, hubs):
+    """/overview: one row of posters per topic."""
     up = [(t, ev) for t in items for ev in t["events"] if ev["date"] >= today.isoformat()]
     up.sort(key=lambda x: (x[1]["date"], -x[0]["rank"]))
     best = {}
@@ -285,7 +290,7 @@ def index(items, today, origin, hubs):
     for t in items: best.setdefault(t["id"], (t, max(t["events"], key=lambda ev: ev["date"])))
     hot = sorted(best.values(), key=lambda x: (-(score(x[0]) or -1), x[1]["date"], x[0]["id"]))
     by = {h["path"]: h for h in hubs}
-    rails = [rail("Trending now", hot, "/search?sort=trend", True)]
+    rails = [rail("Trending now", hot, "/")]
     for path in ("/this-week", "/next-week", "/movies/in-theaters", "/movies/streaming", "/series/new", "/series/returning"):
         h = by.get(path)
         if not h: continue
@@ -293,51 +298,101 @@ def index(items, today, origin, hubs):
         rails.append(rail(h["short"], evs, path))
         if len(rails) == 2: rails.append(f'<ul class="list promo-wrap">{PROMO}</ul>')
     past = sorted(((t, ev) for t in items for ev in t["events"] if ev["date"] < today.isoformat()), key=lambda x: -x[0]["rank"])
-    rails.append(rail("Just out", past, "/search#just-out"))
-    search = f"""<form class="search" role="search" action="/search" method="get">{SEARCH_ICON}
-    <input id="find" type="search" name="q" placeholder="Search titles" aria-label="Search a series or film" autocomplete="off" enterkeyhint="search"></form>"""
-    body = f"""<h1 class="sr">{TAGLINE}</h1>
-<div class="tools"><div class="toolrow">{search}</div></div>
+    rails.append(rail("Just out", past, "/radar"))
+    body = f"""<h1 class="h1 solo">Overview</h1>
 <div class="overview">{''.join(rails)}</div>
 {browse(hubs)}"""
-    return page(f"Upcoming series and film release dates | {NAME}", "New series, season premieres and film releases for the next four months in "
-                "one calendar: cinema, digital and streaming dates in the US. Free, no ads.", "/", body, origin,
-                ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/",
-                     "potentialAction": {"@type": "SearchAction", "target": origin.rstrip("/") + "/search?q={search_term_string}",
-                                         "query-input": "required name=search_term_string"}}])
+    return page(f"Overview: new series and films by topic | {NAME}", "Trending titles, this week, next week, in theaters, new on "
+                "streaming, new series and new seasons: one row of posters each. US dates, free, no ads.", "/overview", body, origin)
 
 
 def seg(name, key, opts):
-    """A group of filter buttons: data-f is the filter, data-v its value ('' = any)."""
+    """A group of filter buttons: data-f is the filter, data-v its value ('' = the default)."""
     bs = "".join(f'<button type="button" data-f="{key}" data-v="{v}" aria-pressed="{str(not v).lower()}">{label}</button>' for v, label in opts)
     return f'<p class="lab">{name}</p><div class="seg" role="group" aria-label="{name}">{bs}</div>'
 
 
-def search_page(items, today, origin, hubs):
-    """The search view: every title, the search box, and the filters and the sort behind one Filter button.
-    The filters live in the address (?kind=movie&rel=cinema&svc=netflix&sort=trend&q=), so a link keeps them."""
-    evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
-    parts, jump = groups(evs, today, promo=False)
+def filters(items, jump, sort):
+    """The panel behind the Filter button, on Discover and the Radar. The values live in the address (site/app.js)."""
     have = {sl for t in items for sl in svcs(t).split()}
     svc = "".join(f'<option value="{sl}">{e(name)}</option>' for sl, name, _ in SERVICES if sl in have)
-    search = f"""<form class="search" role="search" action="/search" method="get">{SEARCH_ICON}
-    <input id="search" type="search" name="q" placeholder="Search titles" aria-label="Search a series or film" autocomplete="off" enterkeyhint="search"></form>"""
-    panel = (seg("Sort", "sort", (("", "Date"), ("trend", "Trend"))) +
-             seg("Show", "kind", (("", "All"), ("tv", "Series"), ("movie", "Films"), ("mine", "&#9733; Mine"))) +
-             seg("Release", "rel", (("", "Any"), ("cinema", "Cinema"), ("digital", "Digital"), ("series", "New series"), ("season", "New season"))) +
-             f'<p class="lab">Service</p><select data-f="svc" aria-label="Service"><option value="">Any service</option>{svc}</select>' +
-             f'<p class="lab">View</p>{VIEW}' +
-             f'<div class="jumpbox"><p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav></div>' +
-             '<p class="panelfoot"><button type="button" class="reset" data-reset>Clear all</button><button type="button" class="done" data-done>Show <span data-n></span></button></p>')
-    body = f"""<h1 class="sr">Search upcoming series and films</h1>
-{tools(search, panel)}
+    gs = sorted({g for t in items for g in genres_of(t)})
+    gen = "".join(f'<option value="{slug(g)}">{e(g)}</option>' for g in gs)
+    return ((seg("Sort", "sort", (("", "Trend"), ("date", "Date"))) if sort else "") +
+            seg("Show", "kind", (("", "All"), ("tv", "Series"), ("movie", "Films"), ("mine", "&#9733; Mine"))) +
+            seg("Release", "rel", (("", "Any"), ("cinema", "Cinema"), ("digital", "Digital"), ("series", "New series"), ("season", "New season"))) +
+            f'<p class="lab">Service</p><select data-f="svc" aria-label="Service"><option value="">Any service</option>{svc}</select>' +
+            f'<p class="lab">Genre</p><select data-f="gen" aria-label="Genre"><option value="">Any genre</option>{gen}</select>' +
+            f'<p class="lab">View</p>{VIEW}' +
+            f'<div class="jumpbox"><p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav></div>' +
+            '<p class="panelfoot"><button type="button" class="reset" data-reset>Clear all</button><button type="button" class="done" data-done>Show <span data-n></span></button></p>')
+
+
+EMPTY = """<p class="empty" hidden>Your list is empty. Tap the star on a title to add it.</p>
+<p class="nohit" hidden>No title matches these filters. <button type="button" class="reqbtn" data-reset>Clear the filters</button></p>"""
+
+
+def discover(items, today, origin, hubs):
+    """/ (the opening page): every title of the last week and the next four months, the best trending first.
+    Sort by date, filters behind one Filter button. Without a script: the same titles, by date (what a search engine reads)."""
+    evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
+    parts, jump = groups(evs, today, promo=False)
+    body = f"""<h1 class="sr">{TAGLINE}</h1>
+{tools('<p class="h1" aria-hidden="true">Discover</p>', filters(items, jump, True))}
 <p class="chips" data-chips hidden></p>
-<div class="cal grid">{''.join(parts)}</div>
-<p class="empty" hidden>Your list is empty. Tap the star on a title to add it.</p>
-<p class="nohit" hidden>No title matches. The calendar has new series, new seasons and films of the next four months.
-  <button type="button" class="reqbtn" data-request>Request a feature</button></p>"""
-    return page(f"Search upcoming series and films | {NAME}", "Search every new series, season premiere and film of the next four months. "
-                "Filter by series or film, cinema or streaming, service, and sort by date or trend.", "/search", body, origin)
+<div class="cal grid" data-sort="trend">{''.join(parts)}</div>
+{EMPTY}
+{browse(hubs)}"""
+    return page(f"Upcoming series and film release dates | {NAME}", "New series, season premieres and film releases for the next four months in "
+                "one calendar: cinema, digital and streaming dates in the US. Free, no ads.", "/", body, origin,
+                ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/",
+                     "potentialAction": {"@type": "SearchAction", "target": origin.rstrip("/") + "/?q={search_term_string}",
+                                         "query-input": "required name=search_term_string"}}])
+
+
+def radar_head(d, today):
+    """The Radar's group of a day: months in the past, the last two weeks, today, the next two weeks, months ahead."""
+    n = (d - today).days
+    if n == 0: return "Today"
+    if n == -1: return "Yesterday"
+    if n == 1: return "Tomorrow"
+    if -7 <= n < -1: return "This past week"
+    if -14 <= n < -7: return "The week before"
+    if 1 < n <= 7: return "This week"
+    if 7 < n <= 14: return "Next week"
+    return d.strftime("%B %Y")
+
+
+def radar(items, today, origin):
+    """/radar: one timeline, the past at the top, the future below; the page opens at Today."""
+    evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
+    heads, out = [], {}
+    for t, ev in evs:
+        h = radar_head(dt.date.fromisoformat(ev["date"]), today)
+        if h not in out: heads.append(h); out[h] = []
+        out[h].append((t, ev))
+    if "Today" not in out:   # the marker is always there, between the past and the future
+        at = next((i for i, h in enumerate(heads) if out[h][0][1]["date"] > today.isoformat()), len(heads))
+        heads.insert(at, "Today"); out["Today"] = []
+    parts, jump = [], []
+    for h in heads:
+        rows = out[h]
+        past = rows and rows[0][1]["date"] < today.isoformat()
+        cls = ["rdsec"] + (["was"] if past else []) + (["now"] if h == "Today" else [])
+        lis = "".join(row(t, ev) for t, ev in rows) or '<li class="nothing">Nothing comes out today.</li>'
+        parts.append(f'<section id="r-{slug(h)}" class="{" ".join(cls)}"><h2>{e(h)} <small>{len(rows)}</small></h2><ul class="list">{lis}</ul></section>')
+        jump.append(f'<a href="#r-{slug(h)}"{" class=today" if h == "Today" else ""}>{e(h)}</a>')
+    first, last = evs[0][1]["date"], evs[-1][1]["date"]
+    body = f"""<h1 class="sr">Release radar: past and upcoming series and films</h1>
+{tools('<p class="h1" aria-hidden="true">Radar</p>', filters(items, [], False))}
+<nav class="rdjump" aria-label="Go to">{"".join(jump)}</nav>
+<p class="chips" data-chips hidden></p>
+<div class="cal grid radar">{''.join(parts)}</div>
+{EMPTY}
+<a class="totoday" href="#r-today">Today</a>
+<p class="pagenote">Every release from {fmt_long(first)} to {fmt_long(last)} on one timeline: what came out above, what is coming below. Updated every night.</p>"""
+    return page(f"Release radar: past and coming releases | {NAME}", fit(f"Every new series, new season and film from {fmt_long(first)} "
+                f"to {fmt_long(last)} on one timeline, with US cinema, streaming and premiere dates.", 158), "/radar", body, origin)
 
 
 GENRE_FIX = {"Science-Fiction": "Science Fiction"}   # TVmaze and TMDB spell it differently
@@ -443,7 +498,7 @@ def hub_page(h, hubs, today, origin):
     else:
         parts, jump = groups(evs, today, promo=False)
     panel = f'<p class="lab">View</p>{VIEW}' + (f'<p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav>' if jump else "")
-    body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Overview</a> &rsaquo; {KIND_NAME[h["kind"]]}</nav>
+    body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Discover</a> &rsaquo; {KIND_NAME[h["kind"]]}</nav>
 {tools(f'<h1 class="h1">{e(h["h1"])}</h1>', panel)}
 <div class="cal grid hub">{''.join(parts)}</div>
 <p class="pagenote">{e(h["lead"])} {e(stats)}</p>
@@ -453,7 +508,7 @@ def hub_page(h, hubs, today, origin):
     ld = [{"@context": "https://schema.org", "@type": "ItemList", "name": h["h1"], "url": url, "numberOfItems": len(paths),
            "itemListElement": [{"@type": "ListItem", "position": n, "url": origin.rstrip("/") + p} for n, p in enumerate(paths, 1)]},
           {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-              {"@type": "ListItem", "position": 1, "name": "Overview", "item": origin.rstrip("/") + "/"},
+              {"@type": "ListItem", "position": 1, "name": "Discover", "item": origin.rstrip("/") + "/"},
               {"@type": "ListItem", "position": 2, "name": h["h1"], "item": url}]}]
     names = ", ".join(by_id[i]["title"] for i in sorted(titles, key=lambda i: (-by_id[i]["rank"], i))[:3])   # the best known
     desc = f'{h["h1"]} in the US: {names} and more. {len(titles)} titles with cinema, streaming and premiere dates.'
@@ -482,7 +537,7 @@ def title_page(t, items, origin, hubs=()):
                   key=lambda x: -x["rank"])[:6]
     more = "".join(f'<li><a href="{e(x["path"])}">' + (f'<img src="{e(x["poster"])}" alt="" loading="lazy" width="120" height="180">' if x["poster"] else '<span class="noimg"></span>')
                    + f'<span class="t">{e(x["title"])}</span><span class="sub">{kind_word(x)}, {fmt_day(x["events"][0]["date"])}</span></a></li>' for x in near)
-    mine = "".join(f'<a href="{h["path"]}">{e(h["h1"])}</a>' for h in hubs if not h.get("ranked") and any(x is t for x, _ in h["evs"]))
+    mine = "".join(f'<a href="{h["path"]}">{e(h["h1"])}</a>' for h in hubs if not h.get("ranked") and any(x["id"] == t["id"] for x, _ in h["evs"]))
     poster = f'<img class="poster" src="{e(t["poster"])}" alt="Poster of {e(t["title"])}" width="342" height="513">' if t["poster"] else ""
     g = SIG.get(t["id"], {})
     hero = ""
@@ -516,8 +571,8 @@ def title_page(t, items, origin, hubs=()):
 {f'<section class="news"><h2>In the news</h2><ul>{news}</ul></section>' if news else ''}
 {f'<section class="near"><h2>Also coming that week</h2><ul class="cards">{more}</ul></section>' if more else ''}
 {f'<nav class="more-pages" aria-label="More releases"><h2>More releases like this</h2><p>{mine}</p></nav>' if mine else ''}"""
-    grp = buckets([(t, t["events"][0])], TODAY[0])[0][0] if t in items else "Just out"
-    body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Overview</a> &rsaquo; <a href="/#{slug(grp)}">{e(grp)}</a></nav>' + body
+    grp = radar_head(dt.date.fromisoformat(t["events"][0]["date"]), TODAY[0])   # its place on the Radar
+    body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/radar">Radar</a> &rsaquo; <a href="/radar#r-{slug(grp)}">{e(grp)}</a></nav>' + body
     when = fmt_long(first)
     us = dt.date.fromisoformat(first).strftime("%b %-d, %Y")
     lead = f"{t['title']} release date: {label.lower()} on {when} in the US."
@@ -530,7 +585,7 @@ def title_page(t, items, origin, hubs=()):
     elif t["events"][0]["kind"] == "series": work["startDate"] = first
     if t["imdb"]: work["sameAs"] = [f'https://www.imdb.com/title/{t["imdb"]}/']
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "Overview", "item": origin.rstrip("/") + "/"},
+        {"@type": "ListItem", "position": 1, "name": "Radar", "item": origin.rstrip("/") + "/radar"},
         {"@type": "ListItem", "position": 2, "name": t["title"], "item": url}]}
     return page(seo_title(f"{t['title']} release date: {us}", f"{t['title']} release date"), desc, t["path"], body, origin, t["poster"], ld=[work, crumbs])
 
@@ -577,9 +632,13 @@ def main():
     body = lambda n: open(os.path.join(src, n)).read()
     write(f"{a.out}/about.html", page(f"About | {NAME}", "How Track It Yourself is made, its sources and what it keeps.", "/about", body("_about.html"), a.origin))
     write(f"{a.out}/404.html", page(f"Not found | {NAME}", "This page is not on the calendar.", "/404", body("_404.html"), a.origin, index=False))
-    hubs = hub_list(items, today)
-    write(f"{a.out}/index.html", index(items, today, a.origin, hubs))
-    write(f"{a.out}/search.html", search_page(items, today, a.origin, hubs))
+    since = (today - dt.timedelta(RECENT)).isoformat()   # older dates: only on the Radar and the title pages
+    cal = [t | {"events": evs} for t in items if (evs := [ev for ev in t["events"] if ev["date"] >= since])]
+    hubs = hub_list(cal, today)
+    write(f"{a.out}/index.html", discover(cal, today, a.origin, hubs))
+    write(f"{a.out}/overview.html", overview(cal, today, a.origin, hubs))
+    write(f"{a.out}/radar.html", radar(items, today, a.origin))
+    write(f"{a.out}/_redirects", "/search / 301\n")   # the old search view: Discover has it all
     for h in hubs:
         write(f"{a.out}{h['path']}.html", hub_page(h, hubs, today, a.origin))
     write(f"{a.out}/my.html", my(a.origin))
@@ -590,7 +649,7 @@ def main():
     lite = [{k: t[k] for k in ("id", "kind", "title", "path", "poster", "genres", "network", "rank")}
             | {"where": where(t), "events": t["events"]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
-    urls = ["/", "/search", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old]
+    urls = ["/", "/overview", "/radar", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old]
     write(f"{a.out}/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
           + "".join(f"<url><loc>{e(a.origin.rstrip('/') + u)}</loc><lastmod>{today}</lastmod></url>\n" for u in urls) + "</urlset>\n")
     write(f"{a.out}/robots.txt", f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {a.origin.rstrip('/')}/sitemap.xml\n")

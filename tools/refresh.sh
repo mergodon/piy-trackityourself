@@ -25,7 +25,7 @@ TMDB_API_KEY=$(sops -d --extract '["TMDB_API_KEY"]' "$HOME/projects/td-sops/apps
 if [ "$SERP" != none ]; then SERPAPI_API_KEY=$(td-pw get serpapi key </dev/null | tr -d '\n'); export SERPAPI_API_KEY; fi
 
 echo "1 fetch"
-python3 -I tools/fetch.py "var/snapshots/$DAY.json"
+python3 -I tools/fetch.py "var/snapshots/$DAY.json" --days-back 90   # the Radar: 90 days back
 PREV=$(ls var/snapshots/*.json | grep -v "/$DAY.json" | sort | tail -1 || true)
 echo "2 check ${PREV:-(first snapshot)}"
 python3 -I tools/check.py "var/snapshots/$DAY.json" $PREV
