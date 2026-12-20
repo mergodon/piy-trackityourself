@@ -8,7 +8,7 @@ Track It Yourself, https://trackityourself.com (was "See It Coming", piy-seeitco
 - Words: promptityourself.com/api/brand.json (`words.never`, `siteRules`, `link`). The promotion is mate's call: keep it.
 - Words a visitor reads come from the PIY writer (`writer` skill), not from you: `write` for new text, `check` for what exists.
 - Visitor tracking (GA4, UTM, the numbers): ask mergodon/piy-social, which already runs GA4 for Prompt It Yourself.
-- Every change a visitor can see: run `npm test` on the dev server (port 11011) first.
+- Every change a visitor can see: run `npm test` on the dev server (port 11013) first.
 
 ## Cross-repo
 mergodon/viskyfamily-mediatracker (the fetch logic came from it; its TMDB key is read, never copied)

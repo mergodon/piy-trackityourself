@@ -1,9 +1,9 @@
 [Unit]
-Description=Track It Yourself dev server (piy-trackityourself): wrangler dev on devproxy port 11011, local D1
+Description=Track It Yourself dev server (piy-trackityourself): wrangler dev on devproxy port 11013, local D1
 
 [Service]
 WorkingDirectory=%h/projects/piy-trackityourself
-ExecStart=%h/.local/share/mise/installs/node/lts/bin/node node_modules/wrangler/bin/wrangler.js dev --ip 0.0.0.0 --port 11011
+ExecStart=%h/.local/share/mise/installs/node/lts/bin/node node_modules/wrangler/bin/wrangler.js dev --ip 0.0.0.0 --port 11013
 Restart=always
 
 [Install]

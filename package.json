@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "build": "python3 -I tools/build.py var/data/releases.json dist",
-    "dev": "wrangler dev --ip 0.0.0.0 --port ${PORT:-11011}",
+    "dev": "wrangler dev --ip 0.0.0.0 --port ${PORT:-11013}",
     "test": "playwright test"
   },
   "devDependencies": {

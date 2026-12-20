@@ -91,7 +91,7 @@ day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `re
   `_about.html` and `_404.html` are page bodies that `build.py` wraps.
 - `worker/index.js` - Cloudflare Worker: `dist/` as static files + `/api/watch` and `/api/hit` (D1). The header is the API.
 - `tests/site.spec.js` - Playwright on laptop, iPhone and Android.
-- `deploy/trackityourself-web.service` - the dev server (`wrangler dev`, local D1) on devproxy port 11011.
+- `deploy/trackityourself-web.service` - the dev server (`wrangler dev`, local D1) on devproxy port 11013.
 
 ## Run it
 
@@ -100,7 +100,7 @@ npm ci && npx playwright install chromium webkit
 TMDB_API_KEY=$(sops -d --extract '["TMDB_API_KEY"]' ~/projects/td-sops/apps/viskyfamily-mediatracker.enc.env) \
   python3 -I tools/fetch.py var/data/releases.json      # about 2 minutes
 tools/refresh.sh                                         # or all of it at once: fetch, check, signals, build, tests
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --origin http://192.168.172.11:11011
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --origin http://192.168.172.11:11013
 npm test
 tools/stats.sh                                           # the burn numbers (local D1)
 ```
