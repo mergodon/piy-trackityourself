@@ -226,7 +226,7 @@ def row(t, ev):
             f'<span class="txt"><span class="t">{e(t["title"])}</span>'
             f'<span class="sub">{tr}<b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> {sub}</span></span>'
             f'<span class="when"><time datetime="{ev["date"]}">{fmt_day(ev["date"])}</time><span class="cd" data-date="{ev["date"]}"></span></span></a>'
-            f'<button type="button" class="star" data-watch="{t["id"]}" aria-label="Watch {e(t["title"])}" aria-pressed="false">&#9734;</button></li>')
+            f'<button type="button" class="star" data-watch="{t["id"]}" aria-label="Add {e(t["title"])} to my list" aria-pressed="false">&#9734;</button></li>')
 
 
 def slug(s):
@@ -621,7 +621,7 @@ def title_page(t, items, origin, hubs=()):
     <p class="kind">{kind_word(t)} &middot; release date</p>
     <h1>{e(h1)}</h1>
     <ul class="events">{evs}</ul>
-    <p><button type="button" class="watchbtn" data-watch="{t['id']}" aria-pressed="false"><span class="s">&#9734;</span> <span class="l">Watch</span></button>
+    <p><button type="button" class="watchbtn" data-watch="{t['id']}" aria-pressed="false"><span class="s">&#9734;</span> <span class="l">Add to my list</span></button>
       <span class="count" data-count="{t['id']}"></span></p>
     <p class="summary">{e(t['summary']) or 'No summary yet.'}</p>
     <dl class="facts">{dl}</dl>
@@ -669,7 +669,7 @@ def my(origin):
 <p class="empty" hidden>Your list is empty. Tap the star on a title in the <a href="/">calendar</a> to add it.</p>
 <section class="keep">
   <h2>Keep your list</h2>
-  <p>Your list lives only in this browser. Save it as a file, so you do not lose it or can move it to another device.</p>
+  <p>Your list lives only in this browser. Save it as a file: then you do not lose it, and you can move it to another device.</p>
   <p class="btns"><button type="button" data-export>Save my list</button>
     <label class="filebtn">Load a list<input type="file" accept="application/json,.json" data-import hidden></label></p>
   <p class="msg" role="status" data-msg></p>

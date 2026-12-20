@@ -51,11 +51,11 @@
     const on = watch.has(b.dataset.watch);
     b.setAttribute("aria-pressed", String(on));
     if (b.classList.contains("star")) b.innerHTML = on ? "&#9733;" : "&#9734;";
-    else { b.querySelector(".s").innerHTML = on ? "&#9733;" : "&#9734;"; b.querySelector(".l").textContent = on ? "On my list" : "Watch"; }
+    else { b.querySelector(".s").innerHTML = on ? "&#9733;" : "&#9734;"; b.querySelector(".l").textContent = on ? "On my list" : "Add to my list"; }
     });
   };
   const showCount = (id, n) => document.querySelectorAll(`[data-count="${id}"]`).forEach((el) => {
-    el.textContent = n > 0 ? `${n} ${n === 1 ? "person watches" : "people watch"} this` : "";
+    el.textContent = n > 0 ? `${n} ${n === 1 ? "person waits" : "people wait"} for this` : "";
   });
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-watch]");
@@ -300,7 +300,7 @@
       }));
       input.setAttribute("aria-expanded", String(rs.length > 0));
       input.setAttribute("aria-activedescendant", sel >= 0 ? "hit0" : "");
-      hint.textContent = !q ? "Type a title. A typo is fine." : rs.length ? "" : `No title fits "${q}".`;
+      hint.textContent = !q ? "Type a title. A typo is fine." : rs.length ? "" : `No title matches "${q}".`;
       hint.hidden = !hint.textContent;
     };
     const move = (d) => {

@@ -111,7 +111,7 @@ test("star a title: on the list after a reload, counted on its page", async ({ p
   await expect(page.locator(`#mine li[data-id="${id}"]`)).toBeVisible();
   await page.click(`#mine li[data-id="${id}"] a`);
   await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(`[data-count="${id}"]`)).toHaveText(/1 person watches this|\d+ people watch this/);
+  await expect(page.locator(`[data-count="${id}"]`)).toHaveText(/1 person waits for this|\d+ people wait for this/);
   await page.click(".watchbtn");
   await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "false");
   await page.goto("/my", { waitUntil: "domcontentloaded" });   // not "load": every remote poster
@@ -267,7 +267,7 @@ test("search popup: as you type, typos forgiven, keys, from ?q=, the old /search
   expect(await top("avngers")).toMatch(/avengers/i);   // a letter missing
   expect(await top("avengres")).toMatch(/avengers/i);   // two letters swapped
   await input.fill("zzqx no such title");
-  await expect(dlg.locator("[data-hint]")).toContainText("No title fits");
+  await expect(dlg.locator("[data-hint]")).toContainText("No title matches");
   await input.fill("avengers");
   await expect(dlg.locator('.hits li[aria-selected="true"]')).toHaveCount(1);
   await input.press("Enter");
