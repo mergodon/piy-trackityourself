@@ -21,8 +21,9 @@ const FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/atkins
 const FONT = join(ROOT, "var", "fonts", "AtkinsonHyperlegibleNext.ttf");
 const NAME = "Track It Yourself";
 const RADIUS = 17, K = 0.050898, BASE = 53, EYES = [["T", 26.5], ["Y", 75]], PEN = 9;
-const NOSES = { smile: ["M46.6 14Q61 35.5 46.6 57", false], arrow: ["M47.6 14L55.6 35.5L47.6 57", false], bottom: ["M47.6 14L55.6 35.5L47.6 57", true] };
-// smile: ")" the site's; arrow: ">" alone; bottom: ">" and PIY's smile under it (the earlier draft). [path, the smile under it]
+const NOSES = { smile: ["M46.6 14Q61 35.5 46.6 57", false], arrow: ["M47.6 14L55.6 35.5L47.6 57", false], bottom: ["M47.6 14L55.6 35.5L47.6 57", true],
+  face: ["M50.3 14V57", true] };
+// smile: ")" the site's; arrow: ">" alone; bottom: ">" and PIY's smile under it (the earlier draft); face: PIY's own bar and smile (the first S|C idea). [path, the smile under it]
 // The colour sets: the first is the site's. tile, eyes and nose, smile.
 const SETS = { dot: ["#0b0b0c", "#ffffff", "#ff4d00"], orange: ["#ff4d00", "#0b0b0c", "#ffffff"], white: ["#ffffff", "#0b0b0c", "#ff4d00"] };
 

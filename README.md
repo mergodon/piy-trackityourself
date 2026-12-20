@@ -86,9 +86,13 @@ day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `re
 
 ## Layout
 
-- `tools/fetch.py` - TVmaze + TMDB -> `var/data/releases.json`. Its header says what is kept and its checks.
+- `tools/fetch.py` - TVmaze + TMDB -> `var/data/releases.json`. Its header says what is kept and its checks. Each series
+  premiere carries what TVmaze's episode list knows of its season (`season_facts`: episodes, all on day one or weekly, the last date).
 - `tools/signals.py` - trending signals -> `var/data/signals.json`; `tools/check.py` - the snapshot check; `tools/refresh.sh` - the nightly run.
 - `tools/build.py` - `var/data/releases.json` (+ signals) + `site/` -> `dist/`: the calendar, one page per title, `/my`, `/about`, sitemap.
+  The sitemap's lastmod is the day a page last changed (`var/data/lastmod.json`: a hash without the nightly trend numbers).
+- `tools/look.py` - the design picker for mate: real pages of the last build with each design choice as a switch
+  (`python3 -I tools/look.py ~/share/work/mer-piy-trackityourself/<day>_look`; the page itself is `tools/look.html`).
 - `site/` - hand-written files: `app.js` (stars, filters, countdowns, the strip, the counts), `style.css`, pictures;
   `_about.html` and `_404.html` are page bodies that `build.py` wraps.
 - `worker/index.js` - Cloudflare Worker: `dist/` as static files + `/api/watch` and `/api/hit` (D1). The header is the API.

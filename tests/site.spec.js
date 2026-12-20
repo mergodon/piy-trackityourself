@@ -427,3 +427,18 @@ test("brand: our share picture where a page has no poster; the app's manifest an
   await page.goto("/movie/avengers-doomsday", { waitUntil: "domcontentloaded" });
   expect(await page.locator('meta[property="og:image"]').getAttribute("content")).toMatch(/image\.tmdb\.org/);
 });
+
+test("series page: how the season comes out, from TVmaze's episode list", async ({ page, request }) => {
+  const { items } = await (await request.get("/data/list.json")).json();
+  const pick = (f) => items.find((t) => t.kind === "tv" && t.events.some(f));
+  const all = pick((ev) => ev.drop === "all" && ev.episodes > 1);
+  test.skip(!all, "no season with every episode on day one in tonight's data");
+  const ev = all.events.find((ev) => ev.drop === "all" && ev.episodes > 1);
+  await page.goto(all.path);
+  await expect(page.locator(".events .eps").first()).toHaveText(`All ${ev.episodes} episodes on day one`);
+  const ld = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent());
+  expect(ld.containsSeason.find((s) => s.startDate === ev.date).numberOfEpisodes).toBe(ev.episodes);
+  const none = pick((ev) => !ev.episodes);   // TVmaze does not know: no line, never a guess
+  if (none) { await page.goto(none.path); await expect(page.locator(".events .eps")).toHaveCount(0); }
+  await noOverflow(page);
+});

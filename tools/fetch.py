@@ -98,13 +98,37 @@ def fetch_tv(start, end):
                 if not any(e["season"] == season for e in t["events"]):   # broadcast and web list one premiere twice
                     t["events"].append(ev)
     out = list(shows.values())
-    with ThreadPoolExecutor(8) as pool:   # a wide picture and the title logo of each show (TVmaze /shows/<id>/images)
-        for t, imgs in zip(out, pool.map(lambda t: get(f"https://api.tvmaze.com/shows/{t['id'][3:]}/images", TVMAZE_RL), out)):
-            imgs = imgs if isinstance(imgs, list) else []
+    with ThreadPoolExecutor(8) as pool:   # one call a show: the wide picture and title logo, the seasons and the episodes
+        emb = lambda t: get(f"https://api.tvmaze.com/shows/{t['id'][3:]}?embed[]=images&embed[]=seasons&embed[]=episodes", TVMAZE_RL)
+        for t, sh in zip(out, pool.map(emb, out)):
+            em = (sh or {}).get("_embedded") or {}
+            imgs = em.get("images") if isinstance(em.get("images"), list) else []
+            for ev in t["events"]:
+                ev.update(season_facts(ev["season"], em.get("seasons") or [], em.get("episodes") or [], dt.date.today().isoformat()))
             url = lambda kind: next((((i.get("resolutions") or {}).get("original") or {}).get("url", "").replace("http://", "https://")
                                     for i in imgs if i.get("type") == kind), "")
             t["backdrop"], t["logo"] = url("background"), url("typography")
     return out
+
+
+def season_facts(n, seasons, episodes, today):
+    """What TVmaze knows of season n, and nothing guessed: a key is left out when TVmaze does not know it.
+    episodes: the season's episode order, else (a season already over) the episodes listed. A season to come often lists
+    only its first episodes, and TVmaze's endDate is only the last one listed: so "all on day one" and the last date need
+    every episode dated; "weekly" needs 3 dates, three quarters of them on one weekday."""
+    s = next((x for x in seasons if x.get("number") == n), {}) or {}
+    days = sorted(e["airdate"] for e in episodes if e.get("season") == n and e.get("type", "regular") == "regular" and e.get("airdate"))
+    count = s.get("episodeOrder") or (len(days) if days and days[-1] < today else None)
+    full = bool(count) and len(days) == count
+    out = {"episodes": count}
+    if full and count > 1 and days[0] == days[-1]: out["drop"] = "all"
+    elif len(days) >= 3 and days[0] != days[-1]:
+        wd = [dt.date.fromisoformat(d).strftime("%A") for d in days]
+        top = max(set(wd), key=wd.count)
+        if wd.count(top) >= len(wd) * .75: out["drop"], out["weekday"] = "weekly", top
+        if days.count(days[0]) > 1: out["first_day"] = days.count(days[0])
+    if full: out["finale"] = days[-1]
+    return {k: v for k, v in out.items() if v}
 
 
 # ---------------------------------------------------------------- films (TMDB)

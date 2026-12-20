@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track It Yourself: pick the design</title>
+<style>
+@font-face{font-family:Archivo;font-weight:400 800;src:url(fonts/archivo-latin.woff2) format("woff2")}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1c1c20;color:#f2f2f3;font:15px/1.45 Archivo,system-ui,sans-serif}
+.app{display:grid;grid-template-columns:400px 1fr;height:100vh}
+aside{overflow-y:auto;padding:18px 18px 40px;background:#111114;border-right:1px solid #2c2c31}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:#a3a3aa;font-size:13.5px;margin:0 0 14px}
+fieldset{border:0;margin:0 0 16px;padding:0}
+legend{font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#ff4d00;margin-bottom:6px}
+.opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:0 0 6px;padding:8px 10px;border:1.5px solid #2c2c31;border-radius:10px;background:#17171a;color:inherit;font:inherit;cursor:pointer}
+.opt:hover{border-color:#55555d}
+.opt[aria-pressed="true"]{border-color:#ff4d00;background:#24140c}
+.opt b{display:inline-block;min-width:22px;height:22px;border-radius:6px;background:#2c2c31;text-align:center;font-size:13px;line-height:22px}
+.opt[aria-pressed="true"] b{background:#ff4d00}
+.opt img{width:40px;height:40px;flex:none}
+.opt small{display:block;color:#a3a3aa;font-size:12.5px}
+.opt .rec{color:#ff8a55;font-weight:700}
+.code{position:sticky;bottom:-40px;background:#111114;padding:12px 0 0;border-top:1px solid #2c2c31}
+.code output{display:block;font:13px ui-monospace,monospace;background:#000;padding:10px;border-radius:8px;word-break:break-all}
+.btns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.btn{padding:9px 14px;border-radius:10px;border:1.5px solid #f2f2f3;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.btn.main{background:#ff4d00;border-color:#ff4d00}
+.stage{display:flex;flex-direction:column;min-width:0}
+.top{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid #2c2c31;flex-wrap:wrap}
+.top .btn{padding:6px 12px;font-size:14px}
+.top .btn[aria-pressed="true"]{background:#f2f2f3;color:#111}
+.top .sep{width:1px;height:24px;background:#2c2c31;margin:0 6px}
+.view{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:20px}
+iframe{border:0;background:#0b0b0c;box-shadow:0 0 0 10px #000,0 0 0 11px #333;border-radius:4px}
+.phone iframe{width:375px;height:780px;border-radius:28px}
+.desk iframe{width:1200px;height:820px;max-width:100%}
+.note{font-size:12.5px;color:#a3a3aa;margin:6px 0 0}
+@media (max-width:900px){.app{grid-template-columns:1fr;height:auto}aside{border:0}.view{padding:10px}.desk iframe{width:100%}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>Pick the design</h1>
+  <p class="lead">These are real pages from tonight's data. Click a choice: the page on the right changes. "Now" is the live site.
+    When you like it, click <b>Copy my choice</b> and paste it to Claude.</p>
+  <div id="groups"></div>
+  <div class="code">
+    <output id="code"></output>
+    <div class="btns"><button class="btn main" id="copy">Copy my choice</button><button class="btn" id="rec">Use Claude's picks</button><button class="btn" id="now">Back to now</button></div>
+    <p class="note" id="copied"></p>
+  </div>
+</aside>
+<section class="stage">
+  <div class="top" id="top"></div>
+  <div class="view phone" id="view"><iframe id="f" title="Preview"></iframe></div>
+</section>
+</div>
+<script>
+const PAGES = /*PAGES*/null, TODAY = /*TODAY*/null;
+// Each group: key, title, options [value, label, note]. The first option is the live site; REC is Claude's pick.
+const GROUPS = [
+  ["logo", "Logo", [
+    ["smile", "T)Y, the smile on its side (now)", "The logo on the site today."],
+    ["face", "T|Y with the smile below", "Your first idea: the Prompt It Yourself face, our letters as the eyes."],
+    ["bottom", "T>Y with the smile below", "The version before today's: an arrow as the nose."]]],
+  ["head", "Top bar on a phone", [
+    ["a", "One row (now)", "Logo, four links and search in one row. Tight on small phones."],
+    ["b", "Links at the bottom, like an app", "The name at the top; the four links and search at the bottom, under your thumb."],
+    ["c", "Two rows", "The name and search on top, the four links in a row below."]]],
+  ["card", "Poster card", [
+    ["a", "Four labels on the poster (now)", "Type, star, countdown and date on the picture."],
+    ["b", "One date on the poster", "Only the date and the star on the picture; the type in colour under the title."],
+    ["c", "Clean poster", "Only the star on the picture; date, countdown and type under the title."]]],
+  ["cols", "Posters in a row on a phone", [
+    ["3", "Three (now)", "More titles on the screen, small text."],
+    ["2", "Two", "Bigger posters; titles and labels fit."]]],
+  ["graph", "Trend on a title page", [
+    ["a", "Bars, dates and a key (now)", "14 bars, three dates, the peak, a key and a release line."],
+    ["b", "One line and one sentence", "The score, a small line of the last 14 days, one sentence."],
+    ["c", "The score and one sentence", "No graph."]]],
+  ["promo", "Prompt It Yourself", [
+    ["a", "Strip at the top (now)", "It scrolls away. The Radar opens at Today, so there you never see it."],
+    ["b", "Strip, and a poster in the lists", "A Prompt It Yourself poster among the films, like one more title, in our cinema picture. Words: drafts, the writer checks them."],
+    ["c", "The strip stays on the screen", "It stays above the top bar while you scroll, until you close it."]]],
+  ["near", "\"Also coming that week\" (title page)", [
+    ["a", "Small posters, no labels (now)", ""],
+    ["b", "The same cards as Discover", "With the labels of the card you picked above."]]],
+];
+const REC = { logo: "face", head: "b", card: "b", cols: "2", graph: "b", promo: "b", near: "b" };
+const NOW = Object.fromEntries(GROUPS.map(([k, , o]) => [k, o[0][0]]));
+let pick = { ...NOW }, pg = "Discover", dev = "phone";
+
+const VARIANTS = `
+/* the top bar */
+@media (max-width:700px){
+ html.head-b .bar .brand span,html.head-c .bar .brand span{display:inline}
+ html.head-b .bar nav{position:fixed;left:0;right:0;bottom:0;height:60px;background:#000;border-top:1px solid var(--line);justify-content:space-around;align-items:center;z-index:9;padding:0 4px env(safe-area-inset-bottom)}
+ html.head-b .bar nav a{font-size:13.5px;padding:8px 6px}
+ html.head-b .bar nav a[aria-current]{box-shadow:none;color:var(--accent)}
+ html.head-b body{padding-bottom:60px}
+ html.head-b .bar nav .find{width:40px;height:40px}
+ html.head-c .bar{flex-wrap:wrap;height:auto;padding:8px 12px 0;row-gap:4px}
+ html.head-c .bar nav{width:100%;justify-content:space-between}
+ html.head-c .bar nav .find{position:absolute;top:6px;right:10px}
+}
+/* the poster card */
+html.card-b .grid .pic .badge,html.card-b .grid .pic .cd{display:none}
+html.card-b .grid .star,html.card-c .grid .star{width:30px;height:30px;font-size:16px}
+html.card-b .grid .sub,html.card-c .grid .sub{font-size:0}
+html.card-b .grid .sub>*,html.card-c .grid .sub>*{font-size:11px}
+html.card-b .grid .sub .tag,html.card-c .grid .sub .tag{display:inline-block;padding:0 5px;margin:0 4px 0 0;line-height:18px}
+html.card-c .grid .pic .badge,html.card-c .grid .pic .cd,html.card-c .grid .pic .dt{display:none}
+html.card-c .grid .when{display:flex;flex-direction:row;align-items:baseline;gap:6px;font-size:13px;order:1}
+html.card-c .grid .when .cd{font-size:12.5px}
+html.card-c .grid .txt{order:2}
+/* posters in a row */
+@media (max-width:599px){html.cols-2 .grid:not(.rail) .list{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}
+ html.cols-2 .grid .t{font-size:15px}}
+/* the trend */
+.spark{display:none}
+html.graph-b .chart svg:not(.spark),html.graph-b .key{display:none}
+html.graph-b .spark{display:block;width:100%;height:auto}
+html.graph-c .chart svg,html.graph-c .key,html.graph-c .parts{display:none}
+/* Prompt It Yourself */
+.lk-film{display:none!important}html.promo-b .lk-film{display:flex!important}
+.lk-poster{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;text-align:center;background:linear-gradient(rgba(16,20,32,.25),rgba(16,20,32,.9)),url(img/hall-tall.jpg) center/cover!important}
+.grid .lk-poster img{width:48%!important;height:auto!important;aspect-ratio:1;border-radius:18%;object-fit:contain}
+.lk-poster .lk-pt{font-weight:800;font-size:15px;line-height:1.1;color:#fff}
+.lk-poster .badge{background:var(--piy-amber)!important;color:#1b1b1b!important;display:inline-block!important}
+.lk-poster .dt{display:block!important}
+html.promo-c .piy-strip{position:sticky;top:0;z-index:8}
+html.promo-c .bar{top:40px}
+/* also coming that week */
+.lk-nearb{display:none}html.near-b .lk-nearb{display:block}html.near-b .near{display:none}
+`;
+
+const FILM = `<li class="row lk-film"><a href="#"><span class="pic lk-poster"><b class="badge">Free</b><img src="img/piy-tile.svg" alt="">
+  <span class="lk-pt">Prompt It Yourself</span><span class="dt">Now showing</span></span>
+  <span class="txt"><span class="t">Learn to build a site like this</span><span class="sub"><b class="tag" style="background:var(--piy-amber);color:#1b1b1b">Free course</b></span></span></a></li>`;
+
+const day = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+function prep(d) {   // what the site's script does on load: countdowns, the current page, plus the extra parts of the variants
+  d.querySelectorAll(".cd[data-date]").forEach((el) => {
+    const n = Math.round((day(el.dataset.date) - day(TODAY)) / 864e5);
+    el.textContent = n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
+    el.classList.toggle("soon", n >= 0 && n <= 7);
+    const dt = el.nextElementSibling; if (dt?.classList.contains("dt")) dt.classList.toggle("out", n < 0);
+  });
+  const here = { Discover: "/", Overview: "/overview", "Title page": "" }[pg];
+  d.querySelectorAll("[data-nav]").forEach((a) => a.dataset.nav === here && a.setAttribute("aria-current", "page"));
+  d.addEventListener("click", (ev) => { if (ev.target.closest("a,button")) ev.preventDefault(); }, true);
+  if (pg === "Discover") {   // the site opens Discover by trend rating (app.js): one group, the best first
+    const secs = [...d.querySelectorAll(".cal section")], rows = secs.flatMap((s) => [...s.querySelectorAll(".row")]);
+    rows.sort((a, b) => b.dataset.score - a.dataset.score);
+    const ul = secs[0].querySelector(".list"); ul.replaceChildren(...rows.slice(0, 18));
+    secs[0].querySelector("h2").innerHTML = `By trend rating <small>${rows.length}</small>`; secs.slice(1).forEach((s) => s.remove());
+  }
+  const nb = d.querySelector(".lk-nearb"); if (nb) d.querySelector(".near")?.after(nb);
+  const first = d.querySelector(pg === "Title page" ? ".lk-nearb .list" : ".grid .list");
+  if (first) (first.children[3] || first.lastElementChild)?.insertAdjacentHTML(first.children[3] ? "beforebegin" : "afterend", FILM);
+  const svg = d.querySelector(".chart svg");
+  if (svg) {   // the line: the same 14 counts as the bars, a dot on the last day
+    const rs = [...svg.querySelectorAll("rect")], H = 60, W = 360;
+    const pts = rs.map((r, k) => r.classList.contains("wait") ? null : [k * W / 13, H - 4 - (H - 10) * (+r.getAttribute("height") / 108)]).filter(Boolean);
+    const line = pts.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
+    const last = pts[pts.length - 1];
+    svg.insertAdjacentHTML("afterend", `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${line}L${last[0]} ${H}L0 ${H}Z" fill="rgba(255,77,0,.15)"/>`
+      + `<path d="${line}" fill="none" stroke="#ff4d00" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="#ff4d00"/></svg>`);
+  }
+  d.getElementById("look").textContent = VARIANTS;
+}
+function paint() {
+  const f = document.getElementById("f"), d = f.contentDocument;
+  if (d?.documentElement) {
+    d.documentElement.className = Object.entries(pick).map(([k, v]) => `${k}-${v}`).join(" ");
+    const img = d.querySelector(".brand img"); if (img) img.src = `logos/logo-${pick.logo}-dot.svg`;
+  }
+  document.querySelectorAll(".opt").forEach((b) => b.setAttribute("aria-pressed", String(pick[b.dataset.k] === b.dataset.v)));
+  document.querySelectorAll("[data-pg]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pg === pg)));
+  document.querySelectorAll("[data-dev]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dev === dev)));
+  document.getElementById("view").className = "view " + dev;
+  document.getElementById("code").textContent = Object.entries(pick).map(([k, v]) => `${k}=${v}`).join(" ");
+}
+function load() {
+  const f = document.getElementById("f");
+  f.onload = () => { prep(f.contentDocument); paint(); };
+  f.srcdoc = PAGES[pg];
+}
+document.getElementById("groups").innerHTML = GROUPS.map(([k, title, opts]) => `<fieldset><legend>${title}</legend>` + opts.map(([v, label, note], i) =>
+  `<button class="opt" data-k="${k}" data-v="${v}">${k === "logo" ? `<img src="logos/logo-${v}-dot.svg" alt="">` : `<b>${String.fromCharCode(65 + i)}</b>`}`
+  + `<span>${label}${REC[k] === v ? ' <span class="rec">(Claude\'s pick)</span>' : ""}<small>${note}</small></span></button>`).join("") + "</fieldset>").join("");
+document.getElementById("top").innerHTML = Object.keys(PAGES).map((p) => `<button class="btn" data-pg="${p}">${p}</button>`).join("")
+  + '<span class="sep"></span><button class="btn" data-dev="phone">Phone</button><button class="btn" data-dev="desk">Desktop</button>';
+document.addEventListener("click", (ev) => {
+  const o = ev.target.closest(".opt"), p = ev.target.closest("[data-pg]"), v = ev.target.closest("[data-dev]");
+  if (o) { pick[o.dataset.k] = o.dataset.v; if (o.dataset.k === "graph" || o.dataset.k === "near") { pg = "Title page"; return load(); } paint(); }
+  if (p) { pg = p.dataset.pg; load(); }
+  if (v) { dev = v.dataset.dev; paint(); }
+});
+document.getElementById("rec").onclick = () => { pick = { ...REC }; paint(); };
+document.getElementById("now").onclick = () => { pick = { ...NOW }; paint(); };
+document.getElementById("copy").onclick = async () => {
+  const text = "Design: " + document.getElementById("code").textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+  document.getElementById("copied").textContent = "Copied. Paste it to Claude.";
+};
+load();
+</script>
+</body>
+</html>

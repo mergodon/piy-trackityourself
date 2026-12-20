@@ -11,7 +11,7 @@ index.html (Discover), overview.html, radar.html, tv/<slug>.html and movie/<slug
 watch list, drawn in the browser), data/list.json (what my.html and the filters read), sitemap.xml, robots.txt.
 Every page is full HTML, so a search engine sees every title without running a script.
 """
-import argparse, datetime as dt, html, json, os, shutil, sys
+import argparse, datetime as dt, hashlib, html, json, os, re, shutil, sys
 
 NAME = "Track It Yourself"
 TAGLINE = "Upcoming series and film release dates"
@@ -353,7 +353,7 @@ def overview(items, today, origin, hubs):
     body = f"""<h1 class="h1 solo">Overview</h1>
 <div class="overview">{''.join(rails)}</div>
 {browse(hubs)}"""
-    return page(f"New TV shows and movies: this week, streaming, premieres | {NAME}", "Trending titles, this week, next week, in theaters, new on "
+    return page(f"New TV shows and movies this week | {NAME}", "Trending titles, this week, next week, in theaters, new on "
                 "streaming, new series and new seasons: one row of posters each. US dates, free, no ads.", "/overview", body, origin)
 
 
@@ -470,7 +470,7 @@ def radar(items, today, origin):
 {EMPTY}
 <a class="totoday" href="#r-today">Today</a>
 <p class="pagenote">Every release from {fmt_long(first)} to {fmt_long(last)} on one timeline: what came out above, what is coming below. Updated every night.</p>"""
-    return page(f"TV and movie release calendar: past and upcoming dates | {NAME}", fit(f"Every new series, new season and film from {fmt_long(first)} "
+    return page(f"TV and movie release calendar | {NAME}", fit(f"Every new series, new season and film from {fmt_long(first)} "
                 f"to {fmt_long(last)} on one timeline, with US theater, streaming and premiere dates.", 158), "/radar", body, origin)
 
 
@@ -607,9 +607,27 @@ def hub_page(h, hubs, today, origin):
     return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, by_id[titles[0]]["poster"], ld=ld)
 
 
+# How a season comes out (TVmaze episode lists, tools/fetch.py season_facts). Words: the PIY writer, request #74.
+SEASON = {"all": "All {n} episodes on day one", "weekly": "{n} episodes, weekly on {weekday}s until {date}",
+          "weekly_nodate": "{n} episodes, weekly on {weekday}s", "weekly_first": "{k} on day one, then {weekday}s until {date}",
+          "weekly_first_nodate": "{k} on day one, then weekly on {weekday}s", "count": "{n} episodes", "count_date": "{n} episodes, the last on {date}"}
+
+
+def season_line(ev):
+    n, k, fin, wd = ev.get("episodes"), ev.get("first_day"), ev.get("finale"), ev.get("weekday")
+    date = f"{dt.date.fromisoformat(fin):%b %-d}" if fin else ""
+    if not n: return ""
+    if n == 1: return "One episode"
+    if ev.get("drop") == "all": case = "all"
+    elif ev.get("drop") == "weekly": case = ("weekly_first" if k else "weekly") + ("" if fin else "_nodate")
+    else: case = "count_date" if fin else "count"
+    return SEASON[case].format(n=n, k=k, weekday=wd, date=date)
+
+
 def title_page(t, items, origin, hubs=()):
     evs = "".join(f'<li><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_long(ev["date"])}</time>'
-                  f' <span class="cd" data-date="{ev["date"]}"></span></li>' for ev in t["events"])
+                  f' <span class="cd" data-date="{ev["date"]}"></span>'
+                  + (f'<small class="eps">{e(line)}</small>' if (line := season_line(ev)) else "") + '</li>' for ev in t["events"])
     facts = []
     if t["network"]: facts.append(("On", t["network"]))
     if t["genres"]: facts.append(("Genre", ", ".join(t["genres"])))
@@ -683,7 +701,9 @@ def title_page(t, items, origin, hubs=()):
     if t["kind"] == "movie": work["datePublished"] = first
     elif t["events"][0]["kind"] == "series": work["startDate"] = first
     if t["kind"] == "tv":
-        work["containsSeason"] = [{"@type": "TVSeason", "seasonNumber": ev.get("season") or 1, "startDate": ev["date"]} for ev in t["events"]]
+        work["containsSeason"] = [{"@type": "TVSeason", "seasonNumber": ev.get("season") or 1, "startDate": ev["date"]}
+                                  | ({"numberOfEpisodes": ev["episodes"]} if ev.get("episodes") else {})
+                                  | ({"endDate": ev["finale"]} if ev.get("finale") else {}) for ev in t["events"]]
     if t["imdb"]: work["sameAs"] = [f'https://www.imdb.com/title/{t["imdb"]}/']
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": "Radar", "item": origin.rstrip("/") + "/radar"},
@@ -729,11 +749,26 @@ def write(path, text):
     with open(path, "w") as f: f.write(text)
 
 
+# What changes every night without a change of the page's content: the trend (its section, chips, the Trend fact, the
+# sort key) and the JSON-LD. A moved date, new words, a new title in a list: a change.
+NOISE = re.compile(r'<section class="interest".*?</section>|<script type="application/ld\+json">.*?</script>|<b class="tr"[^>]*>.*?</b>'
+                   r'|data-score="[^"]*"|<dt>Trend</dt><dd>.*?</dd>|<a class="tophero".*?</a>', re.S)
+
+
+def changed(seen, url, html_text, today):
+    """The sitemap's lastmod: the day the page last changed, not the day of the build (Google stops reading a lastmod
+    that is always today). seen: {url: [hash, day]}, updated in place."""
+    h = hashlib.sha1(NOISE.sub("", html_text).encode()).hexdigest()[:16]
+    if seen.get(url, [None])[0] != h: seen[url] = [h, today]
+    return seen[url][1]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data"); ap.add_argument("out")
     ap.add_argument("--origin", default=os.environ.get("SIC_ORIGIN", "http://localhost"))
     ap.add_argument("--signals", help="tools/signals.py output; without it there is no Trending row")
+    ap.add_argument("--lastmod", help="a JSON file (var/data/lastmod.json): each sitemap URL's content hash and the day it last changed")
     ap.add_argument("--archive", help="tools/archive.py output: titles that left the calendar keep their page (not in the calendar)")
     a = ap.parse_args()
     d = json.load(open(a.data))
@@ -772,8 +807,12 @@ def main():
             | {"where": where(t), "events": t["events"]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
     urls = ["/", "/overview", "/radar", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
+    seen = json.load(open(a.lastmod)) if a.lastmod and os.path.exists(a.lastmod) else {}
+    mod = {u: changed(seen, u, open(f"{a.out}{u if u != '/' else '/index'}.html").read(), today.isoformat()) for u in urls}
+    if a.lastmod:
+        write(a.lastmod, json.dumps(seen, separators=(",", ":")))
     write(f"{a.out}/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-          + "".join(f"<url><loc>{e(a.origin.rstrip('/') + u)}</loc><lastmod>{today}</lastmod></url>\n" for u in urls) + "</urlset>\n")
+          + "".join(f"<url><loc>{e(a.origin.rstrip('/') + u)}</loc><lastmod>{mod[u]}</lastmod></url>\n" for u in urls) + "</urlset>\n")
     write(f"{a.out}/robots.txt", f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {a.origin.rstrip('/')}/sitemap.xml\n")
     print(f"built {a.out}: {len(hubs)} topic pages, {len(items) + len(old)} title pages ({len(old)} archived), data from {d['generated']}", file=sys.stderr)
 

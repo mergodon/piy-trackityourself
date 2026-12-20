@@ -4,7 +4,7 @@
   "description": "Track It Yourself: one calendar of new series and films (TVmaze + TMDB), a Cloudflare Worker",
   "license": "MIT",
   "scripts": {
-    "build": "python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --origin https://trackityourself.com",
+    "build": "python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --lastmod var/data/lastmod.json --origin https://trackityourself.com",
     "dev": "wrangler dev --ip 0.0.0.0 --port ${PORT:-11013}",
     "test": "playwright test"
   },

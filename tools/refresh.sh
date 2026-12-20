@@ -36,7 +36,7 @@ ls var/snapshots/*.json | sort | head -n -7 | xargs -r rm --   # keep the newest
 echo "3 signals ($SERP)"
 python3 -I tools/signals.py var/data/releases.json var/data/signals.json --serpapi "$SERP"
 echo "4 build"
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --lastmod var/data/lastmod.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
 python3 -I tools/brand_check.py   # our words against the PIY brand rules
 python3 -I tools/seo_check.py dist   # titles, descriptions, h1, canonical, JSON-LD, links, sitemap: a fault stops the release
 echo "5 test"
