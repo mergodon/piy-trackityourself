@@ -40,17 +40,20 @@ TMDB cache limit). A title that left the calendar keeps its page and its sitemap
 
 ## The views
 
-- `/` Discover, the opening page: every title of the last week and the next four months, the best trending first;
-  sort by date, and behind the Filter button: kind (series, films, my list), release (cinema, digital, new series, new
-  season), service, genre, view (posters or rows). Without a script it lists the same titles by date.
+- `/` Discover, the opening page: every title of the last week and the next four months. Order: Top (one list, the
+  best trending first; the default), Trend (the date groups, the best trending first inside each) or Date. Behind the
+  Filter button, as chips, several at once: kind (series, films), my list, release (cinema, digital, new series, new
+  season), service, genre; and the view (posters or rows). Without a script it lists the same titles by date.
 - `/overview`: one row of posters per topic (Trending now, this week, next week, in theaters, streaming, new series,
   new seasons, just out).
 - `/radar`: one timeline from 90 days back (`fetch.py --days-back 90`) to four months ahead, the past at the top; it
-  opens at Today, a strip of groups stays on top, a Today button comes back. The same filters.
+  opens at Today, a strip of groups stays on top, a Today button comes back. The same filters; order Trend (default)
+  or Date.
 - The search popup (the bar's search button, or "/"): every title, as you type, a typo or two forgiven (each word: its
   start, inside a word, or 1 edit, 2 for long words). `/?q=` opens it; the old `/search` is a 301 to `/`.
 
-The filters live in the address (`/?kind=movie&rel=cinema&svc=netflix&gen=drama&sort=date`), never in the browser,
+The filters live in the address (`/?kind=movie&rel=cinema,digital&svc=netflix,hulu&gen=drama&sort=trend`): OR inside
+one filter, AND between filters; never in the browser,
 so a reload, Back or a shared link shows the same list; a value the page does not know is ignored. Every poster shows
 its date and its trend rating (the interest score below, 0-100; no chip at 0).
 

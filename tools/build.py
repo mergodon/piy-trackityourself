@@ -311,25 +311,35 @@ def overview(items, today, origin, hubs):
                 "streaming, new series and new seasons: one row of posters each. US dates, free, no ads.", "/overview", body, origin)
 
 
-def seg(name, key, opts):
-    """A group of filter buttons: data-f is the filter, data-v its value ('' = the default)."""
-    bs = "".join(f'<button type="button" data-f="{key}" data-v="{v}" aria-pressed="{str(not v).lower()}">{label}</button>' for v, label in opts)
-    return f'<p class="lab">{name}</p><div class="seg" role="group" aria-label="{name}">{bs}</div>'
+def seg(name, key, opts, on):
+    """One choice of several (the order): data-f is the setting, data-v its value."""
+    bs = "".join(f'<button type="button" data-f="{key}" data-v="{v}" aria-pressed="{str(v == on).lower()}">{label}</button>' for v, label in opts)
+    return f'<div class="seg" role="group" aria-label="{name}">{bs}</div>'
 
 
-def filters(items, jump, sort):
-    """The panel behind the Filter button, on Discover and the Radar. The values live in the address (site/app.js)."""
+def chips(key, opts):
+    """Filter chips: each one on or off, several at once (data-m: a multi-select filter)."""
+    return "".join(f'<button type="button" class="chip" data-m="{key}" data-v="{v}" aria-pressed="false">{label}</button>' for v, label in opts)
+
+
+SORTS = {"top": ("top", "Top"), "trend": ("trend", "Trend"), "date": ("date", "Date")}
+
+
+def filters(items, jump, sorts):
+    """The panel behind the Filter button, on Discover and the Radar: the order and the view on one line, then the
+    filters as chips, several at once (Series + Films, Netflix + Hulu); service and genre open on a tap.
+    The values live in the address (site/app.js). sorts: the orders this page offers, its default first."""
     have = {sl for t in items for sl in svcs(t).split()}
-    svc = "".join(f'<option value="{sl}">{e(name)}</option>' for sl, name, _ in SERVICES if sl in have)
     gs = sorted({g for t in items for g in genres_of(t)})
-    gen = "".join(f'<option value="{slug(g)}">{e(g)}</option>' for g in gs)
-    return ((seg("Sort", "sort", (("", "Trend"), ("date", "Date"))) if sort else "") +
-            seg("Show", "kind", (("", "All"), ("tv", "Series"), ("movie", "Films"), ("mine", "&#9733; Mine"))) +
-            seg("Release", "rel", (("", "Any"), ("cinema", "Cinema"), ("digital", "Digital"), ("series", "New series"), ("season", "New season"))) +
-            f'<p class="lab">Service</p><select data-f="svc" aria-label="Service"><option value="">Any service</option>{svc}</select>' +
-            f'<p class="lab">Genre</p><select data-f="gen" aria-label="Genre"><option value="">Any genre</option>{gen}</select>' +
-            f'<p class="lab">View</p>{VIEW}' +
-            f'<div class="jumpbox"><p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav></div>' +
+    group = lambda name, body, n="": f'<div class="fgroup"><p class="lab">{name}</p><div class="chips-in">{body}</div></div>'
+    fold = lambda key, name, body: (f'<details class="fgroup fold" data-fold="{key}"><summary class="lab">{name} <b data-count="{key}"></b></summary>'
+                                    f'<div class="chips-in">{body}</div></details>')
+    return (f'<div class="frow"><p class="lab">Order</p>{seg("Order", "sort", [SORTS[k] for k in sorts], sorts[0])}{VIEW}</div>' +
+            group("Show", chips("kind", (("tv", "Series"), ("movie", "Films"))) + '<button type="button" class="chip mine" data-m="mine" data-v="1" aria-pressed="false">&#9733; Mine</button>') +
+            group("Release", chips("rel", (("cinema", "Cinema"), ("digital", "Digital"), ("series", "New series"), ("season", "New season")))) +
+            fold("svc", "Service", chips("svc", [(sl, e(name)) for sl, name, _ in SERVICES if sl in have])) +
+            fold("gen", "Genre", chips("gen", [(slug(g), e(g)) for g in gs])) +
+            (f'<details class="fgroup fold jumpbox"><summary class="lab">Go to</summary><nav class="jump" aria-label="Go to">{"".join(jump)}</nav></details>' if jump else "") +
             '<p class="panelfoot"><button type="button" class="reset" data-reset>Clear all</button><button type="button" class="done" data-done>Show <span data-n></span></button></p>')
 
 
@@ -338,14 +348,14 @@ EMPTY = """<p class="empty" hidden>Your list is empty. Tap the star on a title t
 
 
 def discover(items, today, origin, hubs):
-    """/ (the opening page): every title of the last week and the next four months, the best trending first.
-    Sort by date, filters behind one Filter button. Without a script: the same titles, by date (what a search engine reads)."""
+    """/ (the opening page): every title of the last week and the next four months. Order: Top (one list, the best
+    trending first), Trend (the date groups, the best trending first in each) or Date; filters behind one Filter button. Without a script: the same titles, by date (what a search engine reads)."""
     evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
     parts, jump = groups(evs, today, promo=False)
     body = f"""<h1 class="sr">{TAGLINE}</h1>
-{tools('<p class="h1" aria-hidden="true">Discover</p>', filters(items, jump, True))}
+{tools('<p class="h1" aria-hidden="true">Discover</p>', filters(items, jump, ("top", "trend", "date")))}
 <p class="chips" data-chips hidden></p>
-<div class="cal grid" data-sort="trend">{''.join(parts)}</div>
+<div class="cal grid" data-sort="top">{''.join(parts)}</div>
 {EMPTY}
 {browse(hubs)}"""
     return page(f"Upcoming series and film release dates | {NAME}", "New series, season premieres and film releases for the next four months in "
@@ -389,10 +399,10 @@ def radar(items, today, origin):
         jump.append(f'<a href="#r-{slug(h)}"{" class=today" if h == "Today" else ""}>{e(h)}</a>')
     first, last = evs[0][1]["date"], evs[-1][1]["date"]
     body = f"""<h1 class="sr">Release radar: past and upcoming series and films</h1>
-{tools('<p class="h1" aria-hidden="true">Radar</p>', filters(items, [], False))}
+{tools('<p class="h1" aria-hidden="true">Radar</p>', filters(items, [], ("trend", "date")))}
 <nav class="rdjump" aria-label="Go to">{"".join(jump)}</nav>
 <p class="chips" data-chips hidden></p>
-<div class="cal grid radar">{''.join(parts)}</div>
+<div class="cal grid radar" data-sort="trend">{''.join(parts)}</div>
 {EMPTY}
 <a class="totoday" href="#r-today">Today</a>
 <p class="pagenote">Every release from {fmt_long(first)} to {fmt_long(last)} on one timeline: what came out above, what is coming below. Updated every night.</p>"""

@@ -272,3 +272,19 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .totoday{position:fixed;right:16px;bottom:20px;z-index:7;padding:10px 18px;border-radius:999px;background:var(--accent);color:#fff;font-weight:800;text-decoration:none;box-shadow:0 6px 18px rgba(10,13,22,.3);opacity:0;pointer-events:none;transition:opacity .2s}
 .totoday.show{opacity:1;pointer-events:auto}
 .finder input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}   /* one × only: ours closes the popup */
+
+/* The filter panel: one line each, a label on the left, chips that wrap; several chips can be on at once */
+.panel .frow,.panel .fgroup{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.panel .frow .lab,.panel .fgroup .lab{flex:none;width:74px;margin:0}
+.panel .frow .seg+.seg{margin-left:auto}
+.panel .chips-in{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.chip{min-height:36px;padding:4px 12px;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:700;font-size:14px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.mine[aria-pressed="true"]{background:var(--accent);border-color:var(--accent)}
+.panel details.fold{display:block}
+.panel details.fold summary{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;cursor:pointer;list-style:none}
+.panel details.fold summary::-webkit-details-marker{display:none}
+.panel details.fold summary:after{content:"+";margin-left:auto;font-size:20px;color:var(--mute)}
+.panel details.fold[open] summary:after{content:"\2212"}
+.panel details.fold summary b:not(:empty){display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;letter-spacing:0}
+.panel details.fold .chips-in,.panel details.fold .jump{padding:6px 0 4px}

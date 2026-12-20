@@ -64,7 +64,7 @@
     on ? watch.add(id) : watch.delete(id);
     ls.set("sic-watch", [...watch]);
     paint();
-    if (filtering && st.kind === "mine") filter();
+    if (filtering && st.mine.size) filter();
     const r = await post("/api/watch", { id, voter, on });
     if (r) showCount(id, r.count);
   });
@@ -100,15 +100,17 @@
   // a reload or a shared link shows the same list, and a new visit starts with everything.
   try { localStorage.removeItem("sic-filter"); } catch { /* an old key: the filter is in the address now */ }
   const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
-  const KEYS = ["sort", "kind", "rel", "svc", "gen"];
-  const st = { sort: "", kind: "", rel: "", svc: "", gen: "" };
-  // The known values of each filter, and their names, from the page itself: a value from the address must be one of them.
+  // st.sort: one of the page's orders (data-sort on .cal is its default). The rest are sets: several values at once,
+  // OR inside one filter (Series or Films), AND between filters (Films on Netflix). "Mine" narrows any of them.
+  const MULTI = ["kind", "mine", "rel", "svc", "gen"];
+  const st = { sort: "", ...Object.fromEntries(MULTI.map((k) => [k, new Set()])) };
+  // The known values of each setting, and their names, from the page itself: a value from the address must be one of them.
   const known = {};
-  document.querySelectorAll("button[data-f], select[data-f] option").forEach((el) => {
-    const k = el.dataset.f || el.parentElement.dataset.f, v = el.dataset.v ?? el.value;
-    (known[k] ||= new Map()).set(v, el.textContent.replace("\u2605", "").trim());
+  document.querySelectorAll("button[data-f], button[data-m]").forEach((el) => {
+    (known[el.dataset.f || el.dataset.m] ||= new Map()).set(el.dataset.v, el.textContent.replace("\u2605", "").trim());
   });
-  let ranked = null;   // the "by trend" list: made at the first use, one row per title, the highest rating first
+  const def = cal?.dataset.sort || "date";
+  let ranked = null;   // Top: one list, made at the first use, one row per title, the highest rating first
   const byTrend = () => {
     if (ranked) return ranked;
     const seen = new Set(), rows = [];
@@ -121,20 +123,30 @@
     countdown(ranked); paint();
     return ranked;
   };
+  // Trend or Date inside each group: the rows move, the groups stay in time order. data-i keeps the date order.
+  cal?.querySelectorAll("section .list").forEach((ul) => ul.querySelectorAll(":scope > li.row").forEach((li, i) => { li.dataset.i = i; }));
+  const reorder = (by) => cal.querySelectorAll("section:not(.ranked) .list").forEach((ul) => {
+    const rows = [...ul.querySelectorAll(":scope > li.row")];
+    rows.sort(by === "trend" ? (x, y) => (+y.dataset.score) - (+x.dataset.score) || x.dataset.i - y.dataset.i : (x, y) => x.dataset.i - y.dataset.i);
+    rows.forEach((li, i) => { ul.append(li); if (ul.closest(".past")) li.classList.toggle("more", i >= 5); });   // "Just out": its first five
+  });
+  let order = null;
   const apply = (push) => {
-    const trend = cal.dataset.sort === "trend" && st.sort !== "date";
-    if (trend) byTrend();
-    const filtered = !!(st.kind || st.rel || st.svc || st.gen);
+    const by = st.sort || def;
+    if (by === "top") byTrend();
+    if (by !== "top" && by !== order) reorder(by);
+    order = by;
+    const has = (k, v) => !st[k].size || v.split(" ").some((x) => st[k].has(x));
+    const filtered = MULTI.some((k) => st[k].size);
     let total = 0;
     const ids = new Set();
     cal.querySelectorAll("section").forEach((s) => {
       const isRanked = s.classList.contains("ranked");
-      if (isRanked !== trend) { s.hidden = true; return; }
+      if (isRanked !== (by === "top")) { s.hidden = true; return; }
       let n = 0;
       s.querySelectorAll("li.row").forEach((li) => {
         const d = li.dataset;
-        const show = (!st.kind || (st.kind === "mine" ? watch.has(d.id) : d.kind === st.kind))
-          && (!st.rel || d.ev === st.rel) && (!st.svc || d.svc.split(" ").includes(st.svc)) && (!st.gen || d.gen.split(" ").includes(st.gen));
+        const show = (!st.mine.size || watch.has(d.id)) && has("kind", d.kind) && has("rel", d.ev) && has("svc", d.svc) && has("gen", d.gen);
         li.hidden = !show; n += show;
         if (show) ids.add(d.id);
       });
@@ -144,47 +156,53 @@
       if (c) { c.dataset.all ??= c.textContent; c.textContent = filtered || isRanked ? n : c.dataset.all; }
     });
     // The panel and the button say what is on.
-    document.querySelectorAll("button[data-f]").forEach((b) => b.setAttribute("aria-pressed", String(st[b.dataset.f] === b.dataset.v)));
-    document.querySelectorAll("select[data-f]").forEach((sel) => { sel.value = st[sel.dataset.f]; });
+    document.querySelectorAll("button[data-f]").forEach((b) => b.setAttribute("aria-pressed", String(by === b.dataset.v)));
+    document.querySelectorAll("button[data-m]").forEach((b) => b.setAttribute("aria-pressed", String(st[b.dataset.m].has(b.dataset.v))));
+    document.querySelectorAll("[data-count]").forEach((el) => { el.textContent = st[el.dataset.count]?.size || ""; });
     document.querySelectorAll(".jump a, .rdjump a").forEach((a) => { a.hidden = !!document.getElementById(a.hash.slice(1))?.hidden; });
-    const jb = document.querySelector(".jumpbox"); if (jb) jb.hidden = trend;
-    const on = KEYS.filter((k) => st[k]);
+    const jb = document.querySelector(".jumpbox"); if (jb) jb.hidden = by === "top";
+    const on = MULTI.flatMap((k) => [...st[k]].map((v) => [k, v]));
     const tag = document.querySelector(".filterbtn [data-active]"); if (tag) tag.textContent = on.length ? String(on.length) : "";
     const nEl = document.querySelector("[data-n]"); if (nEl) nEl.textContent = `${ids.size} ${ids.size === 1 ? "title" : "titles"}`;
-    const chips = document.querySelector("[data-chips]");
-    if (chips) {
-      chips.hidden = !on.length;
-      chips.replaceChildren(...on.map((k) => {
-        const label = known[k].get(st[k]), b = document.createElement("button"), x = document.createElement("span");
-        b.type = "button"; b.dataset.unset = k; b.setAttribute("aria-label", `Remove ${label}`); b.textContent = `${label} `;
+    const row = document.querySelector("[data-chips]");
+    if (row) {
+      row.hidden = !on.length;
+      row.replaceChildren(...on.map(([k, v]) => {
+        const label = known[k].get(v), b = document.createElement("button"), x = document.createElement("span");
+        b.type = "button"; b.dataset.unset = k; b.dataset.v = v; b.setAttribute("aria-label", `Remove ${label}`); b.textContent = `${label} `;
         x.setAttribute("aria-hidden", "true"); x.textContent = "\u00d7"; b.append(x);
         return b;
       }));
     }
     const empty = document.querySelector(".empty"), nohit = document.querySelector(".nohit");
-    const mineEmpty = st.kind === "mine" && !watch.size;
+    const mineEmpty = st.mine.size > 0 && !watch.size;
     if (empty) empty.hidden = !mineEmpty;
     if (nohit) nohit.hidden = total > 0 || mineEmpty;
     // The address keeps the state: Back works, a link can be shared.
     const u = new URLSearchParams(), q = new URLSearchParams(location.search).get("q");
     if (q) u.set("q", q);   // a search link (/?q=) keeps its query: the popup shows it
-    on.forEach((k) => u.set(k, st[k]));
-    const url = location.pathname + (u.toString() ? "?" + u : "") + location.hash;
+    if (st.sort && st.sort !== def) u.set("sort", st.sort);
+    MULTI.forEach((k) => { if (st[k].size) u.set(k, [...st[k]].join(",")); });
+    const url = location.pathname + (u.toString() ? "?" + u.toString().replace(/%2C/g, ",") : "") + location.hash;
     if (url !== location.pathname + location.search + location.hash) history[push ? "pushState" : "replaceState"](null, "", url);
   };
   const filter = () => apply(false);
   const filtering = !!(cal && document.querySelector("[data-done]"));
   if (filtering) {
     const read = () => {
-      const u = new URLSearchParams(location.search);
-      KEYS.forEach((k) => { const v = u.get(k) || ""; st[k] = known[k]?.has(v) ? v : ""; });   // an unknown value: ignored
+      const u = new URLSearchParams(location.search), sort = u.get("sort") || "";
+      st.sort = known.sort?.has(sort) ? sort : "";
+      MULTI.forEach((k) => { st[k] = new Set((u.get(k) || "").split(",").filter((v) => known[k]?.has(v))); });   // an unknown value: ignored
+      document.querySelectorAll("details[data-fold]").forEach((d) => { if (st[d.dataset.fold].size) d.open = true; });
     };
     read();
-    document.querySelectorAll("button[data-f]").forEach((b) => b.addEventListener("click", () => { st[b.dataset.f] = b.dataset.v; apply(true); }));
-    document.querySelectorAll("select[data-f]").forEach((sel) => sel.addEventListener("change", () => { st[sel.dataset.f] = sel.value; apply(true); }));
-    document.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", () => { KEYS.forEach((k) => { st[k] = ""; }); apply(true); }));
+    document.querySelectorAll("button[data-f]").forEach((b) => b.addEventListener("click", () => { st.sort = b.dataset.v; apply(true); }));
+    document.querySelectorAll("button[data-m]").forEach((b) => b.addEventListener("click", () => {
+      const set = st[b.dataset.m]; set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); apply(true);
+    }));
+    document.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", () => { MULTI.forEach((k) => st[k].clear()); apply(true); }));
     document.querySelector("[data-chips]")?.addEventListener("click", (ev) => {
-      const b = ev.target.closest("[data-unset]"); if (b) { st[b.dataset.unset] = ""; apply(true); }
+      const b = ev.target.closest("[data-unset]"); if (b) { st[b.dataset.unset].delete(b.dataset.v); apply(true); }
     });
     addEventListener("popstate", () => { read(); apply(false); });
     apply(false);
