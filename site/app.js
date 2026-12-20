@@ -79,11 +79,28 @@
 
   // The Filter button opens the filters; "Show", a jump or Escape closes them.
   const fb = document.querySelector(".filterbtn"), panel = document.getElementById("panel");
-  const open = (o) => { if (!fb || !panel) return; panel.hidden = !o; fb.setAttribute("aria-expanded", String(o)); };
+  // home: where "Show" and a filter that empties the view go. Discover: the top. The Radar sets its own below: Today.
+  let home = () => scrollTo(0, 0);
+  // The open panel fits between the sticky tools and the bottom of the screen (a phone: above the bar of links there),
+  // so its foot with "Show" is always in view; the rest of the panel scrolls inside it.
+  const fitPanel = () => {
+    if (!panel || panel.hidden) return;
+    const nav = document.querySelector(".bar nav"), fixed = nav && getComputedStyle(nav).position === "fixed";
+    const floor = fixed ? nav.getBoundingClientRect().top : innerHeight;
+    const tools = panel.closest(".tools");   // sticky: where its top stops, not where it is now (a scroll can be under way)
+    const top = parseFloat(getComputedStyle(tools).top) || 0;
+    panel.style.maxHeight = `${Math.max(160, floor - top - panel.offsetTop - 8)}px`;
+  };
+  const open = (o) => {
+    if (!fb || !panel) return;
+    panel.hidden = !o; fb.setAttribute("aria-expanded", String(o));
+    dispatchEvent(new Event("resize"));   // the tools changed height: the Radar's month strip moves under them
+  };
+  addEventListener("resize", fitPanel);
   if (fb && panel) {
     fb.addEventListener("click", () => open(panel.hidden));
     panel.querySelectorAll("a[href^='#']").forEach((a) => a.addEventListener("click", () => open(false)));
-    panel.querySelector("[data-done]")?.addEventListener("click", () => { open(false); scrollTo(0, 0); });
+    panel.querySelector("[data-done]")?.addEventListener("click", () => { open(false); home(); });
     document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !panel.hidden) { open(false); fb.focus(); } });
   }
 
@@ -166,12 +183,14 @@
     document.querySelectorAll(".jump a, .rdjump a").forEach((a) => { a.hidden = !!document.getElementById(a.hash.slice(1))?.hidden; });
     const jb = document.querySelector(".jumpbox"); if (jb) jb.hidden = by === "top";
     const on = MULTI.flatMap((k) => [...st[k]].map((v) => [k, v]));
+    // A chip for each filter that is on, except the quick ones: their own button already shows it pressed.
+    const chips = on.filter(([k, v]) => !document.querySelector(`.quick button[data-m="${k}"][data-v="${CSS.escape(v)}"]`));
     const tag = document.querySelector(".filterbtn [data-active]"); if (tag) tag.textContent = on.length ? String(on.length) : "";
     const nEl = document.querySelector("[data-n]"); if (nEl) nEl.textContent = `${ids.size} ${ids.size === 1 ? "title" : "titles"}`;
     const row = document.querySelector("[data-chips]");
     if (row) {
-      row.hidden = !on.length;
-      row.replaceChildren(...on.map(([k, v]) => {
+      row.hidden = !chips.length;
+      row.replaceChildren(...chips.map(([k, v]) => {
         const label = known[k].get(v), b = document.createElement("button"), x = document.createElement("span");
         b.type = "button"; b.dataset.unset = k; b.dataset.v = v; b.setAttribute("aria-label", `Remove ${label}`); b.textContent = `${label} `;
         x.setAttribute("aria-hidden", "true"); x.textContent = "\u00d7"; b.append(x);
@@ -187,8 +206,22 @@
     if (q) u.set("q", q);   // a search link (/?q=) keeps its query: the popup shows it
     if (st.sort && st.sort !== def) u.set("sort", st.sort);
     MULTI.forEach((k) => { if (st[k].size) u.set(k, [...st[k]].join(",")); });
+    dispatchEvent(new Event("resize"));   // the chips row changed the tools' height: the Radar's month strip follows
     const url = location.pathname + (u.toString() ? "?" + u.toString().replace(/%2C/g, ",") : "") + location.hash;
     if (url !== location.pathname + location.search + location.hash) history[push ? "pushState" : "replaceState"](null, "", url);
+  };
+  // A filter tap keeps the rows you look at where they are: the rows above them come and go, the page must not jump.
+  // The first row or group heading in view that the filter keeps stays still; none kept: home. The browser's own scroll anchoring is off meanwhile, so it does not move it twice.
+  const keep = (fn) => {
+    const line = (document.querySelector(".tools")?.getBoundingClientRect().bottom || 0) + (document.querySelector(".rdjump")?.offsetHeight || 0);
+    const seen = [...cal.querySelectorAll("section > h2, li.row")].filter((li) => li.offsetParent)   // a heading counts: Today stays
+      .map((li) => [li, li.getBoundingClientRect().top]).filter(([li, y]) => y + li.offsetHeight > line && y < innerHeight);
+    const html = document.documentElement;
+    html.style.overflowAnchor = "none";
+    fn();
+    const [a, y] = seen.find(([li]) => li.offsetParent) || [];   // the first row in view that the filter keeps
+    if (a) scrollBy(0, a.getBoundingClientRect().top - y); else home();
+    requestAnimationFrame(() => { html.style.overflowAnchor = ""; });
   };
   const filter = () => apply(false);
   const filtering = !!(cal && document.querySelector("[data-done]"));
@@ -200,13 +233,13 @@
       document.querySelectorAll("details[data-fold]").forEach((d) => { if (st[d.dataset.fold].size) d.open = true; });
     };
     read();
-    document.querySelectorAll("button[data-f]").forEach((b) => b.addEventListener("click", () => { st.sort = b.dataset.v; apply(true); }));
-    document.querySelectorAll("button[data-m]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("button[data-f]").forEach((b) => b.addEventListener("click", () => keep(() => { st.sort = b.dataset.v; apply(true); })));
+    document.querySelectorAll("button[data-m]").forEach((b) => b.addEventListener("click", () => keep(() => {
       const set = st[b.dataset.m]; set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); apply(true);
-    }));
-    document.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", () => { MULTI.forEach((k) => st[k].clear()); apply(true); }));
+    })));
+    document.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", () => keep(() => { MULTI.forEach((k) => st[k].clear()); apply(true); })));
     document.querySelector("[data-chips]")?.addEventListener("click", (ev) => {
-      const b = ev.target.closest("[data-unset]"); if (b) { st[b.dataset.unset].delete(b.dataset.v); apply(true); }
+      const b = ev.target.closest("[data-unset]"); if (b) keep(() => { st[b.dataset.unset].delete(b.dataset.v); apply(true); });
     });
     addEventListener("popstate", () => { read(); apply(false); });
     apply(false);
@@ -223,6 +256,7 @@
     const go = (smooth) => scrollTo({ top: Math.max(0, now.getBoundingClientRect().top + scrollY - top()), behavior: smooth ? "smooth" : "auto" });
     const place = () => { if (strip) strip.style.top = `${above()}px`; };   // right under the tools, whatever their height
     place(); addEventListener("resize", place);
+    home = () => go(false);
     if (!location.hash) requestAnimationFrame(() => go(false));
     toToday?.addEventListener("click", (ev) => { ev.preventDefault(); go(true); });
     const mark = () => {

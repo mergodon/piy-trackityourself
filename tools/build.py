@@ -279,11 +279,12 @@ FILTER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12
 
 def tools(lead, panel, quick=""):
     """The one sticky row (the search or the page's name, then the Filter button), the most used filters always in view
-    (quick: the same chips as the panel's, one state), and the rest behind the Filter button."""
+    (quick: the same chips as the panel's, one state), the filters that are on (a chip each, tap to remove: sticky too, so
+    they stay in view on the Radar, which opens far down the page), and the rest behind the Filter button."""
     q = f'<div class="quick" role="group" aria-label="Quick filters">{quick}</div>' if quick else ""
     return f"""<div class="tools">
   <div class="toolrow">{lead}<button type="button" class="filterbtn" aria-expanded="false" aria-controls="panel">{FILTER_ICON}Filter<b data-active></b></button></div>
-  {q}<div class="panel" id="panel" hidden>{panel}</div>
+  {q}<p class="chips" data-chips hidden></p><div class="panel" id="panel" hidden>{panel}</div>
 </div>"""
 
 
@@ -390,7 +391,6 @@ def discover(items, today, origin, hubs):
     body = f"""<h1 class="sr">{TAGLINE}</h1>
 {top_hero(items, today)}
 {tools('<p class="h1" aria-hidden="true">Discover</p>', filters(items, jump, ("top", "trend", "date")), QUICK)}
-<p class="chips" data-chips hidden></p>
 <div class="cal grid" data-sort="top">{''.join(parts)}</div>
 {EMPTY}
 {browse(hubs)}"""
@@ -437,7 +437,6 @@ def radar(items, today, origin):
     body = f"""<h1 class="sr">Release radar: past and upcoming series and films</h1>
 {tools('<p class="h1" aria-hidden="true">Radar</p>', filters(items, [], ("trend", "date")), QUICK)}
 <nav class="rdjump" aria-label="Go to">{"".join(jump)}</nav>
-<p class="chips" data-chips hidden></p>
 <div class="cal grid radar" data-sort="trend">{''.join(parts)}</div>
 {EMPTY}
 <a class="totoday" href="#r-today">Today</a>

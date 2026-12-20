@@ -44,9 +44,13 @@ test("discover: the opening page, Top; multi-select filters in the address, Tren
   await expect.poll(() => shown(tv)).toBe(0);
   const evs = new Set(await page.locator("li.row:visible").evaluateAll((ls) => ls.map((l) => l.dataset.ev)));
   expect([...evs].sort()).toEqual(["cinema", "digital"]);
-  await expect(page.locator("[data-chips] button")).toHaveCount(3);
+  await expect(page.locator("[data-chips]")).toBeHidden();   // all three are quick filters: pressed there, no chip twice
   await page.click('[data-m="rel"][data-v="digital"]');   // off again
-  await expect(page.locator("[data-chips] button")).toHaveCount(2);
+  await page.click('details[data-fold="svc"] summary');
+  await page.click('#panel [data-m="svc"][data-v="netflix"]');
+  await expect(page.locator("[data-chips] button")).toHaveText(["Netflix ×"]);   // a filter from the panel: a chip
+  await page.locator('[data-chips] [data-unset="svc"]').click();
+  await expect(page.locator("[data-chips]")).toBeHidden();
   // Trend: the date groups stay, the best trending first inside each
   await page.click('[data-f="sort"][data-v="trend"]');
   await expect(page.locator("#by-trend")).toBeHidden();
@@ -68,9 +72,9 @@ test("discover: the opening page, Top; multi-select filters in the address, Tren
   await page.reload();   // the address keeps it all
   await expect(page.locator("#by-trend")).toBeVisible();
   await expect.poll(() => shown(tv)).toBe(0);
-  await page.locator('[data-chips] [data-unset="kind"]').click();
+  await page.locator('.quick [data-m="kind"][data-v="movie"]').click();
   await expect.poll(() => shown(tv)).toBe(0);   // still "In theaters": films only
-  await page.locator('[data-chips] [data-unset="rel"]').click();
+  await page.locator('.quick [data-m="rel"][data-v="cinema"]').click();
   await expect.poll(() => shown(tv)).toBeGreaterThan(30);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -481,6 +485,45 @@ test("a title page: 'Also coming that week' is only that week, Monday to Sunday"
   const own = await page.locator(".events time").first().getAttribute("datetime");
   const monday = (d) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
   for (const d of await page.locator(".near .dt").evaluateAll((ls) => ls.map((l) => l.dataset.date))) expect(monday(d)).toBe(monday(own));
+});
+
+test("radar: a filter tap, Show and a chip keep the page still; the month strip stays under the open panel", async ({ page }) => {
+  await page.goto("/radar");
+  await page.waitForTimeout(500);
+  // Today's place under the sticky stack (the strip, the tools with the chips of the filters that are on, the month strip)
+  const today = () => page.evaluate(() => Math.round(document.querySelector(".radar .now").getBoundingClientRect().top - document.querySelector(".rdjump").getBoundingClientRect().bottom));
+  const at = await today();
+  const abs = () => page.locator(".radar .now").evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await page.locator(".filterbtn").click();
+  const open = await abs();   // the panel is open: Today stays where it is on the screen
+  const below = await page.evaluate(() => Math.round(document.querySelector(".rdjump").getBoundingClientRect().top - document.querySelector(".tools").getBoundingClientRect().bottom));
+  expect(Math.abs(below)).toBeLessThanOrEqual(1);
+  for (const v of ["tv", "movie"]) {
+    await page.locator(`#panel button[data-m="kind"][data-v="${v}"]`).click();
+    expect(Math.abs((await abs()) - open)).toBeLessThanOrEqual(2);
+  }
+  await page.click('details[data-fold="svc"] summary');
+  await page.locator('#panel [data-m="svc"][data-v="netflix"]').click();
+  // (Films on Netflix alone: too few rows below Today to scroll it up to the strip; Series and Films on Netflix: enough)
+  // "Show" is in view and on top (not under the phone's bar of links), the Service list open or not
+  expect(await page.locator("[data-done]").evaluate((b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-done]") === b; })).toBe(true);
+  await page.locator("[data-done]").click({ timeout: 2000 });   // "Show": back to Today, never the top of the past
+  expect(Math.abs((await today()) - at)).toBeLessThanOrEqual(2);
+  await expect(page.locator("[data-chips]")).toBeInViewport();   // the filters that are on: in view at Today
+  const still = await abs();   // the last chip goes, the tools get shorter: Today stays where it is on the screen
+  await page.locator("[data-chips] button").first().click();
+  expect(Math.abs((await abs()) - still)).toBeLessThanOrEqual(2);
+});
+
+test("discover: a quick filter tap far down the list keeps the row in view where it was", async ({ page }) => {
+  await page.goto("/");
+  const rows = page.locator("#by-trend li.row");
+  const row = rows.nth(30);
+  await row.scrollIntoViewIfNeeded();
+  const kind = await row.getAttribute("data-kind");
+  const y = await row.evaluate((el) => el.getBoundingClientRect().top);
+  await page.locator(`.quick button[data-m="kind"][data-v="${kind}"]`).click();
+  expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - y)).toBeLessThanOrEqual(2);
 });
 
 test("design (mate's picks): the face logo, 2 posters a row on a phone, the date alone on the poster, the links at the bottom", async ({ page }, info) => {
