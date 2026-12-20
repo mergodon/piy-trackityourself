@@ -182,6 +182,26 @@ def short_label(ev):
     return {"series": "New", "cinema": "Cinema", "digital": "Digital"}.get(ev["kind"]) or (f'S{ev["season"]}' if ev.get("season") else "Season")
 
 
+def key_event(t):
+    """The date a search is about: the next one to come, else the last one (a film out in cinemas: its digital date)."""
+    up = [ev for ev in t["events"] if ev["date"] >= TODAY[0].isoformat()]
+    return min(up, key=lambda ev: ev["date"]) if up else max(t["events"], key=lambda ev: ev["date"])
+
+
+def search_name(t, ev):
+    """The title as people search for it: "Show Season 2", "Film (2026)"; a series and a film with one name: "(series)"."""
+    if t["kind"] == "movie":
+        return f'{t["title"]} ({min(x["date"] for x in t["events"])[:4]})'
+    name = f'{t["title"]} (series)' if norm_title(t["title"]) in TWINS else t["title"]
+    return f'{name} Season {ev["season"]}' if ev["kind"] == "season" and ev.get("season") else name
+
+
+def thin(t):
+    """A title with no Wikipedia article and no trend: little to read, few searches. Its page stays, out of the search index."""
+    g = SIG.get(t["id"], {})
+    return not g.get("article") and not g.get("score")
+
+
 def score(t):
     """The trend rating, 0-100 (tools/signals.py), or None."""
     v = SIG.get(t["id"], {}).get("score")
@@ -315,7 +335,7 @@ def overview(items, today, origin, hubs):
     body = f"""<h1 class="h1 solo">Overview</h1>
 <div class="overview">{''.join(rails)}</div>
 {browse(hubs)}"""
-    return page(f"Overview: new series and films by topic | {NAME}", "Trending titles, this week, next week, in theaters, new on "
+    return page(f"New TV shows and movies: this week, streaming, premieres | {NAME}", "Trending titles, this week, next week, in theaters, new on "
                 "streaming, new series and new seasons: one row of posters each. US dates, free, no ads.", "/overview", body, origin)
 
 
@@ -418,7 +438,7 @@ def radar(items, today, origin):
 {EMPTY}
 <a class="totoday" href="#r-today">Today</a>
 <p class="pagenote">Every release from {fmt_long(first)} to {fmt_long(last)} on one timeline: what came out above, what is coming below. Updated every night.</p>"""
-    return page(f"Release radar: past and coming releases | {NAME}", fit(f"Every new series, new season and film from {fmt_long(first)} "
+    return page(f"TV and movie release calendar: past and upcoming dates | {NAME}", fit(f"Every new series, new season and film from {fmt_long(first)} "
                 f"to {fmt_long(last)} on one timeline, with US cinema, streaming and premiere dates.", 158), "/radar", body, origin)
 
 
@@ -479,9 +499,22 @@ def hub_list(items, today):
                        lead=f"Every new series, new season and film in the US in {m:%B %Y}, day by day.",
                        pick=lambda t, ev, m=m: ev["date"][:7] == f"{m:%Y-%m}", group="month"))
     for sl, name, names in SERVICES:
-        hs.append(dict(kind="service", path=f"/streaming/{sl}", short=name, h1=f"New on {name}",
+        hs.append(dict(kind="service", path=f"/streaming/{sl}", short=name, h1=f"New on {name} this week & coming soon",
                        lead=f"New series, new seasons and films coming to {name} in the US, and the ones that came out in the last week.",
                        pick=lambda t, ev, names=names: on_service(t, names)))
+        for k in range(5):   # "new on netflix january 2027": a page only for a month with enough titles (HUB_MIN)
+            m = (first + dt.timedelta(32 * k)).replace(day=1)
+            hs.append(dict(kind="service", path=f"/streaming/{sl}/{m:%B-%Y}".lower(), short=f"{name} {m:%B}", h1=f"New on {name} in {m:%B %Y}",
+                           lead=f"Every new series, new season and film coming to {name} in the US in {m:%B %Y}, day by day.",
+                           pick=lambda t, ev, names=names, m=m: ev["date"][:7] == f"{m:%Y-%m}" and on_service(t, names), group="month"))
+    for y in sorted({ev["date"][:4] for t in items for ev in t["events"] if ev["date"] >= today.isoformat()}):
+        if int(y) == today.year and today.month > 10: continue   # this year's last weeks: the month pages cover them
+        hs.append(dict(kind="year", path=f"/movies/{y}", short=f"Movies {y}", h1=f"Upcoming movies {y}",
+                       lead=f"Films coming out in {y}: US cinema dates and the dates they come to streaming, rent and buy.",
+                       pick=lambda t, ev, y=y: t["kind"] == "movie" and ev["date"][:4] == y))
+        hs.append(dict(kind="year", path=f"/series/{y}", short=f"TV premieres {y}", h1=f"TV premiere dates {y}",
+                       lead=f"New series and new seasons that start in {y}, with their US premiere dates.",
+                       pick=lambda t, ev, y=y: t["kind"] == "tv" and ev["date"][:4] == y))
     gs = sorted({g for t in items for g in genres_of(t)})
     for g in gs:
         hs.append(dict(kind="genre", path=f"/genre/{slug(g)}", short=g, h1=f"Upcoming {g.lower()} series and movies",
@@ -495,7 +528,7 @@ def hub_list(items, today):
     return out
 
 
-KIND_NAME = {"intent": "Popular", "month": "By month", "service": "By streaming service", "genre": "By genre"}
+KIND_NAME = {"intent": "Popular", "month": "By month", "year": "By year", "service": "By streaming service", "genre": "By genre"}
 
 
 def browse(hubs, here=None):
@@ -579,12 +612,14 @@ def title_page(t, items, origin, hubs=()):
     dl = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts)
     news = "".join(f'<li><a href="{e(n["link"])}" rel="noopener nofollow">{e(n["title"])}</a> <small>{e(n["source"])}'
                    f'{", " + fmt_day(n["date"][:10]) if n.get("date") else ""}</small></li>' for n in g.get("news", []))
-    label = t["events"][0]["label"]
+    kev = key_event(t)
+    label, sname = kev["label"], search_name(t, kev)
+    h1 = sname if t["kind"] == "tv" else t["title"]
     body = f"""{hero}<article class="title" data-id="{t['id']}">
   {poster}
   <div class="info">
     <p class="kind">{kind_word(t)} &middot; release date</p>
-    <h1>{e(t['title'])}</h1>
+    <h1>{e(h1)}</h1>
     <ul class="events">{evs}</ul>
     <p><button type="button" class="watchbtn" data-watch="{t['id']}" aria-pressed="false"><span class="s">&#9734;</span> <span class="l">Watch</span></button>
       <span class="count" data-count="{t['id']}"></span></p>
@@ -600,10 +635,11 @@ def title_page(t, items, origin, hubs=()):
 {f'<nav class="more-pages" aria-label="More releases"><h2>More releases like this</h2><p>{mine}</p></nav>' if mine else ''}"""
     grp = radar_head(dt.date.fromisoformat(t["events"][0]["date"]), TODAY[0])   # its place on the Radar
     body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/radar">Radar</a> &rsaquo; <a href="/radar#r-{slug(grp)}">{e(grp)}</a></nav>' + body
-    when = fmt_long(first)
-    us = dt.date.fromisoformat(first).strftime("%b %-d, %Y")
-    lead = f"{t['title']} release date: {label.lower()} on {when} in the US."
-    if norm_title(t["title"]) in TWINS: lead = f"{t['title']} ({kind_word(t).lower()}) release date: {label.lower()} on {when} in the US."
+    when = fmt_long(kev["date"])
+    us = dt.date.fromisoformat(kev["date"]).strftime("%b %-d, %Y")
+    phrase = "streaming & digital release date" if kev["kind"] == "digital" else "release date"
+    out = " is out:" if kev["date"] < TODAY[0].isoformat() else ":"
+    lead = f"{sname} {phrase}{out} {label.lower()} on {when} in the US."
     desc = fit(f"{lead} {t['summary']}", 158)
     url = origin.rstrip("/") + t["path"]
     work = {"@context": "https://schema.org", "@type": "Movie" if t["kind"] == "movie" else "TVSeries", "name": t["title"], "url": url,
@@ -611,12 +647,18 @@ def title_page(t, items, origin, hubs=()):
     if t["poster"]: work["image"] = t["poster"]
     if t["kind"] == "movie": work["datePublished"] = first
     elif t["events"][0]["kind"] == "series": work["startDate"] = first
+    if t["kind"] == "tv":
+        work["containsSeason"] = [{"@type": "TVSeason", "seasonNumber": ev.get("season") or 1, "startDate": ev["date"]} for ev in t["events"]]
     if t["imdb"]: work["sameAs"] = [f'https://www.imdb.com/title/{t["imdb"]}/']
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": "Radar", "item": origin.rstrip("/") + "/radar"},
         {"@type": "ListItem", "position": 2, "name": t["title"], "item": url}]}
-    name = f"{t['title']} ({kind_word(t).lower()})" if norm_title(t["title"]) in TWINS else t["title"]
-    return page(seo_title(f"{name} release date: {us}", f"{name} release date"), desc, t["path"], body, origin, t["poster"], ld=[work, crumbs])
+    net = f" ({t['network']})" if t["kind"] == "tv" and t["network"] else ""
+    short = phrase.replace("streaming & ", "")   # a long name: "digital release date", then the name without its year
+    forms = [f"{sname} {phrase}: {us}{net}", f"{sname} {phrase}: {us}", f"{sname} {short}: {us}", f"{t['title']} {short}: {us}",
+             f"{sname} {short}", f"{t['title']} {short}"]
+    return page(seo_title(*forms), desc, t["path"], body, origin,
+                t["poster"], ld=[work, crumbs], index=not thin(t))
 
 
 def my(origin):
@@ -683,7 +725,7 @@ def main():
     lite = [{k: t[k] for k in ("id", "kind", "title", "path", "poster", "genres", "network", "rank")}
             | {"where": where(t), "events": t["events"]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
-    urls = ["/", "/overview", "/radar", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old]
+    urls = ["/", "/overview", "/radar", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
     write(f"{a.out}/sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
           + "".join(f"<url><loc>{e(a.origin.rstrip('/') + u)}</loc><lastmod>{today}</lastmod></url>\n" for u in urls) + "</urlset>\n")
     write(f"{a.out}/robots.txt", f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {a.origin.rstrip('/')}/sitemap.xml\n")

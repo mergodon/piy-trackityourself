@@ -123,11 +123,31 @@ test("title pages: a series and a film, with dates and credits", async ({ page, 
   for (const kind of ["tv", "movie"]) {
     const t = list.items.find((x) => x.kind === kind);
     await page.goto(t.path);
-    await expect(page.locator("h1")).toHaveText(t.title);
+    await expect(page.locator("h1")).toContainText(t.title);   // a new season: "Show Season 2"
+    await expect(page).toHaveTitle(/release date/);
     await expect(page.locator(".events li").first()).toContainText(t.events[0].label);
     await expect(page.locator('.links a[href*="tvmaze.com"], .links a[href*="themoviedb.org"]')).toHaveCount(1);   // the source credit
     await noOverflow(page);
   }
+});
+
+test("seo: a new season's page says the season; a thin page is out of the index and the sitemap", async ({ page, request }) => {
+  const list = await (await request.get("/data/list.json")).json();
+  const today = new Date().toISOString().slice(0, 10);
+  const s = list.items.find((x) => x.kind === "tv" && x.events.some((e) => e.kind === "season" && e.season && e.date >= today));
+  const ev = s.events.find((e) => e.kind === "season" && e.date >= today);
+  await page.goto(s.path);
+  await expect(page.locator("h1")).toHaveText(`${s.title} Season ${ev.season}`);
+  await expect(page).toHaveTitle(new RegExp(`Season ${ev.season} release date`));
+  const map = await (await request.get("/sitemap.xml")).text();
+  const noindex = [];
+  for (const t of list.items.slice(0, 80)) {
+    const html = await (await request.get(t.path)).text();
+    const hidden = html.includes('<meta name="robots" content="noindex">');
+    if (hidden) noindex.push(t.path);
+    expect(map.includes(`<loc>${new URL(t.path, "https://trackityourself.com").href}</loc>`), t.path).toBe(!hidden);
+  }
+  expect(noindex.length).toBeGreaterThan(0);
 });
 
 test("about: TMDB logo and notice, privacy", async ({ page }) => {
