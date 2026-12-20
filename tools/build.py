@@ -465,6 +465,53 @@ def on_service(t, names):
                if not p.endswith(("Amazon Channel", "Roku Premium Channel", "Apple TV channel", "Apple TV Channel")) or p.startswith(n + " Amazon"))
 
 
+# The countries with pages (mate, 2026-12-20: "english first ... uk canada au ir"): (path, TMDB code, name, after "in").
+COUNTRIES = (("uk", "GB", "UK", "the UK"), ("ca", "CA", "Canada", "Canada"), ("au", "AU", "Australia", "Australia"),
+             ("ie", "IE", "Ireland", "Ireland"))
+US = ("us", "US", "US", "the US")
+_S = {sl: (name, names) for sl, name, names in SERVICES}
+# Each country's services, the big ones first: JustWatch's names there (measured in the data, 2026-12-20).
+LOCAL = {"sky-go": ("Sky Go", ("Sky Go",)), "now": ("NOW", ("Now TV", "NOW", "Now")), "bbc-iplayer": ("BBC iPlayer", ("BBC iPlayer",)),
+         "itvx": ("ITVX", ("ITVX",)), "crave": ("Crave", ("Crave",)), "stan": ("Stan", ("Stan",)), "binge": ("Binge", ("BINGE", "Binge")),
+         "foxtel-now": ("Foxtel Now", ("Foxtel Now",))}
+C_SERVICES = {"GB": ("netflix", "prime-video", "disney-plus", "sky-go", "now", "bbc-iplayer", "itvx", "paramount-plus", "apple-tv"),
+              "CA": ("netflix", "crave", "prime-video", "disney-plus", "paramount-plus", "apple-tv"),
+              "AU": ("netflix", "stan", "binge", "disney-plus", "prime-video", "paramount-plus", "foxtel-now", "hbo-max", "apple-tv"),
+              "IE": ("netflix", "sky-go", "disney-plus", "prime-video", "now", "paramount-plus", "hbo-max", "apple-tv")}
+# Words: the PIY writer, #82.
+CW = {"country_h1": "{country}: upcoming movies and new series",
+      "country_lead": "New movies and series with their release dates in {in_country}: movies with their own date there, on the big screen or to stream, rent or buy, and series that come out worldwide on one date. Updated every night.",
+      "service_h1": "New on {service} {country}",
+      "service_lead": "Movies and series on {service} in {in_country}, as JustWatch lists them, and {service}'s own series with their worldwide release date. Updated every night.",
+      "box_h2": "Where to watch {title}", "box_none": "JustWatch lists no way to watch it there yet.",
+      "box_q": "Is {title} on {service} in {in_country}?", "box_yes": "Yes, JustWatch lists it to stream there.",
+      "box_source": "Services: JustWatch via TMDB. Movie dates: TMDB. Series dates: TVmaze. Updated every night.",
+      "browse_h3": "Choose your country"}
+
+
+def watch_in(t, cc):
+    """A title's providers in one country ({stream, rent, buy}) or {}; the US: what the calendar uses."""
+    return ((t.get("watch") or {}).get(cc) or (t.get("providers") if cc == "US" else None)) or {}
+
+
+def worldwide(t):
+    """A series on a streaming service with no country in TVmaze: one date the world over (the US date is the date there)."""
+    return t["kind"] == "tv" and not t.get("country")
+
+
+def country_events(t, cc):
+    """What we know of a title's dates in a country: a film's own dates there (TMDB), a worldwide series' dates; else none."""
+    if t["kind"] == "movie": return (t.get("dates_by") or {}).get(cc) or []
+    return t["events"] if worldwide(t) else []
+
+
+def streams_on(t, names, cc):
+    """JustWatch lists the title on the service in the country, or the service's own series comes out worldwide."""
+    if worldwide(t) and t["network"] in names: return True
+    return any(p == n or p.startswith(n + " ") for p in watch_in(t, cc).get("stream") or [] for n in names
+               if not p.endswith(("Amazon Channel", "Roku Premium Channel", "Apple TV channel", "Apple TV Channel")) or p.startswith(n + " Amazon"))
+
+
 HUB_MIN = 5   # a topic page with fewer titles is thin: not made
 
 
@@ -518,6 +565,17 @@ def hub_list(items, today):
         hs.append(dict(kind="year", path=f"/series/{y}", short=f"TV premieres {y}", h1=f"TV premiere dates {y}",
                        lead=f"New series and new seasons that start in {y}, with their US premiere dates.",
                        pick=lambda t, ev, y=y: t["kind"] == "tv" and ev["date"][:4] == y))
+    since = (today - dt.timedelta(RECENT)).isoformat()
+    for path, cc, name, inc in COUNTRIES:   # a country's own dates: the page lists only what is true there
+        evs = lambda t, cc=cc: [ev for ev in country_events(t, cc) if ev["date"] >= since]
+        hs.append(dict(kind="country", path=f"/{path}", short=name, h1=CW["country_h1"].format(country=name), cc=cc, where=inc,
+                       lead=CW["country_lead"].format(in_country=inc), events=evs, pick=lambda t, ev: True))
+        for sl in C_SERVICES[cc]:
+            sname, names = _S.get(sl) or LOCAL[sl]
+            hs.append(dict(kind="cservice", path=f"/{path}/streaming/{sl}", short=sname, cc=cc, where=inc, parent=f"/{path}",
+                           h1=CW["service_h1"].format(service=sname, country=name), events=evs,
+                           lead=CW["service_lead"].format(service=sname, in_country=inc),
+                           pick=lambda t, ev, names=names, cc=cc: streams_on(t, names, cc)))
     gs = sorted({g for t in items for g in genres_of(t)})
     for g in gs:
         hs.append(dict(kind="genre", path=f"/genre/{slug(g)}", short=g, h1=f"Upcoming {g.lower()} series and movies",
@@ -525,13 +583,15 @@ def hub_list(items, today):
                        pick=lambda t, ev, g=g: g in genres_of(t)))
     out = []
     for h in hs:
-        evs = sorted(((t, ev) for t in items for ev in t["events"] if h["pick"](t, ev)), key=lambda x: (x[1]["date"], -x[0]["rank"]))
+        each = h.get("events") or (lambda t: t["events"])
+        evs = sorted(((t, ev) for t in items for ev in each(t) if h["pick"](t, ev)), key=lambda x: (x[1]["date"], -x[0]["rank"]))
         if len({t["id"] for t, _ in evs}) >= HUB_MIN:
             out.append(h | {"evs": evs})
     return out
 
 
-KIND_NAME = {"intent": "Popular", "month": "By month", "year": "By year", "service": "By streaming service", "genre": "By genre"}
+KIND_NAME = {"intent": "Popular", "month": "By month", "year": "By year", "service": "By streaming service", "genre": "By genre",
+             "country": CW["browse_h3"]}   # a country's service pages: linked from its country page, not from every page
 
 
 def browse(hubs, here=None):
@@ -561,8 +621,12 @@ def hub_page(h, hubs, today, origin):
     else:
         parts, jump = groups(evs, today, promo=False)
     panel = f'<p class="lab">View</p>{VIEW}' + (f'<p class="lab">Go to</p><nav class="jump" aria-label="Go to">{"".join(jump)}</nav>' if jump else "")
-    body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Discover</a> &rsaquo; {KIND_NAME[h["kind"]]}</nav>
+    up = next((x for x in hubs if x["path"] == h.get("parent")), None)
+    crumb = f'<a href="{up["path"]}">{e(up["short"])}</a>' if up else KIND_NAME[h["kind"]]
+    subs = "".join(f'<a href="{x["path"]}">{e(x["short"])}</a>' for x in hubs if x.get("parent") == h["path"])
+    body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Discover</a> &rsaquo; {crumb}</nav>
 {tools(f'<h1 class="h1">{e(h["h1"])}</h1>', panel)}
+{f'<nav class="subhubs" aria-label="Streaming services"><p>{subs}</p></nav>' if subs else ''}
 <div class="cal grid hub">{''.join(parts)}</div>
 <p class="pagenote">{e(h["lead"])} {e(stats)}</p>
 {browse(hubs, h["path"])}"""
@@ -572,9 +636,10 @@ def hub_page(h, hubs, today, origin):
            "itemListElement": [{"@type": "ListItem", "position": n, "url": origin.rstrip("/") + p} for n, p in enumerate(paths, 1)]},
           {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
               {"@type": "ListItem", "position": 1, "name": "Discover", "item": origin.rstrip("/") + "/"},
-              {"@type": "ListItem", "position": 2, "name": h["h1"], "item": url}]}]
+              *([{"@type": "ListItem", "position": 2, "name": up["short"], "item": origin.rstrip("/") + up["path"]}] if up else []),
+              {"@type": "ListItem", "position": 3 if up else 2, "name": h["h1"], "item": url}]}]
     names = ", ".join(by_id[i]["title"] for i in sorted(titles, key=lambda i: (-by_id[i]["rank"], i))[:3])   # the best known
-    desc = f'{h["h1"]} in the US: {names} and more. {len(titles)} titles with theater, streaming and premiere dates.'
+    desc = f'{h["h1"]}{"" if h.get("cc") else " in the US"}: {names} and more. {len(titles)} titles with theater, streaming and premiere dates.'
     return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, by_id[titles[0]]["poster"], ld=ld)
 
 
@@ -631,6 +696,27 @@ def story(t, ev):
     return "".join(out)
 
 
+def where_box(t, hubs):
+    """Where to watch, country by country (the US first): stream, rent, buy (JustWatch), a film's own dates there (TMDB),
+    and the question people search ("Is X on Netflix in the UK?"), answered only with a yes: no listing proves nothing.
+    The visitor's own country opens (app.js, from the browser's language); the US without a script."""
+    if t["kind"] == "tv" and not any(watch_in(t, cc) for _, cc, _, _ in (US,) + COUNTRIES): return ""
+    out = []
+    for path, cc, name, inc in (US,) + COUNTRIES:
+        p = watch_in(t, cc)
+        lines = "".join(f"<dt>{k}</dt><dd>{e(', '.join(v))}</dd>" for k, v in (("Stream", p.get("stream")), ("Rent", p.get("rent")), ("Buy", p.get("buy"))) if v)
+        if cc != "US" and t["kind"] == "movie":
+            lines += "".join(f'<dt>{e(ev["label"])}</dt><dd><time datetime="{ev["date"]}">{fmt_long(ev["date"])}</time></dd>' for ev in country_events(t, cc))
+        first = next((x for x in p.get("stream") or [] if "with Ads" not in x and not x.lower().endswith("channel")), None)
+        q = (f'<p class="q"><b>{e(CW["box_q"].format(title=t["title"], service=first, in_country=inc))}</b> {e(CW["box_yes"])}</p>' if first else "")
+        hub = next((h for h in hubs if h["path"] == f"/{path}"), None)
+        more = f'<p class="small"><a href="{hub["path"]}">{e(hub["h1"])}</a></p>' if hub else ""
+        body = f'<dl>{lines}</dl>{q}' if lines else f'<p>{e(CW["box_none"])}</p>'
+        out.append(f'<details class="cty" data-cc="{cc}"{" open" if cc == "US" else ""}><summary>{e(name)}</summary>{body}{more}</details>')
+    return (f'<section class="watchon" id="where"><h2>{e(CW["box_h2"].format(title=t["title"]))}</h2>{"".join(out)}'
+            f'<p class="small">{e(CW["box_source"]).replace("JustWatch", "<a href=\"https://www.justwatch.com/\" rel=\"noopener\">JustWatch</a>", 1)}</p></section>')
+
+
 def crumb_path(t, kev, hubs):
     """The topic pages above a title, the way people search: its streaming service (else its kind of release), then the
     month of its date; a month with no page: its group on the Radar. [(name, url)]"""
@@ -656,11 +742,7 @@ def title_page(t, items, origin, hubs=()):
     if t.get("runtime"): facts.append(("Length", f'{t["runtime"]} min'))
     if t["rating"] and (t["votes"] or 0) >= 20: facts.append(("TMDB score", f'{t["rating"]:.1f} / 10 from {t["votes"]:,} votes'))
     elif t["rating"] and t["kind"] == "tv": facts.append(("TVmaze score", f'{t["rating"]:.1f} / 10'))
-    prov = ""
-    p = t.get("providers")
-    if p and any(p.values()):
-        lines = "".join(f"<dt>{k}</dt><dd>{e(', '.join(v))}</dd>" for k, v in (("Stream", p["stream"]), ("Rent", p["rent"]), ("Buy", p["buy"])) if v)
-        prov = f'<section class="watchon"><h2>Where to watch in the US</h2><dl>{lines}</dl><p class="small">Source: <a href="https://www.justwatch.com/" rel="noopener">JustWatch</a>, through TMDB.</p></section>'
+    prov = where_box(t, hubs)
     links = [f'<a href="{e(t["source_url"])}" rel="noopener">{e(t["source"])} page</a>']
     if t["trailer"]: links.insert(0, f'<a href="https://www.youtube.com/watch?v={e(t["trailer"])}" rel="noopener">Watch the trailer on YouTube</a>')
     if t["imdb"]: links.append(f'<a href="https://www.imdb.com/title/{e(t["imdb"])}/" rel="noopener">IMDb page</a>')
@@ -668,7 +750,7 @@ def title_page(t, items, origin, hubs=()):
     week = lambda d: dt.date.fromisoformat(d).isocalendar()[:2]   # Monday to Sunday: the week of the date each card shows
     near = sorted((x for x in items if x is not t and week(key_event(x)["date"]) == week(key_event(t)["date"])), key=lambda x: -x["rank"])[:6]
     more = "".join(row(x, key_event(x)) for x in near)   # the same card as Discover (mate's pick, 2026-12-20)
-    mine = "".join(f'<a href="{h["path"]}">{e(h["h1"])}</a>' for h in hubs if not h.get("ranked") and any(x["id"] == t["id"] for x, _ in h["evs"]))
+    mine = "".join(f'<a href="{h["path"]}">{e(h["h1"])}</a>' for h in hubs if not h.get("ranked") and not h.get("cc") and any(x["id"] == t["id"] for x, _ in h["evs"]))
     poster = f'<img class="poster" src="{e(t["poster"])}" alt="Poster of {e(t["title"])}" width="342" height="513">' if t["poster"] else ""
     g = SIG.get(t["id"], {})
     hero = ""

@@ -341,3 +341,16 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .recaplist h3{font-size:15px;margin:16px 0 4px}
 .recaplist p{margin:0;line-height:1.5}
 .title h1 .yr{color:var(--mute);font-weight:400}
+/* where to watch, country by country (build.py where_box); a country page's services (hub_page) */
+.watchon .cty{border-top:1px solid var(--line);padding:2px 0}
+.watchon .cty summary{cursor:pointer;font-weight:700;padding:10px 0;list-style:none;display:flex;justify-content:space-between}
+.watchon .cty summary::-webkit-details-marker{display:none}
+.watchon .cty summary:after{content:"+";color:var(--mute)}
+.watchon .cty[open] summary:after{content:"\2212"}
+.watchon .cty dl{margin:4px 0 8px}
+.watchon .q{margin:4px 0 8px}
+.subhubs p{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.subhubs a{display:inline-flex;align-items:center;min-height:36px;padding:4px 14px;border-radius:999px;border:1.5px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;font-size:14px}
+/* a topic page's own name (its h1): two lines before it is cut, never one cut word (a phone: "UK: upcoming movies a...") */
+h1.h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@media (max-width:700px){h1.h1{font-size:17px}}

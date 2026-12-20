@@ -14,7 +14,7 @@ A login, alerts and game releases come only if the answer is yes.
 |---|---|---|
 | [TVmaze API](https://www.tvmaze.com/api) | series: premiere dates on US broadcast and streaming, network, summary, poster, weight; the new season's episode guide and the recap of the season before (episode summaries, credited and linked under each) | CC BY-SA 4.0, any use, credit and link back |
 | [TMDB API](https://developer.themoviedb.org/) | films: US cinema and digital dates (else GB, CA), summary, poster, score + votes, trailer; series (found by TVmaze's IMDb or TheTVDB id): the new season's trailer | non-commercial, TMDB logo + notice on /about, keep data at most 6 months |
-| JustWatch, through TMDB | where to watch in the US | must credit JustWatch (every page footer, every "Where to watch") |
+| JustWatch, through TMDB | where to watch in the US, the UK, Canada, Australia and Ireland (fetch.py `WATCH`) | must credit JustWatch (every page footer, every "Where to watch") |
 | [Wikidata](https://www.wikidata.org/) | the Wikipedia article of a title; director, creator, based on, follows (title page) | CC0, any use; credited on /about |
 | [Trakt API](https://trakt.tv/docs) | a score input only: list counts (anticipated) and watchers (trending) | any use; the credit sentence on /about; call the result our own score and name Trakt where it is explained; `TRAKT_CLIENT_ID` in td-sops `apps/piy-trackityourself.enc.env`; an app unused for 30 days is deleted by Trakt |
 
@@ -64,7 +64,7 @@ its date and its trend rating (the interest score below, 0-100; no chip at 0).
 `tools/build.py` makes a topic page wherever the data has 5 titles or more (`hub_list`): intent pages (`/this-week`,
 `/next-week`, `/movies/in-theaters`, `/movies/streaming`, `/series/new`, `/series/returning`, `/most-anticipated`), one
 per month (`/releases/<month-year>`), per US streaming service (`/streaming/<service>`) and per genre (`/genre/<genre>`).
-Each has its own h1, an intro from the data, ItemList and breadcrumb JSON-LD, and links to the others; a title page links
+Country pages (`/uk`, `/ca`, `/au`, `/ie`, and `/<country>/streaming/<service>`; build.py `COUNTRIES`, `C_SERVICES`) list only what is true there: a film's own dates in that country (TMDB), a series that comes out worldwide (TVmaze, no country). A title page's "Where to watch" box has every country; it says only yes ("Is X on Netflix in the UK?"), never no. Each has its own h1, an intro from the data, ItemList and breadcrumb JSON-LD, and links to the others; a title page links
 to its topic pages. `tools/seo_check.py dist` checks every page (title <= 60, description 50-160, one h1, canonical,
 JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on a fault. /my and /404 are noindex.
 

@@ -134,11 +134,19 @@ def season_story(n, seasons, episodes):
     return out
 
 
-def providers(det):
-    """The US watch providers of a TMDB title (JustWatch data, credited on the page), or None."""
-    us = ((det.get("watch/providers") or {}).get("results") or {}).get("US") or {}
+WATCH = ("US", "GB", "CA", "AU", "IE")   # the countries with pages (mate, 2026-12-20: "english first ... uk canada au ir")
+
+
+def providers(det, cc="US"):
+    """The watch providers of a TMDB title in one country (JustWatch data, credited on the page), or None."""
+    us = ((det.get("watch/providers") or {}).get("results") or {}).get(cc) or {}
     names = lambda k: [p["provider_name"] for p in sorted(us.get(k) or [], key=lambda p: p.get("display_priority", 99))][:6]
     return {"stream": names("flatrate"), "rent": names("rent"), "buy": names("buy")} if us else None
+
+
+def watch(det):
+    """The providers in each country with pages: {country: providers}; a country with none left out."""
+    return {cc: p for cc in WATCH if (p := providers(det, cc))}
 
 
 def trailer(videos, date=False):
@@ -163,7 +171,7 @@ def tv_tmdb(t):
     n = t["events"][0]["season"]
     vids = tmdb(f"/tv/{hit['id']}/season/{n}/videos", language="en-US")
     if not trailer(vids) and n == 1: vids = det.get("videos")
-    return {"providers": providers(det), "trailer": trailer(vids), "trailer_date": trailer(vids, date=True), "tmdb": hit["id"]}
+    return {"providers": providers(det), "watch": watch(det), "trailer": trailer(vids), "trailer_date": trailer(vids, date=True), "tmdb": hit["id"]}
 
 
 def season_facts(n, seasons, episodes, today):
@@ -200,12 +208,13 @@ def months(start, end):
         y, m = nxt.year, nxt.month
 
 
-def film_dates(det):
+def film_dates(det, only=None):
+    """The cinema and digital dates: US first, else GB, CA (the calendar); only=(country,): that country's own dates."""
     by = {c["iso_3166_1"]: c.get("release_dates") or [] for c in (det.get("release_dates") or {}).get("results", [])}
     first = lambda cc, want: min((r["release_date"][:10] for r in by.get(cc, []) if r.get("type") in want and r.get("release_date")), default=None)
     out = []
-    for kind, label, want, ccs in (("cinema", "In theaters", CINEMA, COUNTRIES),
-                                   ("digital", "Digital", DIGITAL, COUNTRIES + tuple(sorted(by)))):
+    for kind, label, want, ccs in (("cinema", "In theaters", CINEMA, only or COUNTRIES),
+                                   ("digital", "Digital", DIGITAL, only or COUNTRIES + tuple(sorted(by)))):
         d = next((x for x in (first(cc, want) for cc in ccs) if x), None)
         if d: out.append({"date": d, "kind": kind, "label": label})
     return out
@@ -230,7 +239,7 @@ def film(m):
             "backdrop": f"https://image.tmdb.org/t/p/w1280{det['backdrop_path']}" if det.get("backdrop_path") else "",
             "logo": next((f"https://image.tmdb.org/t/p/w500{i['file_path']}" for i in (det.get("images") or {}).get("logos", [])
                           if i.get("iso_639_1") == "en"), ""),
-            "providers": providers(det),
+            "providers": providers(det), "watch": watch(det), "dates_by": {cc: d for cc in WATCH[1:] if (d := film_dates(det, (cc,)))},
             "events": events}
 
 

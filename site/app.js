@@ -77,6 +77,10 @@
   const here = location.pathname.replace(/\/$/, "") || "/";
   document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === here) a.setAttribute("aria-current", "page"); });
 
+  // Where to watch (title pages): the visitor's own country open, from the browser's language (en-GB: the UK); else the US.
+  const cc = (navigator.languages || [navigator.language]).map((l) => (String(l).split("-")[1] || "").toUpperCase()).find((c) => ["GB", "CA", "AU", "IE"].includes(c));
+  if (cc) document.querySelectorAll("#where details.cty").forEach((d) => { d.open = d.dataset.cc === cc; });
+
   // The Filter button opens the filters; "Show", a jump or Escape closes them.
   const fb = document.querySelector(".filterbtn"), panel = document.getElementById("panel");
   // home: where "Show" and a filter that empties the view go. Discover: the top. The Radar sets its own below: Today.

@@ -526,6 +526,37 @@ test("discover: a quick filter tap far down the list keeps the row in view where
   expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - y)).toBeLessThanOrEqual(2);
 });
 
+test("country pages: the UK, Canada, Australia, Ireland; only titles with a date there; their services", async ({ page, request }) => {
+  for (const c of ["uk", "ca", "au", "ie"]) expect((await request.get(`/${c}`)).status()).toBe(200);
+  await page.goto("/uk");
+  await expect(page.locator("h1")).toHaveText("UK: upcoming movies and new series");
+  await expect(page.locator(".subhubs a").first()).toHaveAttribute("href", /^\/uk\/streaming\//);
+  const sm = await (await request.get("/sitemap.xml")).text();
+  expect(sm).toContain("https://trackityourself.com/uk</loc>");
+  await page.goto("/uk/streaming/netflix");
+  await expect(page.locator("h1")).toHaveText("New on Netflix UK");
+  await expect(page.locator(".crumbs a").nth(1)).toHaveAttribute("href", "/uk");
+});
+
+test("title page: where to watch in each country; the visitor's own country opens; only a yes is ever said", async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: "en-GB" });
+  const page = await ctx.newPage();
+  await page.goto("/");
+  const { items } = await (await page.request.get("/data/list.json")).json();
+  let found = null;
+  for (const t of items.filter((x) => x.kind === "movie").slice(0, 40)) {
+    await page.goto(t.path);
+    if (await page.locator('#where details[data-cc="GB"] .q').count()) { found = t; break; }
+  }
+  test.skip(!found, "no film with a UK stream in the first 40");
+  await expect(page.locator('#where details[data-cc="GB"]')).toHaveAttribute("open", "");
+  await expect(page.locator('#where details[data-cc="US"]')).not.toHaveAttribute("open", "");
+  await expect(page.locator('#where details[data-cc="GB"] .q b')).toHaveText(/^Is .+ on .+ in the UK\?$/);
+  for (const q of await page.locator("#where .q").allTextContents()) expect(q).not.toMatch(/\bNo\b|not on/);
+  await expect(page.locator('#where a[href="https://www.justwatch.com/"]')).toHaveCount(1);
+  await ctx.close();
+});
+
 test("design (mate's picks): the face logo, 2 posters a row on a phone, the date alone on the poster, the links at the bottom", async ({ page }, info) => {
   await page.goto("/");
   await expect(page.locator(".brand img")).toHaveAttribute("src", "/img/icon.svg");

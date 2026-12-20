@@ -5,6 +5,7 @@ Track It Yourself, https://trackityourself.com (was "See It Coming", piy-seeitco
 - Data only from the sources in README "Sources". Never IMDb data, never a scraped site. TMDB data never goes into git.
 - Every page credits TVmaze, TMDB and JustWatch; /about keeps the TMDB logo and its exact notice. A test checks both.
 - Look: our own brand "Dot" (site/style.css head: black, white, the orange #ff4d00, Archivo served from /fonts); the logo is T|Y with the orange smile below, PIY's face with our letters as the eyes (tools/logo.mjs). Design choices: mate picks them in the picker (tools/look.py); his picks of 2026-12-20 are built in (2 posters a row on a phone, the date alone on the poster, the links at the bottom on a phone, the strip stays at the top). The Prompt It Yourself strip and card keep the PIY colours (--piy-*).
+- Countries: US first; the UK, Canada, Australia and Ireland have pages (mate, 2026-12-20). A country page shows only what is true there; a "no" is never said (a missing JustWatch listing proves nothing).
 - Words: promptityourself.com/api/brand.json (`words.never`, `siteRules`, `link`). The promotion is mate's call: keep it.
 - Words a visitor reads come from the PIY writer (`writer` skill), not from you: `write` for new text, `check` for what exists.
 - Visitor tracking (GA4, UTM, the numbers): ask mergodon/piy-social, which already runs GA4 for Prompt It Yourself.
