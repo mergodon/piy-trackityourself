@@ -17,7 +17,7 @@ Exit 1 when a request failed for good or a check fails: a half calendar is never
 import argparse, datetime as dt, html, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-UA = "piy-seeitcoming/0.1 (open source release calendar)"
+UA = "piy-trackityourself/0.1 (open source release calendar)"
 TAG = re.compile(r"<[^>]+>")
 TV_TYPES = {"Scripted", "Animation", "Documentary"}
 FILM_PAGES_PER_MONTH = 5            # 20 films a page: the 100 most popular films of each month

@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 where="${1:---local}"
-q() { npx wrangler d1 execute piy-seeitcoming "$where" --json --command "$1" | python3 -I -c '
+q() { npx wrangler d1 execute piy-trackityourself "$where" --json --command "$1" | python3 -I -c '
 import json, sys
 rows = json.load(sys.stdin)[0]["results"]
 if not rows: print("  (none)"); sys.exit()

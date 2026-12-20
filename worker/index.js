@@ -1,4 +1,4 @@
-// See It Coming API. Everything else is a static file (wrangler.jsonc assets, built by tools/build.py).
+// Track It Yourself API. Everything else is a static file (wrangler.jsonc assets, built by tools/build.py).
 //   POST /api/watch {"id","voter","on"} -> {"id","count"}: a browser stars (on) or unstars a title; one row per browser and title
 //   GET  /api/watch?ids=a,b            -> {"counts": {id: n}}: how many browsers star each title (at most 50 ids)
 //   POST /api/hit {"path","returning"}   -> 204: one page view, counted per day and path (hit.back: views from a browser

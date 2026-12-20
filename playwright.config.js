@@ -1,4 +1,4 @@
-// See It Coming tests on three devices. `npm test` = the dev server (deploy/seeitcoming-web.service, port 11011);
+// Track It Yourself tests on three devices. `npm test` = the dev server (deploy/trackityourself-web.service, port 11011);
 // SIC_URL=<origin> npm test = any other copy, e.g. the live site.
 const { defineConfig, devices } = require("@playwright/test");
 module.exports = defineConfig({

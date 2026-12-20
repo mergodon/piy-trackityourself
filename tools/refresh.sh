@@ -1,5 +1,5 @@
 #!/bin/bash
-# The nightly run (deploy/seeitcoming-refresh.timer). Each step must pass, or nothing is published:
+# The nightly run (deploy/trackityourself-refresh.timer). Each step must pass, or nothing is published:
 #   1 fetch     TVmaze + TMDB -> var/snapshots/<day>.json (the last 7 kept: the diff and a rollback; TMDB allows 6 months)
 #   2 check     tools/check.py against the snapshot before it
 #   3 signals   tools/signals.py --serpapi weekly (2 SerpApi credits a day, news and TikTok once a week)
@@ -8,14 +8,14 @@
 #   6 deploy    wrangler deploy: the live site
 #   7 live      the live site serves today's data, its pages and the API (a fault fails the run: ciu alerts)
 #   tools/refresh.sh [--no-serpapi]
-# Every run pings ciu.mergodon.com (project piy-seeitcoming, check `refresh`, daily 05:30 UTC + 1 h grace) with its exit
+# Every run pings ciu.mergodon.com (project piy-trackityourself, check `refresh`, daily 05:30 UTC + 1 h grace) with its exit
 # code and the last 10 kB of its log: a failure, or no run at all, shows in mate's morning email.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/share/mise/installs/node/lts/bin:$HOME/.local/bin:$HOME/bin:$PATH"
 mkdir -p var
 exec > >(tee var/refresh.log) 2>&1
-CIU_PING_URL=$(sops -d --extract '["CIU_PING_URL"]' "$HOME/projects/td-sops/apps/piy-seeitcoming.enc.env")
+CIU_PING_URL=$(sops -d --extract '["CIU_PING_URL"]' "$HOME/projects/td-sops/apps/piy-trackityourself.enc.env")
 ping() { local code=$?; sleep 1; tail -c 10000 var/refresh.log | curl -fsS -m 10 --retry 3 --data-binary @- "$CIU_PING_URL/$code" >/dev/null || true; }
 trap ping EXIT
 SERP=weekly; [ "${1:-}" = "--no-serpapi" ] && SERP=none
@@ -39,7 +39,7 @@ python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals
 python3 -I tools/brand_check.py   # our words against the PIY brand rules
 python3 -I tools/seo_check.py dist   # titles, descriptions, h1, canonical, JSON-LD, links, sitemap: a fault stops the release
 echo "5 test"
-systemctl --user restart seeitcoming-web
+systemctl --user restart trackityourself-web
 for i in $(seq 30); do curl -fso /dev/null http://192.168.172.11:11011/data/list.json && break; sleep 2; done
 npx playwright test --reporter=line
 echo "6 deploy"

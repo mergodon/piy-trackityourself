@@ -1,6 +1,6 @@
-# piy-seeitcoming
+# piy-trackityourself
 
-Track It Yourself, https://trackityourself.com (was "See It Coming"; the repo, Worker, D1, ciu project and systemd units keep the old name): one calendar of new series (TVmaze) and films (TMDB). A proof of concept for "burn". README.md is the runbook.
+Track It Yourself, https://trackityourself.com (was "See It Coming", piy-seeitcoming): one calendar of new series (TVmaze) and films (TMDB). A proof of concept for "burn". README.md is the runbook.
 
 - Data only from the sources in README "Sources". Never IMDb data, never a scraped site. TMDB data never goes into git.
 - Every page credits TVmaze, TMDB and JustWatch; /about keeps the TMDB logo and its exact notice. A test checks both.

@@ -77,10 +77,10 @@ the nightly run stops on a fault.
 
 ## Nightly release
 
-`tools/refresh.sh` (deploy/seeitcoming-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept)
+`tools/refresh.sh` (deploy/trackityourself-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept)
 -> `tools/check.py` against the last one (stops on 30% of titles gone) -> archive -> signals -> build -> tests -> deploy -> a check of the live site. The build is deterministic: same snapshot + signals + code = same `dist/` ("today" is the snapshot's
-day). Every run pings ciu.mergodon.com, project `piy-seeitcoming`, check `refresh`, with its exit code and log tail
-(keys: `td-sops/apps/piy-seeitcoming.enc.env`). Log of the last run: `var/refresh.log`.
+day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `refresh`, with its exit code and log tail
+(keys: `td-sops/apps/piy-trackityourself.enc.env`). Log of the last run: `var/refresh.log`.
 
 ## Layout
 
@@ -91,7 +91,7 @@ day). Every run pings ciu.mergodon.com, project `piy-seeitcoming`, check `refres
   `_about.html` and `_404.html` are page bodies that `build.py` wraps.
 - `worker/index.js` - Cloudflare Worker: `dist/` as static files + `/api/watch` and `/api/hit` (D1). The header is the API.
 - `tests/site.spec.js` - Playwright on laptop, iPhone and Android.
-- `deploy/seeitcoming-web.service` - the dev server (`wrangler dev`, local D1) on devproxy port 11011.
+- `deploy/trackityourself-web.service` - the dev server (`wrangler dev`, local D1) on devproxy port 11011.
 
 ## Run it
 
@@ -120,8 +120,8 @@ say more than views.
 ## Deploy
 
 Live at https://trackityourself.com (Cloudflare zone on mergodon's account). `wrangler deploy` (the nightly run does it)
-publishes `dist/` and the Worker `piy-seeitcoming` on both custom domains (`wrangler.jsonc` routes), with the D1 database
-`piy-seeitcoming`. Set once in the zone, not in this repo: a redirect rule `www` -> the bare domain (301, keeps the path
-and query), Always Use HTTPS, and no mail (`v=spf1 -all`, DMARC `p=reject`, a null MX). The internal names (repo,
-Worker, D1, ciu project, systemd units) keep `seeitcoming`; what visitors and the PIY sites see is `trackityourself`
-(`utm_source`, the report form's `data-project`, the list file's `app`; an old `seeitcoming` file still loads).
+publishes `dist/` and the Worker `piy-trackityourself` on both custom domains (`wrangler.jsonc` routes), with the D1 database
+`piy-trackityourself`. Set once in the zone, not in this repo: a redirect rule `www` -> the bare domain (301, keeps the path
+and query), Always Use HTTPS, and no mail (`v=spf1 -all`, DMARC `p=reject`, a null MX). Every name is
+`trackityourself` (repo, Worker, D1, ciu project, systemd units, `utm_source`, the report form's `data-project`, the list
+file's `app`). The old name was `seeitcoming`: a list file saved with it still loads.

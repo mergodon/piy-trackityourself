@@ -1,7 +1,7 @@
 {
   // Track It Yourself (https://trackityourself.com): static files from dist/ (tools/build.py) plus the API in worker/index.js.
   // www is a 301 to the bare domain: a redirect rule of the zone (README "Deploy").
-  "name": "piy-seeitcoming",
+  "name": "piy-trackityourself",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
@@ -11,7 +11,7 @@
     { "pattern": "www.trackityourself.com", "custom_domain": true }
   ],
   "d1_databases": [
-    { "binding": "DB", "database_name": "piy-seeitcoming", "database_id": "ebb001e9-b732-4835-95be-6190a352d420" }
+    { "binding": "DB", "database_name": "piy-trackityourself", "database_id": "3487f932-a94e-4111-a73c-b780c86b32f9" }
   ],
   // A burst brake on the two POSTs, keyed on the IP. period is 10 or 60.
   "ratelimits": [{ "name": "FORM_LIMIT", "namespace_id": "3101", "simple": { "limit": 60, "period": 60 } }]

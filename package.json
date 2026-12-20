@@ -1,7 +1,7 @@
 {
-  "name": "piy-seeitcoming",
+  "name": "piy-trackityourself",
   "private": true,
-  "description": "See It Coming: one calendar of new series and films (TVmaze + TMDB), a Cloudflare Worker",
+  "description": "Track It Yourself: one calendar of new series and films (TVmaze + TMDB), a Cloudflare Worker",
   "license": "MIT",
   "scripts": {
     "build": "python3 -I tools/build.py var/data/releases.json dist",

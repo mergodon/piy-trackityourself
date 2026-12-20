@@ -1,9 +1,0 @@
-[Unit]
-Description=Track It Yourself nightly refresh (piy-seeitcoming tools/refresh.sh)
-After=network-online.target seeitcoming-web.service
-
-[Service]
-Type=oneshot
-WorkingDirectory=%h/projects/piy-seeitcoming
-ExecStart=%h/projects/piy-seeitcoming/tools/refresh.sh
-TimeoutStartSec=45min

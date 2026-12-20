@@ -23,7 +23,7 @@ YouTube numbers are never an input (YouTube's developer policies forbid derived 
 import argparse, datetime as dt, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-UA = "piy-seeitcoming/0.1 (https://github.com/mergodon/piy-seeitcoming)"
+UA = "piy-trackityourself/0.1 (https://github.com/mergodon/piy-trackityourself)"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LOG = os.path.join(ROOT, "var", "serpapi-log.jsonl")
 TOP = 20
