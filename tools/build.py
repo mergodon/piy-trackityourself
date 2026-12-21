@@ -93,8 +93,27 @@ STARTUP = "".join(f'<link rel="apple-touch-startup-image" href="/img/splash/{w *
                   f'(device-height: {h}px) and (-webkit-device-pixel-ratio: {s}) and (orientation: portrait)">\n' for w, h, s in SPLASH)
 
 
+ALT = {}   # path -> [(hreflang, path)]: the same page for another country (set_alternates)
+LANG = {"US": "en-US", "GB": "en-GB", "CA": "en-CA", "AU": "en-AU", "IE": "en-IE"}
+
+
+def set_alternates(hubs):
+    """hreflang: Discover and a streaming service's page have a version per country (/ and /uk, /streaming/netflix and
+    /uk/streaming/netflix). Each version names all of them and itself; the US one is the default. Only pages that are built."""
+    have = {h["path"] for h in hubs} | {"/"}
+    slugs = {sl for sls in C_SERVICES.values() for sl in sls}
+    groups = [{"US": "/"} | {cc: f"/{p}" for p, cc, _, _ in COUNTRIES}]
+    groups += [{"US": f"/streaming/{sl}"} | {cc: f"/{p}/streaming/{sl}" for p, cc, _, _ in COUNTRIES} for sl in sorted(slugs)]
+    for g in groups:
+        g = {cc: p for cc, p in g.items() if p in have}
+        if len(g) < 2: continue
+        links = [(LANG[cc], p) for cc, p in g.items()] + ([("x-default", g["US"])] if "US" in g else [])
+        for p in g.values(): ALT[p] = links
+
+
 def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
     canon = origin.rstrip("/") + path
+    alt = "".join(f'<link rel="alternate" hreflang="{h}" href="{e(origin.rstrip("/") + p)}">\n' for h, p in ALT.get(path, []) if index)
     og_image = og_image or origin.rstrip("/") + "/img/og.jpg"   # our own cinema picture (tools/brand.mjs) where a page has no poster
     ld = "".join(f'<script type="application/ld+json">{json.dumps(x, separators=(",", ":")).replace("</", "<\\/")}</script>\n' for x in (ld or []))
     return f"""<!DOCTYPE html>
@@ -106,7 +125,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 <meta name="description" content="{e(desc)}">
 {'' if index else '<meta name="robots" content="noindex">'}
 <link rel="canonical" href="{e(canon)}">
-<meta property="og:title" content="{e(title)}">
+{alt}<meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(desc)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{e(canon)}">
@@ -116,6 +135,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
 <meta name="google-site-verification" content="S4rhztnXjRVZHqqsqb4aLuKfijOmZF_mHcfB30zl30U">
 <meta name="msvalidate.01" content="035204A22CECAF320CD0049CCE7EBAA3">
 {ld}
+<link rel="preconnect" href="https://image.tmdb.org"><link rel="preconnect" href="https://static.tvmaze.com">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -204,8 +224,16 @@ def svcs(t):
 
 
 def pic(t):
-    """The picture of a card: the poster, else the wide picture (a 2:3 cut of its middle), else "": a card with the name."""
-    return t["poster"] or t.get("backdrop") or ""
+    """The picture of a card: the poster, else the wide picture (a 2:3 cut of its middle; TMDB's at 780 wide, not 1280),
+    else "": a card with the name."""
+    return t["poster"] or (t.get("backdrop") or "").replace("/t/p/w1280/", "/t/p/w780/")
+
+
+def wide(t, sizes):
+    """The wide picture at the size the screen needs: TMDB has it at 780 and 1280 wide (a phone takes 780); TVmaze at one size."""
+    b = t["backdrop"]
+    if "/t/p/w1280/" not in b: return f'src="{e(b)}"'
+    return (f'src="{e(b)}" srcset="{e(b.replace("/t/p/w1280/", "/t/p/w780/"))} 780w, {e(b)} 1280w" sizes="{sizes}"')
 
 
 def row(t, ev):
@@ -387,7 +415,7 @@ def top_hero(items, today):
     if not best: return ""
     t = best[0]
     ev = key_event(t)
-    return (f'<a class="tophero" href="{e(t["path"])}"><img src="{e(t["backdrop"])}" alt="" width="1280" height="720" fetchpriority="high">'
+    return (f'<a class="tophero" href="{e(t["path"])}"><img {wide(t, "(max-width: 1080px) 100vw, 1048px")} alt="" width="1280" height="720" fetchpriority="high">'
             f'<span class="txt"><small>#1 trending tonight</small><strong>{e(t["title"])}</strong>'
             f'<span class="hw"><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_day(ev["date"])}</time>'
             f' <span class="cd" data-date="{ev["date"]}"></span></span></span></a>')
@@ -767,7 +795,7 @@ def title_page(t, items, origin, hubs=()):
     hero = ""
     if t.get("backdrop"):
         logo = f'<img class="logo" src="{e(t["logo"])}" alt="" loading="lazy">' if t.get("logo") else ""
-        hero = f'<div class="hero-img"><img src="{e(t["backdrop"])}" alt="" width="1280" height="720">{logo}</div>'
+        hero = f'<div class="hero-img"><img {wide(t, "(max-width: 1080px) 100vw, 1048px")} alt="" width="1280" height="720" fetchpriority="high">{logo}</div>'
     if g.get("trending_now"): facts.insert(0, ("Now", "Trending today in US searches"))
     wf = g.get("facts") or {}   # Wikidata (CC0): signals.py wikidata_facts
     for k, name in (("director", "Directed by"), ("creator", "Created by"), ("based_on", "Based on"), ("follows", "Follows")):
@@ -838,7 +866,7 @@ def title_page(t, items, origin, hubs=()):
     forms = [f"{sname} {phrase}: {us}{net}", f"{sname} {phrase}: {us}", f"{sname} {short}: {us}", f"{t['title']} {short}: {us}",
              f"{sname} {short}", f"{t['title']} {short}"]
     return page(seo_title(*forms), desc, t["path"], body, origin,
-                t["poster"], ld=[work, crumbs], index=not thin(t))
+                t.get("backdrop") or t["poster"], ld=[work, crumbs], index=not thin(t))   # a share card is wide: the wide picture first
 
 
 # My link (app.js: data-mylink, data-take): words from the PIY writer (#85).
@@ -935,6 +963,7 @@ def main():
     since = (today - dt.timedelta(RECENT)).isoformat()   # older dates: only on the Radar and the title pages
     cal = [t | {"events": evs} for t in items if (evs := [ev for ev in t["events"] if ev["date"] >= since])]
     hubs = hub_list(cal, today)
+    set_alternates(hubs)
     write(f"{a.out}/index.html", discover(cal, today, a.origin, hubs))
     write(f"{a.out}/overview.html", overview(cal, today, a.origin, hubs))
     write(f"{a.out}/radar.html", radar(items, today, a.origin))

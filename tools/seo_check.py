@@ -5,7 +5,7 @@
 
 Per page: one <title> (10-65 characters), a description (50-160), one <h1>, a canonical URL that is the page's own
 path, valid JSON-LD, no broken internal link, an alt on every <img>. Over the site: no two pages with the same title
-or description, every indexable page in the sitemap, no noindex page in it.
+or description, every indexable page in the sitemap, no noindex page in it, hreflang sets that agree.
 """
 import collections, html, json, os, re, sys
 
@@ -55,6 +55,14 @@ for path, h in sorted(pages.items()):
 for k, v in list(titles.items()) + list(descs.items()):
     if len(v) > 1: faults.append(f"same title/description on {len(v)} pages: {v[:3]} {(k or "")[:60]!r}")
 for u in in_sm - set(pages): faults.append(f"sitemap URL with no page: {u}")
+# hreflang: each target is an indexable page that names the same set back (Google ignores a one-way pair)
+alts = {path: sorted((l, re.sub(r"^https?://[^/]+", "", u) or "/") for l, u in re.findall(r'<link rel="alternate" hreflang="(.*?)" href="(.*?)">', h))
+        for path, h in pages.items()}
+for path, a in alts.items():
+    if a and path not in {u for _, u in a}: faults.append(f"{path}: hreflang does not name itself")
+    for _, u in a:
+        if u not in pages or 'name="robots" content="noindex"' in pages[u]: faults.append(f"{path}: hreflang to {u}, not an indexable page")
+        elif alts[u] != a: faults.append(f"{path}: hreflang not the same on {u}")
 print(f"{len(pages)} pages, {len(in_sm)} in the sitemap, {len(faults)} faults")
 for f in faults[:40]: print(" ", f)
 sys.exit(1 if faults else 0)

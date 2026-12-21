@@ -17,6 +17,7 @@ h2{font-weight:700}
 [hidden]{display:none!important}
 button{font-family:inherit}
 
+/* White on our orange is 3:1, under the 4.5:1 of WCAG AA: text on an orange fill is black (#0b0b0c, 6.3:1). */
 /* The frame: the PIY strip, the bar. The strip stays at the top until it is closed (mate's pick, 2026-12-20); --sb is its
    height (app.js sets it), so what sticks below it starts under it. On a phone the links and search are a bar at the
    bottom of the screen, like an app, and the top bar (the name) scrolls away: only the strip and the page's tools stay. */
@@ -240,7 +241,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .panelfoot button{min-height:44px;padding:8px 16px;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
 .panelfoot .reset{border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 .panelfoot .done{flex:1;border:0;background:var(--ink);color:var(--bg)}
-.filterbtn b:not(:empty){display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px}
+.filterbtn b:not(:empty){display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:#0b0b0c;font-size:12px}
 .filterbtn b:not(:empty):before{content:none}
 
 
@@ -274,7 +275,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .radar section.was .pic{opacity:.8}
 .radar section.now h2{color:var(--accent);border-bottom:2px solid var(--accent)}
 .radar .nothing{color:var(--mute);font-size:14px;list-style:none}
-.totoday{position:fixed;right:16px;bottom:calc(var(--bb) + 16px);z-index:7;padding:10px 18px;border-radius:999px;background:var(--accent);color:#fff;font-weight:800;text-decoration:none;box-shadow:0 6px 18px rgba(10,13,22,.3);opacity:0;pointer-events:none;transition:opacity .2s}
+.totoday{position:fixed;right:16px;bottom:calc(var(--bb) + 16px);z-index:7;padding:10px 18px;border-radius:999px;background:var(--accent);color:#0b0b0c;font-weight:800;text-decoration:none;box-shadow:0 6px 18px rgba(10,13,22,.3);opacity:0;pointer-events:none;transition:opacity .2s}
 .totoday.show{opacity:1;pointer-events:auto}
 .finder input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}   /* one × only: ours closes the popup */
 
@@ -291,7 +292,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .panel details.fold summary::-webkit-details-marker{display:none}
 .panel details.fold summary:after{content:"+";margin-left:auto;font-size:20px;color:var(--mute)}
 .panel details.fold[open] summary:after{content:"\2212"}
-.panel details.fold summary b:not(:empty){display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;letter-spacing:0}
+.panel details.fold summary b:not(:empty){display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:#0b0b0c;font-size:12px;letter-spacing:0}
 .panel details.fold .chips-in,.panel details.fold .jump{padding:6px 0 4px}
 
 /* The cookie question (consent.js): a box at the bottom right, full width on a phone */
@@ -299,7 +300,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .consent p{margin:0 0 10px}.consent a{color:var(--ink);text-decoration:underline}
 .consent div{display:flex;gap:8px;justify-content:flex-end}
 .consent button{min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--ink);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
-.consent button[data-yes]{background:var(--accent);border-color:var(--accent)}
+.consent button[data-yes]{background:var(--accent);border-color:var(--accent);color:#0b0b0c}
 .foot .linkbtn{border:0;background:none;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 @media (max-width:600px){.consent{left:8px;right:8px;bottom:calc(var(--bb) + 8px);max-width:none}}
 
@@ -320,7 +321,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .month .ev.tag-tv{--c:var(--tv)}.month .ev.tag-season{--c:var(--season)}.month .ev.tag-cinema{--c:var(--cinema)}.month .ev.tag-digital{--c:var(--digital)}
 @media (max-width:600px){.month .ev{display:block}.month .ev img{width:100%;height:auto;aspect-ratio:2/3}.month .ev span,.month .ev small{display:none}.month .d{min-height:56px;padding:3px}}
 .btns a{display:inline-block;min-height:40px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--ink);color:var(--ink);font-weight:700;font-size:15px;text-decoration:none;margin:0 8px 8px 0}
-.subcal .btns a:first-child{background:var(--accent);border-color:var(--accent);color:#fff}
+.subcal .btns a:first-child{background:var(--accent);border-color:var(--accent);color:#0b0b0c}
 /* Discover's header: the real still of tonight's #1 trend (build.py top_hero), a shade on the left for the words */
 .tophero{position:relative;display:block;margin:12px -16px 0;aspect-ratio:21/9;max-height:360px;width:calc(100% + 32px);overflow:hidden;color:#fff;text-decoration:none;background:var(--card)}
 @media (min-width:1112px){.tophero{margin:16px 0 0;width:100%;border-radius:14px}}

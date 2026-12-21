@@ -171,7 +171,10 @@ def tv_tmdb(t):
     n = t["events"][0]["season"]
     vids = tmdb(f"/tv/{hit['id']}/season/{n}/videos", language="en-US")
     if not trailer(vids) and n == 1: vids = det.get("videos")
-    return {"providers": providers(det), "watch": watch(det), "trailer": trailer(vids), "trailer_date": trailer(vids, date=True), "tmdb": hit["id"]}
+    # TVmaze has no poster or wide picture for some new shows: TMDB's fill the gap (never replace TVmaze's)
+    img = {k: f"https://image.tmdb.org/t/p/{w}{det[p]}" for k, w, p in (("poster", "w342", "poster_path"), ("backdrop", "w1280", "backdrop_path"))
+           if not t.get(k) and det.get(p)}
+    return {"providers": providers(det), "watch": watch(det), "trailer": trailer(vids), "trailer_date": trailer(vids, date=True), "tmdb": hit["id"]} | img
 
 
 def season_facts(n, seasons, episodes, today):
