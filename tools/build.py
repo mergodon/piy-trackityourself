@@ -17,7 +17,7 @@ NAME = "Track It Yourself"
 TAGLINE = "Upcoming series and film release dates"
 JUST_OUT_SHOWN = 5
 PIY = "https://promptityourself.com/?utm_source=trackityourself&utm_medium=referral&utm_campaign=project"
-PIY_FOOT = "https://promptityourself.com/?utm_source=trackityourself.com&utm_medium=referral&utm_campaign=project"   # piy-social's footer link
+PIY_FOOT = "https://promptityourself.com/?utm_source=trackityourself&utm_medium=referral&utm_campaign=project&utm_content=footer"   # brand.json words.link: utm_source one word
 e = lambda s: html.escape(str(s if s is not None else ""), quote=True)
 
 
@@ -230,7 +230,8 @@ def pic(t):
 
 
 def wide(t, sizes):
-    """The wide picture at the size the screen needs: TMDB has it at 780 and 1280 wide (a phone takes 780); TVmaze at one size."""
+    """The wide picture at the size the screen needs: TMDB has it at 780 and 1280 wide; TVmaze at one size. A phone always
+    takes 780 (sizes says 260px: 3x is 780): under the dark fade and the title it looks the same, and it is half the bytes."""
     b = t["backdrop"]
     if "/t/p/w1280/" not in b: return f'src="{e(b)}"'
     return (f'src="{e(b)}" srcset="{e(b.replace("/t/p/w1280/", "/t/p/w780/"))} 780w, {e(b)} 1280w" sizes="{sizes}"')
@@ -241,7 +242,8 @@ def row(t, ev):
     data-*: what the filters and the sort of the search view read (site/app.js)."""
     sub = e(where(t)) or e(", ".join(t["genres"][:2]))
     sc = score(t)
-    poster = (f'<img src="{e(pic(t))}" alt="" loading="lazy" width="154" height="231">' if pic(t)
+    # fetchpriority low: on a slow phone the posters share the line with the page's big picture (its LCP), which goes first
+    poster = (f'<img src="{e(pic(t))}" alt="" loading="lazy" fetchpriority="low" width="154" height="231">' if pic(t)
               else f'<span class="noimg" data-k="{"Series" if t["kind"] == "tv" else "Film"}">{e(t["title"])}</span>')
     tr = f'<b class="tr" title="Trend rating {sc} of 100">{sc}</b>' if sc else ""   # 0: no signal yet, no chip
     return (f'<li class="row" data-kind="{t["kind"]}" data-ev="{e(ev["kind"])}" data-svc="{svcs(t)}" data-gen="{" ".join(slug(g) for g in genres_of(t))}" data-score="{sc if sc is not None else -1}" data-id="{t["id"]}">'
@@ -415,7 +417,7 @@ def top_hero(items, today):
     if not best: return ""
     t = best[0]
     ev = key_event(t)
-    return (f'<a class="tophero" href="{e(t["path"])}"><img {wide(t, "(max-width: 1080px) 100vw, 1048px")} alt="" width="1280" height="720" fetchpriority="high">'
+    return (f'<a class="tophero" href="{e(t["path"])}"><img {wide(t, "(max-width: 700px) 260px, (max-width: 1080px) 100vw, 1048px")} alt="" width="1280" height="720" fetchpriority="high">'
             f'<span class="txt"><small>#1 trending tonight</small><strong>{e(t["title"])}</strong>'
             f'<span class="hw"><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_day(ev["date"])}</time>'
             f' <span class="cd" data-date="{ev["date"]}"></span></span></span></a>')
@@ -795,7 +797,7 @@ def title_page(t, items, origin, hubs=()):
     hero = ""
     if t.get("backdrop"):
         logo = f'<img class="logo" src="{e(t["logo"])}" alt="" loading="lazy">' if t.get("logo") else ""
-        hero = f'<div class="hero-img"><img {wide(t, "(max-width: 1080px) 100vw, 1048px")} alt="" width="1280" height="720" fetchpriority="high">{logo}</div>'
+        hero = f'<div class="hero-img"><img {wide(t, "(max-width: 700px) 260px, (max-width: 1080px) 100vw, 1048px")} alt="" width="1280" height="720" fetchpriority="high">{logo}</div>'
     if g.get("trending_now"): facts.insert(0, ("Now", "Trending today in US searches"))
     wf = g.get("facts") or {}   # Wikidata (CC0): signals.py wikidata_facts
     for k, name in (("director", "Directed by"), ("creator", "Created by"), ("based_on", "Based on"), ("follows", "Follows")):

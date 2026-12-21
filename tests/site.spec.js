@@ -427,7 +427,7 @@ test("tracking: the search tags in the static head; Google Analytics only after 
   const head = html.slice(0, html.indexOf("</head>"));
   expect(head).toContain('<meta name="google-site-verification" content="S4rhztnXjRVZHqqsqb4aLuKfijOmZF_mHcfB30zl30U">');
   expect(head).toContain('<meta name="msvalidate.01" content="035204A22CECAF320CD0049CCE7EBAA3">');
-  expect(html).toContain("utm_source=trackityourself.com&amp;utm_medium=referral&amp;utm_campaign=project\"");
+  expect(html).toContain("utm_source=trackityourself&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=footer\"");   // brand.json words.link
   const tags = [];
   await page.route(/googletagmanager\.com/, (r) => { tags.push(r.request().url()); r.abort(); });
   await page.goto("/");   // the dev server: no question, no tag

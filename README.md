@@ -129,8 +129,8 @@ Google Analytics `G-TJNFBRSH6T` (its own property) loads from `site/consent.js` 
 the same way as coachityourself.com; only on trackityourself.com, never on the dev server. The choice is kept in
 localStorage `tiy-analytics`; "Cookie choice" in the footer asks again; /about#privacy says it. Every page's static head
 has the Google and Bing site verification tags. Search Console (`sc-domain:trackityourself.com`): `tools/gsc.py`, read only, with piy-social's key (its header). The links to Prompt It Yourself carry `utm_source=trackityourself`
-(the strip: `utm_content=home-tile`; the list card: `list`) and the footer `utm_source=trackityourself.com`, as
-piy-social asked. Our own visits are not left out (coachityourself.com has `/api/internal` for that; we do not, yet).
+(the strip: `utm_content=home-tile`; the list card: `list`; the footer: `footer`), as brand.json's
+`words.link` asks (one word, no ".com"). Our own visits are not left out (coachityourself.com has `/api/internal` for that; we do not, yet).
 
 ## Deploy
 
