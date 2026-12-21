@@ -33,7 +33,7 @@ button{font-family:inherit}
   .bar{position:relative;top:auto}
   .bar nav{position:fixed;left:0;right:0;bottom:0;z-index:9;height:var(--bb);padding:0 6px env(safe-area-inset-bottom);justify-content:space-around;align-items:center;background:var(--frame);border-top:1px solid var(--line)}
   .bar nav a{padding:8px 6px;font-size:14px}
-  .bar nav a[aria-current]{box-shadow:none;color:var(--accent)}
+  .bar nav a[aria-current]{box-shadow:inset 0 3px 0 var(--accent);border-radius:0 0 8px 8px;color:var(--accent)}
   body{padding-bottom:var(--bb)}
 }
 @media (max-width:370px){.bar nav a{padding:8px 3px;font-size:13px}}
@@ -66,7 +66,7 @@ button{font-family:inherit}
 .pagenote{color:var(--mute);font-size:14px;max-width:640px;margin:28px 0 0}
 .seg{display:flex;background:var(--card2);border-radius:10px;padding:3px}
 .seg button{min-height:36px;min-width:40px;padding:4px 12px;border:0;border-radius:8px;background:none;color:var(--mute);font-weight:700;font-size:14px;cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(10,13,22,.15)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 @media (max-width:400px){.seg button{padding:4px 9px;font-size:13.5px}}
 .jump{display:flex;gap:6px;overflow-x:auto;padding:10px 0;scrollbar-width:none}.jump::-webkit-scrollbar{display:none}
 .jump a{flex:none;padding:6px 13px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13.5px;font-weight:700;text-decoration:none;color:var(--ink)}
@@ -348,7 +348,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .watchon .cty summary{cursor:pointer;font-weight:700;padding:10px 0;list-style:none;display:flex;justify-content:space-between}
 .watchon .cty summary::-webkit-details-marker{display:none}
 .watchon .cty summary:after{content:"+";color:var(--mute)}
-.watchon .cty[open] summary:after{content:"\2212"}
+.watchon .cty[open] summary:after{content:"\2212"}.watchon .cty[open] summary{color:var(--accent)}
 .watchon .cty dl{margin:4px 0 8px}
 .watchon .q{margin:4px 0 8px}
 .subhubs p{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}

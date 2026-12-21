@@ -409,6 +409,7 @@ test("topic pages: linked from the calendar, titles grouped, links to the others
   await expect(page.locator("h1")).toHaveText(/^Upcoming .+ series and movies$/);
   expect(await page.locator(".cal li.row").count()).toBeGreaterThanOrEqual(5);
   await expect(page.locator(".browse a[aria-current]")).toHaveCount(1);
+  await expect(page.locator(".bar a[aria-current]")).toHaveText("Discover");   // a topic page is part of Discover
   const ld = await page.locator('script[type="application/ld+json"]').evaluateAll((s) => s.map((x) => JSON.parse(x.textContent)["@type"]));
   expect(ld).toContain("ItemList");
   await page.click(".filterbtn");
@@ -654,4 +655,19 @@ test("design (mate's picks): the face logo, 2 posters a row on a phone, the date
   await page.locator("#by-trend li.row").last().scrollIntoViewIfNeeded();
   await expect(page.locator(".piy-strip")).toBeInViewport();
   await noOverflow(page);
+});
+
+test("the selected choice stands out: a lit tab, a filled order button, an orange open country", async ({ page }) => {
+  await page.goto("/about", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".bar a[aria-current]")).toHaveCount(0);   // no breadcrumb, no section
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.click(".filterbtn");
+  const bg = (sel) => page.locator(sel).first().evaluate((b) => getComputedStyle(b).backgroundColor);
+  expect(await bg('.seg button[aria-pressed="true"]')).toBe("rgb(242, 242, 243)");
+  expect(await bg('.seg button[aria-pressed="false"]')).not.toBe("rgb(242, 242, 243)");
+  const t = await page.locator(".cal a[href^='/tv/'], .cal a[href^='/movie/']").first().getAttribute("href");
+  await page.goto(t, { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".bar a[aria-current]")).toHaveText("Discover");
+  const open = page.locator("#where details.cty[open] > summary").first();
+  if (await open.count()) expect(await open.evaluate((s) => getComputedStyle(s).color)).toBe("rgb(255, 77, 0)");
 });

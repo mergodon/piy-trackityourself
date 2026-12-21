@@ -73,9 +73,11 @@
     if (r) showCount(id, r.count);
   });
 
-  // The bar: the page we are on.
+  // The bar: the page we are on. A page with a breadcrumb (a topic, a country, a title) is part of Discover: Discover stays lit.
   const here = location.pathname.replace(/\/$/, "") || "/";
-  document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === here) a.setAttribute("aria-current", "page"); });
+  const navs = [...document.querySelectorAll("[data-nav]")];
+  const lit = navs.find((a) => a.dataset.nav === here) || (document.querySelector(".crumbs") && navs.find((a) => a.dataset.nav === "/"));
+  if (lit) lit.setAttribute("aria-current", lit.dataset.nav === here ? "page" : "true");
 
   // Where to watch (title pages): the country the visitor last opened (sic-country), else the browser's language (en-GB: the UK), else the US.
   const CCS = ["US", "GB", "CA", "AU", "IE"];
