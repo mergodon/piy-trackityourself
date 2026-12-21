@@ -687,3 +687,12 @@ test("a title with no poster: its wide picture, else a card with its name", asyn
     expect(await n.evaluate((x) => getComputedStyle(x).borderTopColor)).toBe("rgb(255, 77, 0)");
   }
 });
+
+test("speed: Discover loads only the posters near the screen, not the whole list", async ({ page }) => {
+  let n = 0;
+  page.on("request", (r) => { if (r.resourceType() === "image" && !r.url().includes("/img/")) n++; });
+  await page.goto("/", { waitUntil: "load" });
+  await page.waitForTimeout(1500);
+  expect(await page.locator("#by-trend li.row").count()).toBeGreaterThan(150);   // a long list...
+  expect(n).toBeLessThan(120);   // ...but only what is near the screen (6 a row on a laptop: 88; it was every poster: 241, 6.6 MB)
+});

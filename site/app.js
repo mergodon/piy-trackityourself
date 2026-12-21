@@ -160,7 +160,10 @@
     cal.insertAdjacentHTML("afterbegin", '<section class="ranked" id="by-trend"><h2>By trend rating <small></small></h2><ol class="list"></ol></section>');
     ranked = cal.firstElementChild;
     const ol = ranked.querySelector("ol");
-    rows.forEach((li) => { const c = li.cloneNode(true); c.classList.remove("more"); ol.append(c); });
+    // From HTML text, not cloneNode: a cloned <img> starts its download before it is in the page, so loading="lazy" never
+    // works and a phone loaded every poster of the list (6 MB). Parsed HTML is inert until it is in the page.
+    ol.insertAdjacentHTML("beforeend", rows.map((li) => li.outerHTML).join(""));
+    ol.querySelectorAll(".more").forEach((li) => li.classList.remove("more"));
     countdown(ranked); paint();
     return ranked;
   };

@@ -64,7 +64,13 @@ async function count(env, id) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith("/api/")) {
+      // /about.html and /about/ go to /about. The assets answer 307 (temporary); a page's address that moved for good is a
+      // 301, so search engines keep only the clean one. Only these paths reach the Worker (wrangler.jsonc run_worker_first).
+      const r = await env.ASSETS.fetch(req);
+      if (r.status !== 307 || !r.headers.get("location")) return r;
+      return new Response(null, { status: 301, headers: { location: r.headers.get("location"), "cache-control": "public, max-age=86400" } });
+    }
     ready ||= env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => { ready = null; throw e; });
     await ready;
 
