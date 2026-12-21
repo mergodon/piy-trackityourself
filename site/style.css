@@ -76,7 +76,9 @@ button{font-family:inherit}
 .cal section h2 small{font-size:13.5px;letter-spacing:0}
 .cal section.past h2{color:var(--mute)}
 .list{list-style:none;margin:0;padding:0}
-.noimg{display:grid;place-items:center;padding:6px;text-align:center;font-size:11px;font-weight:700;color:var(--mute);background:var(--card2);overflow:hidden}
+/* A card with no picture at all: the name on our black, an orange line on top, Series or Film above the name */
+.noimg{display:flex!important;flex-direction:column;justify-content:center;gap:6px;padding:14px 12px 30px;text-align:left;font-size:17px;line-height:1.15;font-weight:800;letter-spacing:-.01em;color:var(--ink);background:radial-gradient(120% 70% at 100% 0,rgba(255,77,0,.22),transparent 60%),linear-gradient(160deg,#1e1e22,#0b0b0c);border-top:3px solid var(--accent);overflow:hidden;overflow-wrap:anywhere}
+.noimg[data-k]:before{content:attr(data-k);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
 .tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:12px;font-weight:700;color:#fff;margin-right:4px}
 .tag-series{background:var(--tv)}.tag-season{background:var(--season)}.tag-cinema{background:var(--cinema)}.tag-digital{background:var(--digital)}
 .star{flex:none;border:0;cursor:pointer;line-height:1}
@@ -109,6 +111,7 @@ button{font-family:inherit}
 .cal:not(.grid) .row>a:hover .t,#mine .row>a:hover .t{text-decoration:underline}
 .cal:not(.grid) .pic,#mine .pic{flex:none;display:block}
 .cal:not(.grid) .pic img,.cal:not(.grid) .pic .noimg,#mine .pic img,#mine .pic .noimg{width:46px;height:69px;border-radius:6px;object-fit:cover;font-size:0}
+.cal:not(.grid) .pic .noimg,#mine .pic .noimg{padding:0;border-top-width:2px}.cal:not(.grid) .noimg:before,#mine .noimg:before{display:none}
 .cal:not(.grid) .txt,#mine .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .cal:not(.grid) .t,#mine .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal:not(.grid) .sub,#mine .sub{color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

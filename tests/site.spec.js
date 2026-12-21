@@ -231,7 +231,7 @@ test("my list: My link carries the list and the choices to another browser, afte
 test("my list: a calendar of the list's dates, the list one tap away", async ({ page, request }) => {
   const list = await (await request.get("/data/list.json")).json();
   const today = new Date().toISOString().slice(0, 10);
-  const t = list.items.find((x) => x.events.some((e) => e.date > today) && x.poster);
+  const t = list.items.find((x) => x.events.some((e) => e.date > today) && x.pic);
   const e = t.events.find((x) => x.date > today);
   await page.addInitScript((id) => localStorage.setItem("sic-watch", JSON.stringify([id])), t.id);
   await page.goto("/my", { waitUntil: "domcontentloaded" });
@@ -396,7 +396,7 @@ test("interest: score, rank, the 14-day line and its parts on a top title", asyn
   await expect(box.locator(".score")).toContainText(/#1 of \d+ titles/);
   await expect(box.locator(".chart path.line")).toHaveCount(1);   // one line of the 14 days (mate's pick: simpler)
   await expect(box.locator(".chart rect, .chart text, .key")).toHaveCount(0);
-  await expect(box.locator(".chart figcaption")).toContainText("Wikipedia views in the last 7 days");
+  await expect(box.locator(".chart figcaption")).toContainText(/Wikipedia views in the last [1-7] days/);   // under 7: a day Wikipedia has not published yet
   await box.locator("summary").click();
   await expect(box.locator(".parts li")).toHaveCount(6);   // views, growth, Trakt, TMDB, searches, TikTok
   await expect(box.locator(".parts")).toContainText("Trakt");
@@ -555,10 +555,12 @@ test("radar: a filter tap, Show and a chip keep the page still; the month strip 
 
 test("discover: a quick filter tap far down the list keeps the row in view where it was", async ({ page }) => {
   await page.goto("/");
-  const rows = page.locator("#by-trend li.row");
-  const row = rows.nth(30);
-  await row.scrollIntoViewIfNeeded();
-  const kind = await row.getAttribute("data-kind");
+  await page.locator("#by-trend li.row").nth(30).scrollIntoViewIfNeeded();
+  const kind = await page.locator("#by-trend li.row").nth(30).getAttribute("data-kind");
+  // The first row of that kind in view under the tools: the one that must stay (in the poster grid the rows after it move up)
+  const n = await page.locator("#by-trend li.row").evaluateAll((ls, k) => { const line = document.querySelector(".tools").getBoundingClientRect().bottom;
+    return ls.findIndex((l) => l.dataset.kind === k && l.getBoundingClientRect().bottom > line); }, kind);
+  const row = page.locator("#by-trend li.row").nth(n);
   const y = await row.evaluate((el) => el.getBoundingClientRect().top);
   await page.locator(`.quick button[data-m="kind"][data-v="${kind}"]`).click();
   expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().top)) - y)).toBeLessThanOrEqual(2);
@@ -670,4 +672,18 @@ test("the selected choice stands out: a lit tab, a filled order button, an orang
   await expect(page.locator(".bar a[aria-current]")).toHaveText("Discover");
   const open = page.locator("#where details.cty[open] > summary").first();
   if (await open.count()) expect(await open.evaluate((s) => getComputedStyle(s).color)).toBe("rgb(255, 77, 0)");
+});
+
+test("a title with no poster: its wide picture, else a card with its name", async ({ page, request }) => {
+  const list = await (await request.get("/data/list.json")).json();
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const ids = [...new Set(await page.locator(".cal li.row").evaluateAll((ls) => ls.map((l) => l.dataset.id)))];
+  const none = [...new Set(await page.locator(".cal li.row .noimg").evaluateAll((ns) => ns.map((n) => n.closest("li").dataset.id)))];
+  for (const id of none) expect(list.items.find((x) => x.id === id).pic).toBe("");   // a name card only where no picture exists
+  expect(list.items.filter((x) => ids.includes(x.id) && x.pic).length).toBe(ids.length - none.length);
+  const n = page.locator(".cal li.row .noimg").first();
+  if (await n.count()) {
+    await expect(n).toHaveAttribute("data-k", /^(Series|Film)$/);
+    expect(await n.evaluate((x) => getComputedStyle(x).borderTopColor)).toBe("rgb(255, 77, 0)");
+  }
 });

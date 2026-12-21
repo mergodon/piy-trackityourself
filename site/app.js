@@ -234,15 +234,21 @@
     if (url !== location.pathname + location.search + location.hash) history[push ? "pushState" : "replaceState"](null, "", url);
   };
   // A filter tap keeps the rows you look at where they are: the rows above them come and go, the page must not jump.
-  // The first row or group heading in view that the filter keeps stays still; none kept: home. The browser's own scroll anchoring is off meanwhile, so it does not move it twice.
+  // The first row or group heading in view that the filter keeps stays still. On a phone the open panel covers most of the
+  // screen: the strip under it is too thin to look at, so the first one kept on the screen (under the panel) stays.
+  // None kept on the screen: the first one below; none at all: home.
+  // The browser's own scroll anchoring is off meanwhile, so it does not move it twice.
   const keep = (fn) => {
     const line = (document.querySelector(".tools")?.getBoundingClientRect().bottom || 0) + (document.querySelector(".rdjump")?.offsetHeight || 0);
-    const seen = [...cal.querySelectorAll("section > h2, li.row")].filter((li) => li.offsetParent)   // a heading counts: Today stays
-      .map((li) => [li, li.getBoundingClientRect().top]).filter(([li, y]) => y + li.offsetHeight > line && y < innerHeight);
+    const near = [...cal.querySelectorAll("section > h2, li.row")].filter((li) => li.offsetParent)   // a heading counts: Today stays
+      .map((li) => [li, li.getBoundingClientRect().top]).filter(([li, y]) => y + li.offsetHeight > 0);
+    const seen = near.filter(([li, y]) => y + li.offsetHeight > line && y < innerHeight);
     const html = document.documentElement;
     html.style.overflowAnchor = "none";
     fn();
-    const [a, y] = seen.find(([li]) => li.offsetParent) || [];   // the first row in view that the filter keeps
+    const kept = ([li]) => li.offsetParent;
+    const thin = innerHeight - line < innerHeight / 3;
+    const [a, y] = (thin ? near.filter(([, y]) => y >= 0 && y < innerHeight) : seen).find(kept) || near.find(kept) || [];
     if (a) scrollBy(0, a.getBoundingClientRect().top - y); else home();
     requestAnimationFrame(() => { html.style.overflowAnchor = ""; });
   };
@@ -362,7 +368,7 @@
         const li = document.createElement("li"), a = document.createElement("a"), img = document.createElement("img"), tx = document.createElement("span");
         li.setAttribute("role", "option"); li.id = `hit${i}`; li.setAttribute("aria-selected", String(i === sel));
         a.href = t.path;
-        img.alt = ""; img.width = 34; img.height = 51; img.loading = "lazy"; if (t.poster) img.src = t.poster;
+        img.alt = ""; img.width = 34; img.height = 51; img.loading = "lazy"; if (t.pic) img.src = t.pic;
         const b1 = document.createElement("b"); b1.textContent = t.title;
         const s1 = document.createElement("small"); s1.textContent = `${e.label} · ${fmtd(e.date)}${t.where ? " · " + t.where : ""}`;
         tx.append(b1, s1); a.append(img, tx); li.append(a);
@@ -412,7 +418,7 @@
       const fmt = (s) => { const o = { timeZone: "UTC" }, x = new Date(day(s));   // "Sun Dec 20", as the build writes it
         return `${x.toLocaleDateString("en-US", { ...o, weekday: "short" })} ${x.toLocaleDateString("en-US", { ...o, month: "short" })} ${x.getUTCDate()}`; };
       mine.innerHTML = rows.map((t) => { const e = next(t); return `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
-        + '<span class="pic">' + (t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>') + '</span>'
+        + '<span class="pic">' + (t.pic ? `<img src="${esc(t.pic)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>') + '</span>'
         + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub"><b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b> ${esc(t.where)}</span></span>`
         + `<span class="when"><time datetime="${esc(e.date)}">${fmt(e.date)}</time><span class="cd" data-date="${esc(e.date)}"></span></span></a>`
         + `<button type="button" class="star" data-watch="${esc(t.id)}" aria-pressed="true">&#9733;</button></li>`; }).join("");
@@ -435,7 +441,7 @@
           const iso = `${m}-${String(d).padStart(2, "0")}`, xs = byDay.get(iso) || [];
           cells.push(`<div class="d${iso === today ? " today" : ""}${iso < today ? " past" : ""}${xs.length ? " has" : ""}"><span class="n">${d}</span>`
             + xs.map(({ t, e }) => `<a class="ev tag-${esc(e.kind)}" href="${esc(t.path)}" title="${esc(t.title)} · ${esc(e.label)}">`
-              + (t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" width="46" height="69">` : "")
+              + (t.pic ? `<img src="${esc(t.pic)}" alt="" loading="lazy" width="46" height="69">` : "")
               + `<span>${esc(t.title)}</span><small>${esc(e.label)}</small></a>`).join("") + "</div>");
         }
         return `<section class="month"><h2>${first.toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" })}</h2>`

@@ -203,13 +203,18 @@ def svcs(t):
     return " ".join(sl for sl, _, names in SERVICES if on_service(t, names))
 
 
+def pic(t):
+    """The picture of a card: the poster, else the wide picture (a 2:3 cut of its middle), else "": a card with the name."""
+    return t["poster"] or t.get("backdrop") or ""
+
+
 def row(t, ev):
     """One title in the calendar. The same markup is a poster tile (grid view) or a row (list view): style.css decides.
     data-*: what the filters and the sort of the search view read (site/app.js)."""
     sub = e(where(t)) or e(", ".join(t["genres"][:2]))
     sc = score(t)
-    poster = (f'<img src="{e(t["poster"])}" alt="" loading="lazy" width="154" height="231">' if t["poster"]
-              else f'<span class="noimg">{e(t["title"])}</span>')
+    poster = (f'<img src="{e(pic(t))}" alt="" loading="lazy" width="154" height="231">' if pic(t)
+              else f'<span class="noimg" data-k="{"Series" if t["kind"] == "tv" else "Film"}">{e(t["title"])}</span>')
     tr = f'<b class="tr" title="Trend rating {sc} of 100">{sc}</b>' if sc else ""   # 0: no signal yet, no chip
     return (f'<li class="row" data-kind="{t["kind"]}" data-ev="{e(ev["kind"])}" data-svc="{svcs(t)}" data-gen="{" ".join(slug(g) for g in genres_of(t))}" data-score="{sc if sc is not None else -1}" data-id="{t["id"]}">'
             f'<a href="{e(t["path"])}"><span class="pic">{poster}<span class="dt" data-date="{ev["date"]}">{dt.date.fromisoformat(ev["date"]):%b %-d}</span></span>'
@@ -944,8 +949,8 @@ def main():
     TWINS.update(n for n, k in kinds.items() if len(k) > 1)
     for t in items + old:   # an archived title: its page, its sitemap line; never a calendar row
         write(f"{a.out}{t['path']}.html", title_page(t, items, a.origin, hubs))
-    lite = [{k: t[k] for k in ("id", "kind", "title", "path", "poster", "genres", "network", "rank")}
-            | {"where": where(t), "events": [lite_ev(ev) for ev in t["events"]]} for t in items]
+    lite = [{k: t[k] for k in ("id", "kind", "title", "path", "genres", "network", "rank")}
+            | {"pic": pic(t), "where": where(t), "events": [lite_ev(ev) for ev in t["events"]]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
     urls = ["/", "/overview", "/radar", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
     seen = json.load(open(a.lastmod)) if a.lastmod and os.path.exists(a.lastmod) else {}
