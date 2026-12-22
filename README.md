@@ -144,7 +144,16 @@ link by email (30 minutes, no password), as piy-learn-web does it; one cookie `t
 voter id on the server, so a signed-in browser takes the account's id and every device reads the same rows; at a sign-in
 the browser's own list joins the account. A link signs in by itself only in the browser that asked (the `tiy_n` nonce cookie);
 in any other browser My list names the account and asks first, so nobody can sign you into their account with their link.
-My list: download my data, sign out, delete (everything of the account goes).
+My list: download my data, sign out, delete (everything of the account goes). Unsubscribe deletes the address;
+an unconfirmed one goes after 7 days (/about#privacy says how long each thing stays, and names Mergodon Pty Ltd, brand.json
+siteRules).
+
+The demo account (the how-to video, a quick look): `https://trackityourself.com/api/demo?k=<key>` signs in as
+demo@trackityourself.com with a list made from tonight's data, new at each visit; never a newsletter. The key is the Worker
+secret `DEMO_KEY`, its copy `TIY_DEMO_KEY` in td-sops `apps/piy-trackityourself.enc.env`.
+
+Add to home screen: a footer button on every page (hidden in the installed app) opens the browser's own install box where
+there is one (Chrome, Edge, Android), else the steps for the device (iPhone: Share, Add to Home Screen).
 
 The newsletter: one email a month, double opt-in (`/newsletter`, or the unticked box at sign-in, where the link proves the
 address), one-click unsubscribe (`List-Unsubscribe`). `tools/newsletter.py build YYYY-MM` makes the issue from our own data

@@ -153,3 +153,40 @@ test("newsletter: subscribe, confirm by the emailed link, one-click unsubscribe;
   await expect(page.locator("[data-nlmsg]")).toContainText("You are unsubscribed");
   expect((await request.post("/api/admin/send", { headers: { "x-admin-key": "wrong" }, data: {} })).status()).toBe(403);
 });
+
+test("demo account: the secret link signs in with a fresh list (on the list, Watching, Seen, Dropped, Liked); a wrong key is refused", async ({ page }) => {
+  expect((await page.request.get("/api/demo?k=wrong", { maxRedirects: 0 })).status()).toBe(403);
+  for (let i = 0; i < 2; i++) {   // every visit resets it: a star added during a take is gone at the next one
+    await page.goto("/api/demo?k=dev-demo-key");
+    await expect(page).toHaveURL(/\/my$/);
+    await expect(page.locator("[data-in] [data-email]")).toHaveText("demo@trackityourself.com");
+    await expect(page.locator("[data-acctmsg]")).toContainText("You are signed in");
+    await expect(page.locator('[data-tabn="list"]')).toHaveText("10");
+    await expect(page.locator('[data-tabn="seen"]')).toHaveText("3");
+    await expect(page.locator('[data-tabn="dropped"]')).toHaveText("1");
+    await expect(page.locator('[data-tabn="liked"]')).toHaveText("3");
+    await expect(page.locator("[data-newsme]")).not.toBeChecked();   // the demo never gets a newsletter
+    await page.click('[data-myview="list"]');
+    await expect(page.locator("#mine .tag.st")).toHaveCount(2);   // two series as Watching
+    if (!i) { const id = (await page.request.get("/data/list.json").then((r) => r.json())).items.at(-1).id;
+      await page.request.post("/api/mark", { data: { id, voter: await page.evaluate(() => JSON.parse(localStorage.getItem("sic-voter"))), status: "want" } }); }
+  }
+});
+
+test("sign-in form: the newsletter box comes before the button, unticked", async ({ page }) => {
+  await page.goto("/my");
+  const order = await page.locator("[data-signin] > *").evaluateAll((els) => els.map((x) => x.tagName + (x.querySelector?.("[name=news]") ? ":news" : "")));
+  expect(order.indexOf("LABEL:news")).toBeGreaterThan(-1);
+  expect(order.indexOf("LABEL:news")).toBeLessThan(order.indexOf("BUTTON"));
+  await expect(page.locator("[data-signin] [name=news]")).not.toBeChecked();
+});
+
+test("unsubscribe deletes the address: subscribing again needs a new confirmation", async ({ request, baseURL }) => {
+  const to = mail();
+  await request.post("/api/news", { data: { email: to } });
+  const link = await linkFor(request, baseURL, to);
+  expect((await request.get(link, { maxRedirects: 0 })).headers().location).toMatch(/news=on/);
+  const t = link.split("t=")[1];
+  expect((await request.post(`/api/news/off?t=${t}`, { headers: { "content-type": "application/x-www-form-urlencoded" }, data: "List-Unsubscribe=One-Click" })).ok()).toBeTruthy();
+  expect((await request.get(link, { maxRedirects: 0 })).headers().location).toMatch(/news=0/);   // the old link is dead: the row is gone
+});

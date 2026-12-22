@@ -41,7 +41,7 @@
     acct = ""; marks = {}; watch.clear(); likes.clear();
     ls.set("sic-voter", voter); ls.set("sic-account", ""); save();
   };
-  const synced = (acct || signedIn === "1")
+  const synced = (acct || signedIn === "1" || signedIn === "2")   // 2: the demo link (no merge: the demo list stays as made)
     ? fetch("/api/me", { cache: "no-store" }).then(async (r) => {
       if (r.status === 401) { if (acct) { acct = ""; ls.set("sic-account", ""); } return; }
       if (!r.ok) return;
@@ -689,7 +689,8 @@
         });
       }
       if (signedIn) {
-        amsg.textContent = signedIn === "1" && acct ? amsg.dataset.welcome : amsg.dataset.old;
+        const ok = (signedIn === "1" || signedIn === "2") && acct;
+        amsg.textContent = ok ? amsg.dataset.welcome : amsg.dataset.old;
         history.replaceState(null, "", location.pathname + location.hash);
         if (signedIn === "1" && acct) box.scrollIntoView({ block: "center" });
       }
@@ -733,6 +734,25 @@
       m.textContent = r?.ok ? m.dataset.sent : "This email address does not work. Check it and try again.";
     });
   }
+
+  // Add to home screen: the browser's own install box where it offers one (Chrome, Edge, Android), else the steps for
+  // this device (iPhone and iPad have no such box: Share, then Add to Home Screen). Hidden when it already runs as the app.
+  let bip = null;
+  addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); bip = ev; });
+  const asApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const appDlg = document.querySelector("dialog.appdlg");
+  const os = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "ios"
+    : /Android/.test(navigator.userAgent) ? "android" : "desktop";
+  document.querySelectorAll("[data-install]").forEach((el) => {
+    el.hidden = asApp;
+    el.querySelector("button").addEventListener("click", async () => {
+      if (bip) { bip.prompt(); await bip.userChoice.catch(() => null); bip = null; return; }
+      appDlg.querySelectorAll("[data-os]").forEach((p) => { p.hidden = p.dataset.os !== os; });
+      appDlg.showModal();
+    });
+  });
+  appDlg?.querySelector("[data-appclose]").addEventListener("click", () => appDlg.close());
+  appDlg?.addEventListener("click", (ev) => { if (ev.target === appDlg) appDlg.close(); });
 
   countdown(document); paint();
   synced.then(() => { paint(); if (filtering && st.mine.size) filter(); });

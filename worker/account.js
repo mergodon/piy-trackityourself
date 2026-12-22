@@ -26,6 +26,10 @@
 //   POST /api/admin/send (x-admin-key) {"issue","subject","html","text"} -> {"sent","left"}: one batch of the monthly issue
 //        (tools/newsletter.py); each subscriber once per issue (the sent table). {{mine}} / {{mine_text}}: the reader's own
 //        dates in the month (signed in), {{unsub}}: their unsubscribe link.
+//   GET  /api/demo?k=<DEMO_KEY> -> 303 /my?in=2, signed in as the demo account (demo@trackityourself.com) with a fresh list
+//        made from tonight's data: for the how-to video and for a quick look. Every visit resets it; it never gets a newsletter.
+// Kept, and for how long (/about#privacy): an account until it is deleted; a session a year; a sign-in link 30 minutes; a
+// newsletter address until it unsubscribes (then it is deleted), an unconfirmed one 7 days.
 // TEST_MAIL (.dev.vars only, never in wrangler.jsonc): an email goes to the outbox table instead, and GET /api/test/outbox?to=
 // reads the last one: the tests sign in without a mailbox. No address is ever logged.
 export const SCHEMA = [
@@ -167,7 +171,7 @@ export async function route(req, env, url, body) {
     const b = await body();
     const email = String(b?.email || "").trim().toLowerCase();
     if (!EMAIL.test(email) || !VOTER.test(b?.voter || "")) return json({ error: "bad email" }, 400);
-    await env.DB.prepare("delete from signin where until < datetime('now')").run();
+    await env.DB.batch([env.DB.prepare("delete from signin where until < datetime('now')"), env.DB.prepare("delete from session where until < datetime('now')")]);
     const n = await env.DB.prepare("select count(*) n from signin where email = ?").bind(email).first();
     if (n.n >= 3) return json({ ok: true });   // three live links are enough: no more mail to this address for now
     const t = rnd(), nonce = nonceOf(req) || rnd();
@@ -222,7 +226,7 @@ export async function route(req, env, url, body) {
     }
     if (p === "/api/me/news") {
       if (b?.on) await newsOn(env, acc.email);
-      else await env.DB.prepare("update news set state = 'off', off_at = datetime('now') where email = ?").bind(acc.email).run();
+      else await env.DB.batch([env.DB.prepare("delete from news where email = ?").bind(acc.email), env.DB.prepare("delete from sent where email = ?").bind(acc.email)]);
       return json({ news: !!b?.on });
     }
     if (p === "/api/me/delete") {
@@ -245,6 +249,7 @@ export async function route(req, env, url, body) {
     const b = await body();
     const email = String(b?.email || "").trim().toLowerCase();
     if (!EMAIL.test(email)) return json({ error: "bad email" }, 400);
+    await env.DB.prepare("delete from news where state = 'pending' and at < datetime('now', '-7 days')").run();
     const r = await env.DB.prepare("select state, token, at > datetime('now', '-10 minutes') recent from news where email = ?").bind(email).first();
     if (r?.state === "on" || (r?.state === "pending" && r.recent)) return json({ ok: true });   // on already, or a confirm email just went
     const token = r?.token || rnd();
@@ -263,7 +268,8 @@ export async function route(req, env, url, body) {
     const t = url.searchParams.get("t") || "";
     if (!/^[a-f0-9]{64}$/.test(t)) return json({ error: "bad link" }, 400);
     if (req.method === "GET") return go(`/newsletter?off=${t}`);
-    await env.DB.prepare("update news set state = 'off', off_at = datetime('now') where token = ?").bind(t).run();
+    const r = await env.DB.prepare("delete from news where token = ? returning email").bind(t).first();
+    if (r) await env.DB.prepare("delete from sent where email = ?").bind(r.email).run();
     return json({ ok: true });
   }
 
@@ -288,6 +294,30 @@ export async function route(req, env, url, body) {
     }
     const left = only ? 0 : (await env.DB.prepare("select count(*) n from news n where n.state = 'on' and not exists (select 1 from sent s where s.issue = ? and s.email = n.email)").bind(b.issue).first()).n;
     return json({ sent, left, tried: results.length });
+  }
+
+  if (p === "/api/demo" && req.method === "GET") {
+    if (!env.DEMO_KEY || url.searchParams.get("k") !== env.DEMO_KEY) return json({ error: "no" }, 403);
+    const email = "demo@trackityourself.com";
+    await env.DB.prepare("insert or ignore into account (email, voter) values (?, ?)").bind(email, rnd().slice(0, 32)).run();
+    const { voter } = await env.DB.prepare("select voter from account where email = ?").bind(email).first();
+    const list = await (await env.ASSETS.fetch(new Request(origin + "/data/list.json"))).json();
+    const today = new Date().toISOString().slice(0, 10);
+    const top = (kind, soon) => list.items.filter((t) => t.kind === kind && t.pic && (soon ? t.events.some((ev) => ev.date >= today) : t.events.every((ev) => ev.date < today)))
+      .sort((a, b) => b.rank - a.rank).map((t) => t.id);
+    const tv = top("tv", true), films = top("movie", true), past = [...top("tv", false), ...top("movie", false)];
+    const want = [...tv.slice(2, 6), ...films.slice(0, 4)], watching = tv.slice(0, 2), seen = past.slice(0, 3), dropped = past.slice(3, 4);
+    const liked = new Set([watching[0], seen[0], films[0]].filter(Boolean));
+    const st = [...want.map((id) => [id, "want"]), ...watching.map((id) => [id, "watching"]), ...seen.map((id) => [id, "seen"]), ...dropped.map((id) => [id, "dropped"])];
+    await env.DB.batch([
+      env.DB.prepare("delete from watch where voter = ?").bind(voter),
+      env.DB.prepare("delete from mark where voter = ?").bind(voter),
+      env.DB.prepare("delete from news where email = ?").bind(email),
+      ...st.filter(([, s]) => s === "want" || s === "watching").map(([id]) => env.DB.prepare("insert or ignore into watch (voter, id) values (?, ?)").bind(voter, id)),
+      ...st.filter(([id, s]) => s !== "want" || liked.has(id)).map(([id, s]) => env.DB.prepare("insert or replace into mark (voter, id, status, liked) values (?, ?, ?, ?)")
+        .bind(voter, id, s === "want" ? null : s, liked.has(id) ? 1 : 0)),
+    ]);
+    return go("/my?in=2", { "set-cookie": await start(env, url, { email, news: 0 }) });
   }
 
   if (p === "/api/test/outbox" && env.TEST_MAIL) {

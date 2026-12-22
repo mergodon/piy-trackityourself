@@ -161,8 +161,12 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
   <ul class="hits" id="hits" role="listbox"></ul>
   <p class="hint" data-hint>Type a title. A typo is fine.</p>
 </dialog>
+<dialog class="appdlg" aria-labelledby="apph"><h2 id="apph">{e(APP["h2"])}</h2><p>{e(APP["p"])}</p>
+  <p data-os="ios">{e(APP["ios"])}</p><p data-os="android">{e(APP["android"])}</p><p data-os="desktop">{e(APP["desktop"])}</p>
+  <p class="btns"><button type="button" data-appclose>{e(APP["close"])}</button></p></dialog>
 <footer class="foot">
   <p class="ask">Missing something? <button type="button" class="reqbtn" data-request>Request a feature</button></p>
+  <p class="getapp" data-install hidden><button type="button" class="reqbtn">{e(APP["btn"])}</button></p>
   <a class="made" href="{e(PIY_FOOT)}" target="_blank" rel="noopener" data-piy-promo><img src="/img/piy-tile.svg" alt="" width="28" height="28"><span>Made by Prompt It Yourself</span></a>
   <p>Series data from <a href="https://www.tvmaze.com/" rel="noopener">TVmaze</a> (CC BY-SA). Film data and pictures from
     <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>. Where to watch from <a href="https://www.justwatch.com/" rel="noopener">JustWatch</a>.
@@ -907,6 +911,14 @@ NEWS = {"h1": "The monthly newsletter",
         "bad": "This confirmation link does not work. Subscribe again below.",
         "offq": "Unsubscribe from the monthly newsletter?", "offbtn": "Unsubscribe",
         "off": "You are unsubscribed. You get no more newsletters from us."}
+# "Add to home screen" (app.js: the browser's own install box where there is one, else these steps for the device).
+APP = {"btn": "Add to home screen", "h2": "Track It Yourself on your home screen",
+       "p": "Open it from your home screen like an app: full screen, one tap away.",
+       "ios": "On iPhone or iPad: tap the Share button (the square with an arrow up), then Add to Home Screen.",
+       "android": "On Android: open the browser menu (the three dots), then tap Add to Home screen or Install app.",
+       "desktop": "On a computer: in Chrome or Edge, click the install button at the right end of the address bar.",
+       "close": "Close"}
+
 MYTABS = {"list": "On my list", "seen": "Seen", "dropped": "Dropped", "liked": "Liked",
           "none": "Nothing here yet. Mark a title on its page: Seen it, Dropped or Like.", "remove": "Remove"}
 
@@ -939,8 +951,8 @@ def my(origin):
   <p class="btns"><button type="button" class="go" data-confirmyes>{a['confirmbtn']}</button></p><p class="small">{a['confirmnote']}</p></div>
   <div data-out><h2>{a['h2']}</h2><p>{a['p']}</p>
   <form class="mailform" data-signin><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="Your email address">
-    <button type="submit" class="go">{a['btn']}</button>
-    <label class="tick"><input type="checkbox" name="news"> {a['news']}</label></form>
+    <label class="tick"><input type="checkbox" name="news"> {a['news']}</label>
+    <button type="submit" class="go">{a['btn']}</button></form>
   <p class="msg" role="status" data-signmsg data-sent="{a['sent']}"></p></div>
   <div data-in hidden><h2>{a['h2']}</h2><p>{a['in']} <b data-email></b>.</p>
   <p><label class="tick"><input type="checkbox" data-newsme> {a['newsme']}</label></p>
