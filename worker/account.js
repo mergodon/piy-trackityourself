@@ -1,0 +1,273 @@
+// Accounts, statuses and the newsletter (worker/index.js routes here). Lean on purpose: an account is an email address
+// attached to one voter id. The list was always kept per voter (the watch table, for the counts and the calendar feed),
+// so a signed-in browser simply takes the account's voter id: every device then reads and writes the same rows.
+//
+//   POST /api/mark {"voter","id","status","liked"} -> {"id","count"}: a title's status (want, watching, seen, dropped or ""
+//        for none) and the heart. want and watching are on the list (the watch table: the calendar, the feed, the count);
+//        seen and dropped are not. One mark row per voter and title, only while it holds something.
+//   POST /api/signin {"email","voter","news"} -> {"ok"}: emails a sign-in link (30 minutes, usable more than once in that
+//        time: a mail scanner that opens it first does not spend it). The same answer for every address.
+//   GET  /api/signin?t=   -> 303 /my?in=1 with the session cookie (tiy, HttpOnly, a year); a new account takes the voter id of
+//        the browser that asked. news: 1 turns the newsletter on (the link proves the address). A dead link: /my?in=0.
+//   GET  /api/me          -> {"email","voter","news","ids","marks","likes"} or 401
+//   POST /api/me/merge {"from"} -> the same: the rows of the browser's own voter id move to the account's
+//   POST /api/me/news {"on"}    -> {"news"}
+//   POST /api/me/delete         -> {"ok"}: the account, its sessions, its newsletter row, its list, statuses and calendar key
+//   POST /api/signout           -> {"ok"}: this session only
+//   POST /api/news {"email"}    -> {"ok"}: a confirm email; on only after its link (GET /api/news/confirm?t= -> 303 /newsletter?news=on)
+//   POST /api/news/off?t=       -> 200: unsubscribed (the email's one-click List-Unsubscribe; the page's button posts the same)
+//   GET  /api/news/off?t=       -> 303 /newsletter?off=<t>: the page asks first (a mail scanner opens every link)
+//   POST /api/admin/send (x-admin-key) {"issue","subject","html","text"} -> {"sent","left"}: one batch of the monthly issue
+//        (tools/newsletter.py); each subscriber once per issue (the sent table). {{mine}} / {{mine_text}}: the reader's own
+//        dates in the month (signed in), {{unsub}}: their unsubscribe link.
+// TEST_MAIL (.dev.vars only, never in wrangler.jsonc): an email goes to the outbox table instead, and GET /api/test/outbox?to=
+// reads the last one: the tests sign in without a mailbox. No address is ever logged.
+export const SCHEMA = [
+  "create table if not exists mark (voter text not null, id text not null, status text, liked integer not null default 0, at text not null default (datetime('now')), primary key (voter, id))",
+  "create table if not exists account (email text primary key, voter text not null unique, at text not null default (datetime('now')))",
+  "create table if not exists login (hash text primary key, email text not null, voter text not null, news integer not null default 0, until text not null)",
+  "create table if not exists session (hash text primary key, email text not null, until text not null)",
+  "create table if not exists news (email text primary key, state text not null, token text not null unique, at text not null default (datetime('now')), on_at text, off_at text)",
+  "create table if not exists sent (issue text not null, email text not null, at text not null default (datetime('now')), primary key (issue, email))",
+  "create table if not exists outbox (n integer primary key autoincrement, mail text not null, subject text not null, body text not null)",
+];
+
+const FROM = { email: "hello@trackityourself.com", name: "Track It Yourself" };
+const REPLY = "contact@promptityourself.com";
+const STATUS = ["", "want", "watching", "seen", "dropped"];
+const EMAIL = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,190}\.[a-z]{2,24}$/i;
+const VOTER = /^[a-f0-9]{32}$/, ID = /^(tv|movie)-\d{1,9}$/;
+
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
+  status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+const go = (location, headers = {}) => new Response(null, { status: 303, headers: { location, "cache-control": "no-store", ...headers } });
+const rnd = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))]
+  .map((b) => b.toString(16).padStart(2, "0")).join("");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// The words of the two emails a visitor asks for. Checked by the PIY writer (README "Words").
+const MAIL = {
+  signin: { subject: "Your sign-in link for Track It Yourself",
+    lines: ["Here is your sign-in link for Track It Yourself.", "Tap it within 30 minutes and you are signed in. Your list is then the same on every device where you sign in."],
+    button: "Sign in", foot: "You did not ask for this? Then ignore this email. No account is made." },
+  news: { subject: "Confirm your Track It Yourself newsletter",
+    lines: ["One email a month: the big series and films of the next month, with their dates.", "We never share or sell your address. Every email has a link to unsubscribe."],
+    button: "Yes, send me the newsletter", foot: "You did not ask for this? Then ignore this email. You get nothing more from us." },
+};
+
+function letter(w, link) {
+  const text = [...w.lines, "", `${w.button}: ${link}`, "", w.foot, "", "Track It Yourself, https://trackityourself.com"].join("\n");
+  const html = `<!DOCTYPE html><html><body style="margin:0;background:#0b0b0c;font-family:Arial,Helvetica,sans-serif;color:#f2f2f3">
+<div style="max-width:520px;margin:0 auto;padding:28px 22px">
+<p style="font-weight:800;font-size:18px;margin:0 0 22px">Track It Yourself</p>
+${w.lines.map((l) => `<p style="font-size:16px;line-height:1.5;margin:0 0 14px">${esc(l)}</p>`).join("")}
+<p style="margin:24px 0"><a href="${esc(link)}" style="background:#ff4d00;color:#0b0b0c;font-weight:800;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block">${esc(w.button)}</a></p>
+<p style="font-size:13px;line-height:1.5;color:#a9a9b0">${esc(w.foot)}</p>
+</div></body></html>`;
+  return { subject: w.subject, text, html };
+}
+
+async function send(env, to, m, headers) {
+  if (env.TEST_MAIL) {
+    await env.DB.prepare("insert into outbox (mail, subject, body) values (?, ?, ?)").bind(to, m.subject, m.text).run();
+    return true;
+  }
+  try {
+    await env.EMAIL.send({ to, from: FROM, replyTo: REPLY, subject: m.subject, text: m.text, html: m.html, ...(headers ? { headers } : {}) });
+    return true;
+  } catch (e) {
+    console.error(`email refused: ${e?.code || "unknown"}`);   // the code only: a message can quote the address
+    return false;
+  }
+}
+
+const cookieOf = (req) => (req.headers.get("cookie") || "").match(/(?:^|;\s*)tiy=([a-f0-9]{64})/)?.[1];
+const setCookie = (url, token, age) => `tiy=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${url.protocol === "https:" ? "; Secure" : ""}`;
+
+async function who(env, req) {
+  const t = cookieOf(req);
+  if (!t) return null;
+  return env.DB.prepare("select a.email, a.voter from session s join account a on a.email = s.email where s.hash = ? and s.until > datetime('now')")
+    .bind(await sha(t)).first();
+}
+
+async function me(env, acc) {
+  const [w, m, n] = await env.DB.batch([
+    env.DB.prepare("select id from watch where voter = ?").bind(acc.voter),
+    env.DB.prepare("select id, status, liked from mark where voter = ?").bind(acc.voter),
+    env.DB.prepare("select state from news where email = ?").bind(acc.email),
+  ]);
+  return { email: acc.email, voter: acc.voter, news: n.results[0]?.state === "on", ids: w.results.map((r) => r.id),
+    marks: Object.fromEntries(m.results.filter((r) => r.status).map((r) => [r.id, r.status])),
+    likes: m.results.filter((r) => r.liked).map((r) => r.id) };
+}
+
+async function newsOn(env, email) {
+  await env.DB.prepare("insert into news (email, state, token, on_at) values (?, 'on', ?, datetime('now')) on conflict (email) do update set state = 'on', on_at = datetime('now'), off_at = null")
+    .bind(email, rnd()).run();
+}
+
+// The reader's own dates in the issue's month: from the account's list and the site's list.json.
+async function mine(env, origin, voter, month) {
+  if (!voter) return { html: "", text: "" };
+  const { results } = await env.DB.prepare("select id from watch where voter = ?").bind(voter).all();
+  const ids = new Set(results.map((r) => r.id));
+  if (!ids.size) return { html: "", text: "" };
+  const list = await (await env.ASSETS.fetch(new Request(origin + "/data/list.json"))).json();
+  const rows = list.items.filter((t) => ids.has(t.id)).flatMap((t) => t.events.filter((ev) => ev.date.startsWith(month)).map((ev) => ({ t, ev })))
+    .sort((a, b) => a.ev.date.localeCompare(b.ev.date));
+  if (!rows.length) return { html: "", text: "" };
+  const day = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+  return {
+    html: `<h2 style="font-size:18px;margin:26px 0 10px">From your list</h2>` + rows.map(({ t, ev }) =>
+      `<p style="margin:0 0 8px;font-size:15px"><b>${esc(day(ev.date))}</b> &nbsp;<a href="${esc(origin + t.path)}" style="color:#ff4d00">${esc(t.title)}</a> &middot; ${esc(ev.label)}</p>`).join(""),
+    text: "From your list\n" + rows.map(({ t, ev }) => `${day(ev.date)}  ${t.title}: ${ev.label}  ${origin}${t.path}`).join("\n") + "\n",
+  };
+}
+
+export async function route(req, env, url, body) {
+  const p = url.pathname, origin = url.origin;
+
+  if (p === "/api/mark") {
+    const b = await body();
+    if (!b || !VOTER.test(b.voter || "") || !ID.test(b.id || "") || !STATUS.includes(b.status ?? "")) return json({ error: "bad request" }, 400);
+    const s = b.status || "", liked = b.liked ? 1 : 0, keep = ["watching", "seen", "dropped"].includes(s) ? s : null;
+    await env.DB.batch([
+      env.DB.prepare(s === "want" || s === "watching" ? "insert or ignore into watch (voter, id) values (?, ?)" : "delete from watch where voter = ? and id = ?").bind(b.voter, b.id),
+      keep || liked
+        ? env.DB.prepare("insert into mark (voter, id, status, liked) values (?, ?, ?, ?) on conflict (voter, id) do update set status = excluded.status, liked = excluded.liked, at = datetime('now')").bind(b.voter, b.id, keep, liked)
+        : env.DB.prepare("delete from mark where voter = ? and id = ?").bind(b.voter, b.id),
+    ]);
+    const r = await env.DB.prepare("select count(*) n from watch where id = ?").bind(b.id).first();
+    return json({ id: b.id, count: r?.n || 0 });
+  }
+
+  if (p === "/api/signin" && req.method === "POST") {
+    const b = await body();
+    const email = String(b?.email || "").trim().toLowerCase();
+    if (!EMAIL.test(email) || !VOTER.test(b?.voter || "")) return json({ error: "bad email" }, 400);
+    await env.DB.prepare("delete from login where until < datetime('now')").run();
+    const n = await env.DB.prepare("select count(*) n from login where email = ?").bind(email).first();
+    if (n.n >= 3) return json({ ok: true });   // three live links are enough: no more mail to this address for now
+    const t = rnd();
+    await env.DB.prepare("insert into login (hash, email, voter, news, until) values (?, ?, ?, ?, datetime('now', '+30 minutes'))")
+      .bind(await sha(t), email, b.voter, b.news ? 1 : 0).run();
+    await send(env, email, letter(MAIL.signin, `${origin}/api/signin?t=${t}`));
+    return json({ ok: true });
+  }
+  if (p === "/api/signin" && req.method === "GET") {
+    const t = url.searchParams.get("t") || "";
+    const l = /^[a-f0-9]{64}$/.test(t) && await env.DB.prepare("select email, voter, news from login where hash = ? and until > datetime('now')").bind(await sha(t)).first();
+    if (!l) return go("/my?in=0");
+    // A new account takes the voter id of the browser that asked; a voter id already owned by another account: a new one.
+    const taken = await env.DB.prepare("select email from account where voter = ?").bind(l.voter).first();
+    await env.DB.prepare("insert or ignore into account (email, voter) values (?, ?)").bind(l.email, taken && taken.email !== l.email ? rnd().slice(0, 32) : l.voter).run();
+    if (l.news) await newsOn(env, l.email);
+    const s = rnd();
+    await env.DB.prepare("insert into session (hash, email, until) values (?, ?, datetime('now', '+365 days'))").bind(await sha(s), l.email).run();
+    return go("/my?in=1", { "set-cookie": setCookie(url, s, 31536000) });
+  }
+
+  if (p === "/api/signout" && req.method === "POST") {
+    const t = cookieOf(req);
+    if (t) await env.DB.prepare("delete from session where hash = ?").bind(await sha(t)).run();
+    return json({ ok: true }, 200, { "set-cookie": setCookie(url, "", 0) });
+  }
+
+  if (p.startsWith("/api/me")) {
+    const acc = await who(env, req);
+    if (!acc) return json({ error: "signed out" }, 401);
+    if (p === "/api/me" && req.method === "GET") return json(await me(env, acc));
+    if (req.method !== "POST") return json({ error: "not found" }, 404);
+    const b = await body();
+    if (p === "/api/me/merge") {
+      if (!VOTER.test(b?.from || "")) return json({ error: "bad request" }, 400);
+      if (b.from !== acc.voter && !(await env.DB.prepare("select 1 from account where voter = ?").bind(b.from).first())) {
+        // The browser's own rows join the account's; on a clash the account's status stays. Its calendar key follows.
+        await env.DB.batch([
+          env.DB.prepare("insert or ignore into watch (voter, id, at) select ?, id, at from watch where voter = ?").bind(acc.voter, b.from),
+          env.DB.prepare("delete from watch where voter = ?").bind(b.from),
+          env.DB.prepare("insert or ignore into mark (voter, id, status, liked, at) select ?, id, status, liked, at from mark where voter = ?").bind(acc.voter, b.from),
+          env.DB.prepare("delete from mark where voter = ?").bind(b.from),
+          env.DB.prepare("update cal set voter = ? where voter = ?").bind(acc.voter, b.from),
+        ]);
+      }
+      return json(await me(env, acc));
+    }
+    if (p === "/api/me/news") {
+      if (b?.on) await newsOn(env, acc.email);
+      else await env.DB.prepare("update news set state = 'off', off_at = datetime('now') where email = ?").bind(acc.email).run();
+      return json({ news: !!b?.on });
+    }
+    if (p === "/api/me/delete") {
+      await env.DB.batch([
+        env.DB.prepare("delete from watch where voter = ?").bind(acc.voter),
+        env.DB.prepare("delete from mark where voter = ?").bind(acc.voter),
+        env.DB.prepare("delete from cal where voter = ?").bind(acc.voter),
+        env.DB.prepare("delete from news where email = ?").bind(acc.email),
+        env.DB.prepare("delete from sent where email = ?").bind(acc.email),
+        env.DB.prepare("delete from session where email = ?").bind(acc.email),
+        env.DB.prepare("delete from login where email = ?").bind(acc.email),
+        env.DB.prepare("delete from account where email = ?").bind(acc.email),
+      ]);
+      return json({ ok: true }, 200, { "set-cookie": setCookie(url, "", 0) });
+    }
+    return json({ error: "not found" }, 404);
+  }
+
+  if (p === "/api/news" && req.method === "POST") {
+    const b = await body();
+    const email = String(b?.email || "").trim().toLowerCase();
+    if (!EMAIL.test(email)) return json({ error: "bad email" }, 400);
+    const r = await env.DB.prepare("select state, token, at > datetime('now', '-10 minutes') recent from news where email = ?").bind(email).first();
+    if (r?.state === "on" || (r?.state === "pending" && r.recent)) return json({ ok: true });   // on already, or a confirm email just went
+    const token = r?.token || rnd();
+    await env.DB.prepare("insert into news (email, state, token) values (?, 'pending', ?) on conflict (email) do update set state = 'pending', at = datetime('now')")
+      .bind(email, token).run();
+    await send(env, email, letter(MAIL.news, `${origin}/api/news/confirm?t=${token}`));
+    return json({ ok: true });
+  }
+  if (p === "/api/news/confirm" && req.method === "GET") {
+    const t = url.searchParams.get("t") || "";
+    const r = /^[a-f0-9]{64}$/.test(t) && await env.DB.prepare("update news set state = 'on', on_at = datetime('now'), off_at = null where token = ? and state != 'on' returning email").bind(t).first();
+    const on = r || (/^[a-f0-9]{64}$/.test(t) && await env.DB.prepare("select 1 from news where token = ? and state = 'on'").bind(t).first());
+    return go(on ? "/newsletter?news=on" : "/newsletter?news=0");
+  }
+  if (p === "/api/news/off") {
+    const t = url.searchParams.get("t") || "";
+    if (!/^[a-f0-9]{64}$/.test(t)) return json({ error: "bad link" }, 400);
+    if (req.method === "GET") return go(`/newsletter?off=${t}`);
+    await env.DB.prepare("update news set state = 'off', off_at = datetime('now') where token = ?").bind(t).run();
+    return json({ ok: true });
+  }
+
+  if (p === "/api/admin/send" && req.method === "POST") {
+    if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return json({ error: "no" }, 403);
+    const b = await body();
+    if (!/^\d{4}-\d{2}$/.test(b?.issue || "") || !b.subject || !b.html || !b.text) return json({ error: "bad issue" }, 400);
+    const only = b.test ? String(b.test).toLowerCase() : null;
+    const { results } = only
+      ? { results: [{ email: only, token: (await env.DB.prepare("select token from news where email = ?").bind(only).first())?.token || "0".repeat(64) }] }
+      : await env.DB.prepare("select n.email, n.token from news n where n.state = 'on' and not exists (select 1 from sent s where s.issue = ? and s.email = n.email) limit 40").bind(b.issue).all();
+    let sent = 0;
+    for (const r of results) {
+      const acc = await env.DB.prepare("select voter from account where email = ?").bind(r.email).first();
+      const m = await mine(env, origin, acc?.voter, b.issue);
+      const unsub = `${origin}/api/news/off?t=${r.token}`;
+      const fill = (s) => s.replaceAll("{{mine}}", m.html).replaceAll("{{mine_text}}", m.text).replaceAll("{{unsub}}", unsub);
+      const ok = await send(env, r.email, { subject: b.subject, html: fill(b.html), text: fill(b.text) },
+        { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+      if (ok && !only) await env.DB.prepare("insert or ignore into sent (issue, email) values (?, ?)").bind(b.issue, r.email).run();
+      sent += ok;
+    }
+    const left = only ? 0 : (await env.DB.prepare("select count(*) n from news n where n.state = 'on' and not exists (select 1 from sent s where s.issue = ? and s.email = n.email)").bind(b.issue).first()).n;
+    return json({ sent, left, tried: results.length });
+  }
+
+  if (p === "/api/test/outbox" && env.TEST_MAIL) {
+    const r = await env.DB.prepare("select subject, body from outbox where mail = ? order by n desc limit 1").bind((url.searchParams.get("to") || "").toLowerCase()).first();
+    return r ? json(r) : json({ error: "none" }, 404);
+  }
+  return null;
+}

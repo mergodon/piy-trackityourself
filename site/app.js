@@ -1,7 +1,9 @@
-// Track It Yourself: the one script of every page. No cookies, no third party (consent.js loads Google Analytics, only after a yes).
-// localStorage: sic-watch (the starred ids, the list lives only here), sic-voter (a random id, so one browser counts
+// Track It Yourself: the one script of every page. No third party (consent.js loads Google Analytics, only after a yes). One
+// cookie, only after a sign-in: tiy, the session (HttpOnly: this script never sees it).
+// localStorage: sic-watch (the ids on the list: status want or watching), sic-marks ({id: watching|seen|dropped}), sic-likes
+// (the hearts), sic-account (the signed-in email: then the server's list is the truth, read at each page view), sic-voter (a random id, so one browser counts
 // once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar or list), sic-filters (the filters, per page), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
-// The Worker API (worker/index.js): POST /api/watch, GET /api/watch?ids=, POST /api/hit.
+// The Worker API (worker/index.js, worker/account.js): POST /api/mark, GET /api/watch?ids=, POST /api/hit, /api/me, /api/signin, /api/news.
 (() => {
   const ls = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -16,8 +18,38 @@
   const first = ls.get("sic-first", today);
   ls.set("sic-first", first);
   const watch = new Set(ls.get("sic-watch", []));
+  let marks = ls.get("sic-marks", {});
+  const likes = new Set(ls.get("sic-likes", []));
+  const status = (id) => marks[id] || (watch.has(id) ? "want" : "");
+  const save = () => { ls.set("sic-watch", [...watch]); ls.set("sic-marks", marks); ls.set("sic-likes", [...likes]); };
   const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+  // Signed in (sic-account): the server's list is the truth; read it at each page view, so a change on another device shows.
+  // Back from the emailed link (/my?in=1): this browser's own list joins the account's first (/api/me/merge).
+  let acct = ls.get("sic-account", "");
+  const signedIn = location.pathname === "/my" ? new URLSearchParams(location.search).get("in") : null;
+  const adopt = (m) => {
+    voter = m.voter; acct = m.email;
+    ls.set("sic-voter", voter); ls.set("sic-account", acct);
+    watch.clear(); m.ids.forEach((x) => watch.add(x));
+    marks = m.marks; likes.clear(); m.likes.forEach((x) => likes.add(x));
+    save();
+  };
+  const forget = () => {   // signed out here: a new random id, an empty list (the list stays in the account)
+    voter = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    acct = ""; marks = {}; watch.clear(); likes.clear();
+    ls.set("sic-voter", voter); ls.set("sic-account", ""); save();
+  };
+  const synced = (acct || signedIn === "1")
+    ? fetch("/api/me", { cache: "no-store" }).then(async (r) => {
+      if (r.status === 401) { if (acct) { acct = ""; ls.set("sic-account", ""); } return; }
+      if (!r.ok) return;
+      let m = await r.json();
+      if (signedIn === "1" && m.voter !== voter) m = await post("/api/me/merge", { from: voter }) || m;
+      adopt(m);
+    }).catch(() => {})
+    : Promise.resolve();
 
   // One count per page view: the path, and whether this browser came on an earlier day. Nothing that names a person.
   post("/api/hit", { path: location.pathname, returning: first < today });
@@ -56,6 +88,11 @@
     if (b.classList.contains("star")) b.innerHTML = on ? "&#9733;" : "&#9734;";
     else { b.querySelector(".s").innerHTML = on ? "&#9733;" : "&#9734;"; b.querySelector(".l").textContent = on ? "On my list" : "Add to my list"; }
     });
+    document.querySelectorAll("[data-marks]").forEach((g) => {
+      const id = g.dataset.marks;
+      g.querySelectorAll("[data-st]").forEach((b) => b.setAttribute("aria-pressed", String(status(id) === b.dataset.st)));
+      g.querySelector("[data-like]")?.setAttribute("aria-pressed", String(likes.has(id)));
+    });
   };
   const showCount = (id, n) => document.querySelectorAll(`[data-count="${id}"]`).forEach((el) => {
     el.textContent = n > 0 ? `${n} ${n === 1 ? "person waits" : "people wait"} for this` : "";
@@ -64,13 +101,24 @@
     const b = ev.target.closest("[data-watch]");
     if (!b) return;
     ev.preventDefault();
-    const id = b.dataset.watch, on = !watch.has(id);
-    on ? watch.add(id) : watch.delete(id);
-    ls.set("sic-watch", [...watch]);
-    paint();
+    setMark(b.dataset.watch, watch.has(b.dataset.watch) ? "" : "want");
+  });
+  // A title's status: want or watching put it on the list (the calendar, the feed, the count); seen and dropped take it off.
+  // A tap on the status it has already clears it. The heart is apart from the status.
+  const setMark = async (id, s, liked = likes.has(id)) => {
+    s === "want" || s === "watching" ? watch.add(id) : watch.delete(id);
+    if (["watching", "seen", "dropped"].includes(s)) marks[id] = s; else delete marks[id];
+    liked ? likes.add(id) : likes.delete(id);
+    save(); paint();
     if (filtering && st.mine.size) filter();
-    const r = await post("/api/watch", { id, voter, on });
+    const r = await post("/api/mark", { id, voter, status: s, liked });
     if (r) showCount(id, r.count);
+  };
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-marks] button"); if (!b) return;
+    const id = b.closest("[data-marks]").dataset.marks;
+    if (b.hasAttribute("data-like")) setMark(id, status(id), !likes.has(id));
+    else setMark(id, status(id) === b.dataset.st ? "" : b.dataset.st);
   });
 
   // The bar: the page we are on. A page with a breadcrumb (a topic, a country, a title) is part of Discover: Discover stays lit.
@@ -414,7 +462,7 @@
   // My list: drawn from /data/list.json.
   const mine = document.getElementById("mine");
   if (mine) {
-    fetch("/data/list.json").then((r) => r.json()).then((d) => {
+    Promise.all([fetch("/data/list.json").then((r) => r.json()), synced]).then(([d]) => {
       const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const next = (t) => t.events.find((e) => e.date >= today) || t.events[t.events.length - 1];
       const rows = d.items.filter((t) => watch.has(t.id)).sort((a, b) => next(a).date.localeCompare(next(b).date));
@@ -422,7 +470,7 @@
         return `${x.toLocaleDateString("en-US", { ...o, weekday: "short" })} ${x.toLocaleDateString("en-US", { ...o, month: "short" })} ${x.getUTCDate()}`; };
       mine.innerHTML = rows.map((t) => { const e = next(t); return `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
         + '<span class="pic">' + (t.pic ? `<img src="${esc(t.pic)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>') + '</span>'
-        + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub"><b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b> ${esc(t.where)}</span></span>`
+        + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub"><b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b>${marks[t.id] === "watching" ? ' <b class="tag st">Watching</b>' : ""} ${esc(t.where)}</span></span>`
         + `<span class="when"><time datetime="${esc(e.date)}">${fmt(e.date)}</time><span class="cd" data-date="${esc(e.date)}"></span></span></a>`
         + `<button type="button" class="star" data-watch="${esc(t.id)}" aria-pressed="true">&#9733;</button></li>`; }).join("");
       document.querySelector(".empty").hidden = rows.length > 0;
@@ -459,6 +507,41 @@
     };
     document.querySelectorAll("[data-myview]").forEach((b) => b.addEventListener("click", () => myview(b.dataset.myview)));
     myview(ls.get("sic-myview", "cal") === "list" ? "list" : "cal");
+
+    // The tabs: On my list (the calendar or the list above), Seen, Dropped, Liked (data/all.json: archived titles too).
+    const marked = document.getElementById("marked"), none = document.querySelector(".markedempty");
+    let all = null, tab = "list";
+    const idsOf = (k) => (k === "liked" ? [...likes] : Object.keys(marks).filter((id) => marks[id] === k));
+    const counts = () => document.querySelectorAll("[data-tabn]").forEach((el) => {
+      const n = el.dataset.tabn === "list" ? watch.size : idsOf(el.dataset.tabn).length; el.textContent = n ? String(n) : ""; });
+    const drawMarked = async () => {
+      counts();
+      if (tab === "list") return;
+      const names = await (all ||= fetch("/data/all.json").then((r) => r.json()));
+      const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const ids = idsOf(tab).filter((id) => names[id]).reverse();
+      marked.innerHTML = ids.map((id) => { const [title, path, pic] = names[id];
+        return `<li class="row" data-id="${esc(id)}"><a href="${esc(path)}"><span class="pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>'}</span>`
+          + `<span class="txt"><span class="t">${esc(title)}</span><span class="sub">${id.startsWith("tv-") ? "Series" : "Film"}</span></span></a>`
+          + `<button type="button" class="unmark" data-unmark="${esc(id)}" aria-label="${esc(marked.dataset.remove)}: ${esc(title)}" title="${esc(marked.dataset.remove)}">&times;</button></li>`; }).join("");
+      none.hidden = ids.length > 0;
+    };
+    const showTab = (k) => {
+      tab = k;
+      document.querySelectorAll("[data-mytab]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mytab === k)));
+      document.querySelector("[data-listpart]").hidden = k !== "list";
+      marked.hidden = k === "list"; none.hidden = true;
+      drawMarked();
+    };
+    document.querySelectorAll("[data-mytab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.mytab)));
+    marked.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-unmark]"); if (!b) return;
+      const id = b.dataset.unmark;
+      tab === "liked" ? setMark(id, status(id), false) : setMark(id, "");
+      drawMarked();
+    });
+    synced.then(counts);
+    addEventListener("click", () => setTimeout(counts));   // a star in the list changes the count
   }
 
   // The calendar link: the Worker keeps a key for this browser (sha-256 of its voter id), the feed reads the list by it.
@@ -486,7 +569,7 @@
   // Save and load the list as a file. It stays a browser list: nothing goes to the server.
   const msg = (t) => document.querySelectorAll("[data-msg]").forEach((el) => { el.textContent = t; });
   document.querySelector("[data-export]")?.addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ app: "trackityourself", version: 1, saved: new Date().toISOString(), ids: [...watch] }, null, 1)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "trackityourself", version: 1, saved: new Date().toISOString(), ids: [...watch], marks, likes: [...likes] }, null, 1)], { type: "application/json" });
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `track-it-yourself-list-${today}.json` });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     msg(`Saved ${watch.size} ${watch.size === 1 ? "title" : "titles"}.`);
@@ -497,11 +580,17 @@
     try {
       const d = JSON.parse(await f.text());
       if (!["trackityourself", "seeitcoming"].includes(d.app) || !Array.isArray(d.ids)) throw new Error("not a list");
-      const ids = d.ids.filter((x) => /^(tv|movie)-\d{1,9}$/.test(x) && !watch.has(x));
+      const okId = (x) => /^(tv|movie)-\d{1,9}$/.test(x);
+      const ids = d.ids.filter((x) => okId(x) && !watch.has(x));
       ids.forEach((x) => watch.add(x));
-      ls.set("sic-watch", [...watch]);
+      const more = Object.entries(d.marks || {}).filter(([x, v]) => okId(x) && !marks[x] && !watch.has(x) && ["seen", "dropped"].includes(v));
+      more.forEach(([x, v]) => { marks[x] = v; });
+      Object.entries(d.marks || {}).forEach(([x, v]) => { if (v === "watching" && ids.includes(x)) marks[x] = v; });
+      const hearts = (Array.isArray(d.likes) ? d.likes : []).filter((x) => okId(x) && !likes.has(x));
+      hearts.forEach((x) => likes.add(x));
+      save();
       msg(`Added ${ids.length} ${ids.length === 1 ? "title" : "titles"} to your list.`);
-      ids.forEach((id) => post("/api/watch", { id, voter, on: true }));
+      new Set([...ids, ...more.map(([x]) => x), ...hearts]).forEach((id) => post("/api/mark", { id, voter, status: status(id), liked: likes.has(id) }));
       setTimeout(() => location.reload(), 900);
     } catch { msg("This file is not a Track It Yourself list."); }
     ev.target.value = "";
@@ -514,7 +603,7 @@
   const b64 = { enc: (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
     dec: (t) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))) };
   ml?.addEventListener("click", async () => {
-    const data = { v: 1, ids: [...watch].join("."), f: ls.get("sic-filters", {}), c: ls.get("sic-country", ""), view: ls.get("sic-view", ""), my: ls.get("sic-myview", "") };
+    const data = { v: 1, ids: [...watch].join("."), m: marks, l: [...likes].join("."), f: ls.get("sic-filters", {}), c: ls.get("sic-country", ""), view: ls.get("sic-view", ""), my: ls.get("sic-myview", "") };
     const url = `${location.origin}/my#take=${b64.enc(data)}`;
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
       try { await navigator.share({ title: document.title, url }); msg(ml.dataset.shared); return; }
@@ -532,7 +621,10 @@
       const raw = b64.dec(takeHash[1]);
       if (raw.v !== 1) throw new Error("version");
       const ok = (v, list) => (list.includes(v) ? v : "");
-      d = { ids: String(raw.ids || "").split(".").filter((x) => /^(tv|movie)-\d{1,9}$/.test(x)),
+      const okId = (x) => /^(tv|movie)-\d{1,9}$/.test(x);
+      d = { ids: String(raw.ids || "").split(".").filter(okId),
+        m: Object.fromEntries(Object.entries(raw.m || {}).filter(([k, v]) => okId(k) && ["watching", "seen", "dropped"].includes(v))),
+        l: String(raw.l || "").split(".").filter(okId),
         f: Object.fromEntries(Object.entries(raw.f || {}).filter(([k, v]) => /^\/[\w\/-]*$/.test(k) && typeof v === "string" && v.length < 400).slice(-40)),
         c: ok(raw.c, ["US", "GB", "CA", "AU", "IE"]), view: ok(raw.view, ["grid", "list"]), my: ok(raw.my, ["cal", "list"]) };
     } catch { d = null; }
@@ -544,13 +636,19 @@
     takeBox.querySelector("[data-takeno]").addEventListener("click", () => { takeBox.hidden = true; done(); });
     takeBox.querySelector("[data-takeyes]").addEventListener("click", () => {
       const add = d.ids.filter((x) => !watch.has(x));
+      const touched = new Set([...add, ...Object.keys(d.m).filter((x) => !marks[x]), ...d.l.filter((x) => !likes.has(x))]);
       add.forEach((x) => watch.add(x));
-      ls.set("sic-watch", [...watch]);
+      Object.entries(d.m).forEach(([x, v]) => {   // a status this browser has already wins
+        if (marks[x] || (watch.has(x) && !add.includes(x))) return;
+        marks[x] = v; v === "watching" ? watch.add(x) : watch.delete(x);
+      });
+      d.l.forEach((x) => likes.add(x));
+      save();
       ls.set("sic-filters", d.f);
       if (d.c) ls.set("sic-country", d.c);
       if (d.view) ls.set("sic-view", d.view);
       if (d.my) ls.set("sic-myview", d.my);
-      add.forEach((id) => post("/api/watch", { id, voter, on: true }));
+      touched.forEach((id) => post("/api/mark", { id, voter, status: status(id), liked: likes.has(id) }));
       takeBox.querySelector("[data-takemsg]").textContent = n(ml.dataset.taken, add.length);
       done();
       setTimeout(() => location.reload(), 900);
@@ -565,5 +663,64 @@
     else location.href = `mailto:contact@promptityourself.com?subject=${encodeURIComponent("Track It Yourself: feature request")}&body=${encodeURIComponent(ASK)}`;
   });
 
+  // The account box (My list) and the newsletter page.
+  const box = document.getElementById("account");
+  if (box) {
+    const amsg = box.querySelector("[data-acctmsg]");
+    const draw = () => {
+      box.querySelector("[data-out]").hidden = !!acct; box.querySelector("[data-in]").hidden = !acct;
+      box.querySelector("[data-email]").textContent = acct;
+    };
+    synced.then(async () => {
+      draw();
+      if (acct) { const r = await fetch("/api/me", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        box.querySelector("[data-newsme]").checked = !!r?.news; }
+      if (signedIn) {
+        amsg.textContent = signedIn === "1" && acct ? amsg.dataset.welcome : amsg.dataset.old;
+        history.replaceState(null, "", location.pathname + location.hash);
+        if (signedIn === "1" && acct) box.scrollIntoView({ block: "center" });
+      }
+    });
+    box.querySelector("[data-signin]").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const f = ev.target, m = box.querySelector("[data-signmsg]");
+      const r = await post("/api/signin", { email: f.email.value, voter, news: f.news.checked });
+      m.textContent = r?.ok ? m.dataset.sent : "This email address does not work. Check it and try again.";
+    });
+    box.querySelector("[data-newsme]").addEventListener("change", (ev) => post("/api/me/news", { on: ev.target.checked }));
+    box.querySelector("[data-mydata]").addEventListener("click", async () => {
+      const r = await fetch("/api/me", { cache: "no-store" }); if (!r.ok) return;
+      const blob = new Blob([JSON.stringify(await r.json(), null, 1)], { type: "application/json" });
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `track-it-yourself-my-data-${today}.json` });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    box.querySelector("[data-signout]").addEventListener("click", async () => { await post("/api/signout", {}); forget(); location.reload(); });
+    box.querySelector("[data-delete]").addEventListener("click", async (ev) => {
+      if (!confirm(ev.target.dataset.q)) return;
+      const r = await post("/api/me/delete", {});
+      if (r?.ok) { forget(); draw(); amsg.textContent = amsg.dataset.deleted; setTimeout(() => location.reload(), 1500); }
+    });
+  }
+  const nl = document.querySelector("[data-news]");
+  if (nl) {
+    const m = document.querySelector("[data-nlmsg]"), q = new URLSearchParams(location.search);
+    if (q.get("news")) m.textContent = q.get("news") === "on" ? m.dataset.on : m.dataset.bad;
+    const off = q.get("off"), ob = document.querySelector("[data-offbox]");
+    if (off && /^[a-f0-9]{64}$/.test(off)) {
+      ob.hidden = false; nl.hidden = true;
+      ob.querySelector("[data-offyes]").addEventListener("click", async () => {
+        const r = await fetch(`/api/news/off?t=${off}`, { method: "POST" }).catch(() => null);
+        if (r?.ok) { ob.hidden = true; m.textContent = m.dataset.off; }
+      });
+    }
+    if (q.get("news") || off) history.replaceState(null, "", location.pathname);
+    nl.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const r = await post("/api/news", { email: ev.target.email.value });
+      m.textContent = r?.ok ? m.dataset.sent : "This email address does not work. Check it and try again.";
+    });
+  }
+
   countdown(document); paint();
+  synced.then(() => { paint(); if (filtering && st.mine.size) filter(); });
 })();

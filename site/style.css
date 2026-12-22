@@ -160,7 +160,7 @@ dt{color:var(--mute)}dd{margin:0}
   .title .kind,.title h1,.title .events{grid-column:2}
   .title h1{font-size:23px;margin:0}
   .title .events{font-size:14.5px;margin:0}
-  .title .info>p:not(.kind),.title .facts,.title .links{grid-column:1/-1}
+  .title .info>p:not(.kind),.title .marks,.title .facts,.title .links{grid-column:1/-1}
 }
 
 /* Buttons, My list, About */
@@ -360,3 +360,18 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 /* a topic page's own name (its h1): two lines before it is cut, never one cut word (a phone: "UK: upcoming movies a...") */
 h1.h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 @media (max-width:700px){h1.h1{font-size:17px}}
+/* Statuses (title page), My list's tabs, the sign-in and newsletter forms */
+.marks{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 14px}
+.marks button{min-height:40px;padding:6px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:14.5px;cursor:pointer}
+.marks button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.marks .like[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#0b0b0c}
+.mytabs{display:inline-flex;flex-wrap:wrap;margin:4px 0 10px}.mytabs small{color:inherit;opacity:.75;font-size:12.5px}
+.myview{display:inline-flex;margin:0 0 6px}
+.tag.st{background:var(--card2);color:var(--ink)}
+.unmark{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--card2);color:var(--ink);font-size:20px;cursor:pointer}
+.mailform{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.mailform input[type=email]{flex:1 1 240px;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
+.mailform .go,.nl .go{min-height:44px;padding:8px 16px;border-radius:10px;border:0;background:var(--accent);color:#0b0b0c;font-weight:800;font-size:15px;cursor:pointer}
+.tick{display:flex;gap:8px;align-items:center;flex-basis:100%;font-size:14.5px;cursor:pointer}.tick input{width:18px;height:18px;accent-color:var(--accent)}
+.acct [data-delete]{border-color:var(--line);color:var(--mute)}
+.acct>.msg:empty{display:none}

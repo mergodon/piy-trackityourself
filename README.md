@@ -2,11 +2,11 @@
 
 https://trackityourself.com: one calendar of release dates for new series and films: season premieres, new series, cinema dates and digital
 dates for the next four months. US dates for everyone (mate, 2026-12-19): in English-speaking countries they are
-mostly the same or close (the header of `tools/fetch.py` has the numbers). Free, open source, no account, no ads. Star a title to keep it on your list (in your browser; save and load it as a file). "Request a feature"
+mostly the same or close (the header of `tools/fetch.py` has the numbers). Free, open source, no ads, an account only if you want one. Star a title to keep it on your list (in your browser, or in your account; save and load it as a file); mark it Watching, Seen it or Dropped, and give it a heart. "Request a feature"
 opens the shared Prompt It Yourself form with three questions: what, why, and would it make you a supporter.
 
 It is a proof of concept. The question it answers: **do people come, come back, and star titles?** (see "Burn").
-A login, alerts and game releases come only if the answer is yes.
+Alerts and game releases come only if the answer is yes. The sign-in, the statuses and the monthly newsletter came first (mate, 2026-12-21: "minimal").
 
 ## Sources
 
@@ -132,11 +132,34 @@ has the Google and Bing site verification tags. Search Console (`sc-domain:track
 (the strip: `utm_content=home-tile`; the list card: `list`; the footer: `footer`), as brand.json's
 `words.link` asks (one word, no ".com"). Our own visits are not left out (coachityourself.com has `/api/internal` for that; we do not, yet).
 
+## Statuses, accounts, newsletter (mate, 2026-12-21)
+
+The statuses follow the trackers people know (Simkl, Trakt, Letterboxd), kept small: want (the star), Watching (series only),
+Seen it, Dropped, and a heart apart from them. Want and Watching are on the list (the calendar, the feed, the public count);
+Seen and Dropped take a title off it. My list has the tabs On my list, Seen, Dropped, Liked (`data/all.json`: archived titles too).
+Not built on purpose: ratings, a dated diary, a collection, free tags, episode tracking.
+
+An account is an email address attached to the browser's voter id (`worker/account.js`, its head is the API). Sign-in is a
+link by email (30 minutes, no password), as piy-learn-web does it; one cookie `tiy` (HttpOnly). The list was always kept per
+voter id on the server, so a signed-in browser takes the account's id and every device reads the same rows; at a sign-in
+the browser's own list joins the account. My list: download my data, sign out, delete (everything of the account goes).
+
+The newsletter: one email a month, double opt-in (`/newsletter`, or the unticked box at sign-in, where the link proves the
+address), one-click unsubscribe (`List-Unsubscribe`). `tools/newsletter.py build YYYY-MM` makes the issue from our own data
+and a preview on the share for mate; `send --test <email>`, then `send --approved` only after his yes to that issue. It
+refuses a send to all while `ADDRESS` (the postal address CAN-SPAM wants) is empty.
+
+Email: Cloudflare Email Service, binding `EMAIL`, from `hello@trackityourself.com`, replies to contact@promptityourself.com.
+The domain was onboarded for sending through the API (`POST zones/<zone>/email/sending/subdomains {"name": ...}`): it added
+the `cf-bounce` records. Tests: `.dev.vars` (gitignored) sets `TEST_MAIL=1` (an email goes to the `outbox` table, read by
+`GET /api/test/outbox`) and a dev `ADMIN_KEY`. The live `ADMIN_KEY` is a Worker secret; its copy is `TIY_ADMIN_KEY` in
+td-sops `apps/piy-trackityourself.enc.env`.
+
 ## Deploy
 
 Live at https://trackityourself.com (Cloudflare zone on mergodon's account). `wrangler deploy` (the nightly run does it)
 publishes `dist/` and the Worker `piy-trackityourself` on both custom domains (`wrangler.jsonc` routes), with the D1 database
 `piy-trackityourself`. Set once in the zone, not in this repo: a redirect rule `www` -> the bare domain (301, keeps the path
-and query), Always Use HTTPS, and no mail (`v=spf1 -all`, DMARC `p=reject`, a null MX). Every name is
+and query), Always Use HTTPS, and no inbound mail (`v=spf1 -all`, DMARC `p=reject`, a null MX; sending goes through `cf-bounce`, above). Every name is
 `trackityourself` (repo, Worker, D1, ciu project, systemd units, `utm_source`, the report form's `data-project`, the list
 file's `app`). The old name was `seeitcoming`: a list file saved with it still loads.

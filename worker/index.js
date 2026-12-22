@@ -7,12 +7,17 @@
 //        the list, never change it); kept in cal so the feed finds the voter
 //   GET  /api/cal/<key>.ics              -> the browser's list as a calendar feed (iCalendar): every date of every starred title,
 //        an all-day event; a calendar app asks again every few hours, so a star or a new date shows up by itself
+//   /api/mark, /api/signin, /api/me*, /api/signout, /api/news*, /api/admin/send: the statuses, the accounts and the newsletter
+//        (worker/account.js, its head)
 // The PoC numbers (README "Burn") come from these two tables: tools/stats.sh reads them.
 // No IP and no user agent is stored. FORM_LIMIT is a burst brake per IP and endpoint, held only by Cloudflare.
+import { SCHEMA as MORE, route } from "./account.js";
+
 const SCHEMA = [
   "create table if not exists watch (voter text not null, id text not null, at text not null default (datetime('now')), primary key (voter, id))",
   "create table if not exists hit (day text not null, path text not null, views integer not null default 0, back integer not null default 0, primary key (day, path))",
   "create table if not exists cal (key text primary key, voter text not null, at text not null default (datetime('now')))",
+  ...MORE,
 ];
 const VOTER = /^[a-f0-9]{32}$/, ID = /^(tv|movie)-\d{1,9}$/, PATH = /^\/[a-z0-9\-\/]{0,120}$/;
 let ready = null;
@@ -86,13 +91,16 @@ export default {
         .bind(...ids).all();
       return json({ counts: Object.fromEntries(results.map((r) => [r.id, r.n])) });
     }
-    if (req.method !== "POST" || !["/api/watch", "/api/hit", "/api/cal"].includes(url.pathname)) return json({ error: "not found" }, 404);
-    if (env.FORM_LIMIT) {
+    if (req.method === "POST" && env.FORM_LIMIT) {
       // one budget per IP and endpoint: page views (/api/hit) never use up the budget of a star or a calendar link
       const { success } = await env.FORM_LIMIT.limit({ key: `${req.headers.get("cf-connecting-ip") || "local"} ${url.pathname}` });
       if (!success) return json({ error: "too many requests" }, 429);
     }
-    const b = await req.json().catch(() => null);
+    const body = () => req.json().catch(() => null);
+    const out = await route(req, env, url, body);
+    if (out) return out;
+    if (req.method !== "POST" || !["/api/watch", "/api/hit", "/api/cal"].includes(url.pathname)) return json({ error: "not found" }, 404);
+    const b = await body();
     if (!b || typeof b !== "object") return json({ error: "bad request" }, 400);
 
     if (url.pathname === "/api/hit") {

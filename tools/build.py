@@ -166,7 +166,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True):
   <a class="made" href="{e(PIY_FOOT)}" target="_blank" rel="noopener" data-piy-promo><img src="/img/piy-tile.svg" alt="" width="28" height="28"><span>Made by Prompt It Yourself</span></a>
   <p>Series data from <a href="https://www.tvmaze.com/" rel="noopener">TVmaze</a> (CC BY-SA). Film data and pictures from
     <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>. Where to watch from <a href="https://www.justwatch.com/" rel="noopener">JustWatch</a>.
-    <a href="/about">About</a> &middot; <a href="/about#sources">Sources</a> &middot; <a href="/about#privacy">Privacy</a> &middot; <a href="mailto:contact@promptityourself.com">contact@promptityourself.com</a>
+    <a href="/about">About</a> &middot; <a href="/about#sources">Sources</a> &middot; <a href="/about#privacy">Privacy</a> &middot; <a href="/newsletter">Newsletter</a> &middot; <a href="mailto:contact@promptityourself.com">contact@promptityourself.com</a>
     <button type="button" class="linkbtn" data-consent hidden>Cookie choice</button></p>
   <p class="small">A free, open source project. Not affiliated with or endorsed by TVmaze, TMDB, JustWatch or any studio. Titles and pictures belong to their owners.</p>
 </footer>
@@ -773,6 +773,14 @@ def crumb_path(t, kev, hubs):
     return out + [(month["short"], month["path"]) if month else (grp, f"/radar#r-{slug(grp)}")]
 
 
+def marks(t):
+    """The status row under the Watch button (app.js setMark): Watching (series only), Seen, Dropped, the heart."""
+    sts = ([("watching", ST["watching"])] if t["kind"] == "tv" else []) + [("seen", ST["seen"]), ("dropped", ST["dropped"])]
+    return (f'<div class="marks" data-marks="{t["id"]}" role="group" aria-label="{e(ST["group"])}">'
+            + "".join(f'<button type="button" data-st="{k}" aria-pressed="false">{e(v)}</button>' for k, v in sts)
+            + f'<button type="button" class="like" data-like aria-pressed="false"><span aria-hidden="true">&#9829;</span> {e(ST["like"])}</button></div>')
+
+
 def title_page(t, items, origin, hubs=()):
     evs = "".join(f'<li><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_long(ev["date"])}</time>'
                   f' <span class="cd" data-date="{ev["date"]}"></span>'
@@ -820,6 +828,7 @@ def title_page(t, items, origin, hubs=()):
     <ul class="events">{evs}</ul>
     <p><button type="button" class="watchbtn" data-watch="{t['id']}" aria-pressed="false"><span class="s">&#9734;</span> <span class="l">Add to my list</span></button>
       <span class="count" data-count="{t['id']}"></span></p>
+    {marks(t)}
     <p class="summary">{e(t['summary']) or 'No summary yet.'}</p>
     <dl class="facts">{dl}</dl>
     <p class="links">{' &middot; '.join(links)}</p>
@@ -872,6 +881,32 @@ def title_page(t, items, origin, hubs=()):
 
 
 # My link (app.js: data-mylink, data-take): words from the PIY writer (#85).
+# The statuses and the account (worker/account.js): words checked by the PIY writer (README "Words").
+ST = {"group": "My status", "watching": "Watching", "seen": "Seen it", "dropped": "Dropped", "like": "Like"}
+ACCT = {"h2": "Your list on every device",
+        "p": "Sign in with your email address. We send you a link: no password. Your list, your statuses and your hearts are then the same on every device where you sign in.",
+        "news": "Also send me the monthly newsletter",
+        "btn": "Email me a sign-in link",
+        "sent": "Check your email. The link works for 30 minutes.",
+        "in": "Signed in as",
+        "newsme": "Send me the monthly newsletter",
+        "data": "Download my data", "out": "Sign out", "del": "Delete my account",
+        "delq": "Delete your account? Your list, your statuses and your calendar link are deleted too. This cannot be undone.",
+        "deleted": "Your account is deleted.",
+        "welcome": "You are signed in. Your list is now kept in your account.",
+        "old": "This sign-in link has expired. Ask for a new one below."}
+NEWS = {"h1": "The monthly newsletter",
+        "lead": "One email a month: the big series and films of the next month, with their dates. Signed in? Then the dates from your own list come too.",
+        "promise": "We never share or sell your email address. Every email has a link to unsubscribe.",
+        "btn": "Subscribe", "label": "Your email address",
+        "sent": "Check your email and tap the link to confirm. We send nothing until you do.",
+        "on": "Done. Your first newsletter comes at the start of next month.",
+        "bad": "This confirmation link does not work. Subscribe again below.",
+        "offq": "Unsubscribe from the monthly newsletter?", "offbtn": "Unsubscribe",
+        "off": "You are unsubscribed. You get no more newsletters from us."}
+MYTABS = {"list": "On my list", "seen": "Seen", "dropped": "Dropped", "liked": "Liked",
+          "none": "Nothing here yet. Mark a title on its page: Seen it, Dropped or Like.", "remove": "Remove"}
+
 MYLINK = {"link_p": "Or share your list with a link to your other stuff. My link holds your list and your choices. Send it to your other phone or computer, or bookmark it: Chrome and iCloud copy bookmarks to your other devices.",
           "link_btn": "Share my link",
           "link_note": "Anyone with this link can see your list. It is a copy of now: later stars are not in it.",
@@ -892,11 +927,29 @@ def my(origin):
             f'<p class="msg" role="status" data-takemsg></p></section>')
     link = (f'<p>{w["link_p"]}</p><p class="btns"><button type="button" data-mylink data-copied="{w["copied"]}" data-shared="{w["shared"]}" '
             f'data-taken="{w["taken"]}" data-bad="{w["bad"]}">{w["link_btn"]}</button></p><p class="small">{w["link_note"]}</p>')
-    body = take + """<div class="myhead"><h1 class="h1 solo">My list</h1>
-<div class="seg" role="group" aria-label="View"><button type="button" data-myview="cal" aria-pressed="true">Calendar</button><button type="button" data-myview="list" aria-pressed="false">List</button></div></div>
+    a, t = {k: e(v) for k, v in ACCT.items()}, {k: e(v) for k, v in MYTABS.items()}
+    tabs = "".join(f'<button type="button" data-mytab="{k}" aria-pressed="{str(k == "list").lower()}">{t[k]} <small data-tabn="{k}"></small></button>'
+                   for k in ("list", "seen", "dropped", "liked"))
+    acct = f"""<section class="keep acct" id="account">
+  <p class="msg" role="status" data-acctmsg data-welcome="{a['welcome']}" data-old="{a['old']}" data-deleted="{a['deleted']}"></p>
+  <div data-out><h2>{a['h2']}</h2><p>{a['p']}</p>
+  <form class="mailform" data-signin><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="Your email address">
+    <button type="submit" class="go">{a['btn']}</button>
+    <label class="tick"><input type="checkbox" name="news"> {a['news']}</label></form>
+  <p class="msg" role="status" data-signmsg data-sent="{a['sent']}"></p></div>
+  <div data-in hidden><h2>{a['h2']}</h2><p>{a['in']} <b data-email></b>.</p>
+  <p><label class="tick"><input type="checkbox" data-newsme> {a['newsme']}</label></p>
+  <p class="btns"><button type="button" data-mydata>{a['data']}</button><button type="button" data-signout>{a['out']}</button><button type="button" data-delete data-q="{a['delq']}">{a['del']}</button></p></div>
+</section>"""
+    body = take + """<div class="myhead"><h1 class="h1 solo">My list</h1></div>
+<div class="seg mytabs" role="group" aria-label="Show">""" + tabs + """</div>
+<div data-listpart><div class="seg myview" role="group" aria-label="View"><button type="button" data-myview="cal" aria-pressed="true">Calendar</button><button type="button" data-myview="list" aria-pressed="false">List</button></div>
 <div class="mycal" id="mycal"></div>
 <ul class="list" id="mine" hidden></ul>
-<p class="empty" hidden>Your list is empty. Tap the star on a title in the <a href="/">calendar</a> to add it.</p>
+<p class="empty" hidden>Your list is empty. Tap the star on a title in the <a href="/">calendar</a> to add it.</p></div>
+<ul class="list" id="marked" hidden data-remove=\"""" + t["remove"] + """\"></ul>
+<p class="markedempty" hidden>""" + t["none"] + """</p>
+""" + acct + """
 <section class="keep subcal">
   <h2>Your list in your calendar</h2>
   <p>Add your list to Google Calendar, Apple Calendar or Outlook. Every date of every title on your list shows up there, and the calendar keeps
@@ -910,14 +963,27 @@ def my(origin):
 </section>
 <section class="keep">
   <h2>Keep your list</h2>
-  <p>Your list lives only in this browser. Save it as a file: then you do not lose it, and you can move it to another device.</p>
+  <p>Not signed in? Then your list lives only in this browser. Save it as a file: then you do not lose it, and you can move it to another device.</p>
   <p class="btns"><button type="button" data-export>Save my list</button>
     <label class="filebtn">Load a list<input type="file" accept="application/json,.json" data-import hidden></label></p>
   """ + link + """
   <p class="msg" role="status" data-msg></p>
-  <p>Want your list on every device, alerts or something else? <button type="button" class="reqbtn" data-request>Request a feature</button></p>
+  <p>Want alerts or something else? <button type="button" class="reqbtn" data-request>Request a feature</button></p>
 </section>"""
-    return page(f"My list | {NAME}", "Your starred series and films, kept in your browser.", "/my", body, origin, index=False)
+    return page(f"My list | {NAME}", "Your series and films: on your list, seen, dropped and liked.", "/my", body, origin, index=False)
+
+
+def newsletter(origin):
+    w = {k: e(v) for k, v in NEWS.items()}
+    body = f"""<article class="prose nl"><h1>{w['h1']}</h1>
+<p>{w['lead']}</p>
+<p class="msg" role="status" data-nlmsg data-on="{w['on']}" data-bad="{w['bad']}" data-sent="{w['sent']}" data-off="{w['off']}"></p>
+<form class="mailform" data-news><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="{w['label']}">
+  <button type="submit" class="go">{w['btn']}</button></form>
+<div class="keep take" data-offbox hidden><p>{w['offq']}</p><p class="btns"><button type="button" class="go" data-offyes>{w['offbtn']}</button></p></div>
+<p class="small">{w['promise']} <a href="/about#privacy">Privacy</a></p>
+</article>"""
+    return page(f"Newsletter | {NAME}", NEWS["lead"], "/newsletter", body, origin)
 
 
 def write(path, text):
@@ -973,6 +1039,7 @@ def main():
     for h in hubs:
         write(f"{a.out}{h['path']}.html", hub_page(h, hubs, today, a.origin))
     write(f"{a.out}/my.html", my(a.origin))
+    write(f"{a.out}/newsletter.html", newsletter(a.origin))
     now = {t["id"] for t in items}
     old = [t for i, t in sorted(json.load(open(a.archive)).items()) if i not in now] if a.archive else []
     kinds = {}
@@ -983,7 +1050,9 @@ def main():
     lite = [{k: t[k] for k in ("id", "kind", "title", "path", "genres", "network", "rank")}
             | {"pic": pic(t), "where": where(t), "events": [lite_ev(ev) for ev in t["events"]]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
-    urls = ["/", "/overview", "/radar", "/about"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
+    # My list's Seen, Dropped and Liked tabs: every title with a page, the archived ones too (they left list.json)
+    write(f"{a.out}/data/all.json", json.dumps({t["id"]: [t["title"], t["path"], pic(t)] for t in items + old}, separators=(",", ":")))
+    urls = ["/", "/overview", "/radar", "/about", "/newsletter"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
     seen = json.load(open(a.lastmod)) if a.lastmod and os.path.exists(a.lastmod) else {}
     mod = {u: changed(seen, u, open(f"{a.out}{u if u != '/' else '/index'}.html").read(), today.isoformat()) for u in urls}
     if a.lastmod:

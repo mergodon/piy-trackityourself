@@ -455,7 +455,7 @@ test("discover header: the real still of tonight's #1 trend, linked to its page"
   const hero = page.locator("a.tophero");
   await expect(hero).toBeVisible();
   const href = await hero.getAttribute("href");
-  expect(href).toMatch(/^\/(movie|series)\//);
+  expect(href).toMatch(/^\/(movie|tv)\//);
   expect(await hero.locator("img").getAttribute("src")).toMatch(/^https:\/\/(image\.tmdb\.org|static\.tvmaze\.com)\//);
   await expect(hero.locator("strong")).not.toBeEmpty();
   await noOverflow(page);

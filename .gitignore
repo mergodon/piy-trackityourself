@@ -5,3 +5,4 @@ var/
 .wrangler/
 test-results/
 playwright-report/
+.dev.vars

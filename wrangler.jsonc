@@ -13,6 +13,9 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "piy-trackityourself", "database_id": "3487f932-a94e-4111-a73c-b780c86b32f9" }
   ],
+  // The emails (sign-in links, the newsletter): Cloudflare Email Service, as piy-learn-web; trackityourself.com was onboarded
+  // for sending through the API (zones/<zone>/email/sending/subdomains). Replies go to contact@promptityourself.com.
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["hello@trackityourself.com"] }],
   // A burst brake on the two POSTs, keyed on the IP. period is 10 or 60.
   "ratelimits": [{ "name": "FORM_LIMIT", "namespace_id": "3101", "simple": { "limit": 60, "period": 60 } }]
 }
