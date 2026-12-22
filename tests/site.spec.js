@@ -485,7 +485,7 @@ test("panels: without Ionic (offline) the More panel still opens, as a plain dia
 
 test("about: no script error (the account box's code stays off other pages)", async ({ page }) => {
   const errors = [];
-  page.on("pageerror", (e) => { if (!/Load failed/.test(e.message)) errors.push(e.message); });   // WebKit: a fetch cut off by the next goto
+  page.on("pageerror", (e) => { if (!/Load failed|cdn-cgi\/rum/.test(e.message)) errors.push(e.message); });   // WebKit: a fetch (ours, or Cloudflare's counter on the live site) cut off by the next goto
   for (const u of ["/about", "/newsletter", "/account", "/my", "/tv/no-such-show"]) { await page.goto(u, { waitUntil: "load" }); }
   expect(errors).toEqual([]);
 });
