@@ -1,6 +1,7 @@
 // Statuses (Watching, Seen it, Dropped, the heart), the account (sign-in by an emailed link) and the monthly newsletter.
 // The dev server runs with TEST_MAIL (.dev.vars): an email goes to the outbox table, GET /api/test/outbox reads it. The live
-// site has no outbox: these tests need the dev server.
+// site has no outbox: the tests that read an email skip there; the rest run on both (SIC_URL=https://trackityourself.com).
+// The demo test on the live site needs the key: DEMO_KEY=<TIY_DEMO_KEY from td-sops>, else it skips.
 const { test, expect } = require("@playwright/test");
 
 const mail = () => `t${Date.now()}${Math.floor(Math.random() * 1e6)}@example.com`;
@@ -14,7 +15,9 @@ const linkFor = async (request, baseURL, to) => {
 };
 const ids = async (request) => (await (await request.get("/data/list.json")).json()).items;
 
-test.skip(!!process.env.SIC_URL, "needs the dev server's outbox");
+const live = !!process.env.SIC_URL;
+const outbox = () => test.skip(live, "needs the dev server's outbox");
+const demoKey = live ? process.env.DEMO_KEY : "dev-demo-key";
 
 test("statuses: Seen and Dropped leave the list, Watching stays on it, the heart is apart; My list tabs", async ({ page, request }) => {
   const items = await ids(request);
@@ -51,6 +54,7 @@ test("statuses: Seen and Dropped leave the list, Watching stays on it, the heart
 });
 
 test("sign in by email: the list joins the account, a second device gets it, sign out empties it there, delete", async ({ browser, request, baseURL }) => {
+  outbox();
   const items = await ids(request), [a, b] = items.filter((t) => t.kind === "tv");
   const to = mail();
   // Device one: a list before the sign-in.
@@ -120,6 +124,7 @@ test("sign in by email: the list joins the account, a second device gets it, sig
 });
 
 test("a dead sign-in link says so; the newsletter box at sign-in turns it on", async ({ page, request, baseURL }) => {
+  outbox();
   await page.goto("/api/signin?t=" + "0".repeat(64));
   await expect(page.locator("[data-acctmsg]")).toContainText("expired");
   const to = mail();
@@ -134,6 +139,7 @@ test("a dead sign-in link says so; the newsletter box at sign-in turns it on", a
 });
 
 test("newsletter: subscribe, confirm by the emailed link, one-click unsubscribe; the admin send is locked", async ({ page, request, baseURL }) => {
+  outbox();
   const to = mail();
   await page.goto("/newsletter");
   await expect(page.locator("h1")).toHaveText("The monthly newsletter");
@@ -155,9 +161,10 @@ test("newsletter: subscribe, confirm by the emailed link, one-click unsubscribe;
 });
 
 test("demo account: the secret link signs in with a fresh list (on the list, Watching, Seen, Dropped, Liked); a wrong key is refused", async ({ page }) => {
+  test.skip(!demoKey, "DEMO_KEY not set");
   expect((await page.request.get("/api/demo?k=wrong", { maxRedirects: 0 })).status()).toBe(403);
   for (let i = 0; i < 2; i++) {   // every visit resets it: a star added during a take is gone at the next one
-    await page.goto("/api/demo?k=dev-demo-key");
+    await page.goto("/api/demo?k=" + demoKey);
     await expect(page).toHaveURL(/\/my$/);
     await expect(page.locator("[data-in] [data-email]")).toHaveText("demo@trackityourself.com");
     await expect(page.locator("[data-acctmsg]")).toContainText("You are signed in");
@@ -182,6 +189,7 @@ test("sign-in form: the newsletter box comes before the button, unticked", async
 });
 
 test("unsubscribe deletes the address: subscribing again needs a new confirmation", async ({ request, baseURL }) => {
+  outbox();
   const to = mail();
   await request.post("/api/news", { data: { email: to } });
   const link = await linkFor(request, baseURL, to);
@@ -189,4 +197,22 @@ test("unsubscribe deletes the address: subscribing again needs a new confirmatio
   const t = link.split("t=")[1];
   expect((await request.post(`/api/news/off?t=${t}`, { headers: { "content-type": "application/x-www-form-urlencoded" }, data: "List-Unsubscribe=One-Click" })).ok()).toBeTruthy();
   expect((await request.get(link, { maxRedirects: 0 })).headers().location).toMatch(/news=0/);   // the old link is dead: the row is gone
+});
+
+test("the guards: no session, no data; a form from another site is refused; the admin and the test outbox are locked", async ({ request }) => {
+  expect((await request.get("/api/me")).status()).toBe(401);
+  expect((await request.post("/api/me/delete", { data: {} })).status()).toBe(401);
+  expect((await request.post("/api/signin", { headers: { "content-type": "text/plain" }, data: '{"email":"a@example.com"}' })).status()).toBe(400);
+  expect((await request.post("/api/signin", { data: { email: "not-an-email" } })).ok()).toBeFalsy();
+  expect((await request.post("/api/admin/send", { headers: { "x-admin-key": "wrong" }, data: {} })).status()).toBe(403);
+  if (live) expect((await request.get("/api/test/outbox?to=a@example.com")).status()).toBe(404);
+});
+
+test("newsletter page: the promise, the form, in the footer of every page", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('footer a[href="/newsletter"]')).toBeVisible();
+  await page.click('footer a[href="/newsletter"]');
+  await expect(page.locator("h1")).toHaveText("The monthly newsletter");
+  await expect(page.locator("main")).toContainText("We never share or sell your email address");
+  await expect(page.locator("[data-news] input[type=email]")).toBeVisible();
 });
