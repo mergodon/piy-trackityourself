@@ -7,8 +7,8 @@ Deterministic: the same snapshot, signals, code and site/ give the same dist/. "
 the clock, and nothing here asks a service.
 
 dist/ = site/ (the hand-written files: style, script, pictures; site/_<name>.html is the body of /<name>) + the generated pages:
-index.html (Browse), overview.html (Home), radar.html (Calendar), tv/<slug>.html and movie/<slug>.html (one page per title), my.html
-(the watch list, drawn in the browser), account.html, data/list.json (what my.html and the filters read), sitemap.xml, robots.txt.
+index.html (Home), browse.html (Browse), radar.html (Calendar), tv/<slug>.html and movie/<slug>.html (one page per title), my.html
+(the watch list, drawn in the browser), account.html, data/list.json (what my.html and the filters read), data/home.json (Home's rows in full, for a visitor's genres), sitemap.xml, robots.txt.
 Every page is full HTML, so a search engine sees every title without running a script.
 """
 import argparse, datetime as dt, hashlib, html, json, os, re, shutil, sys
@@ -98,11 +98,11 @@ LANG = {"US": "en-US", "GB": "en-GB", "CA": "en-CA", "AU": "en-AU", "IE": "en-IE
 
 
 def set_alternates(hubs):
-    """hreflang: Browse (/) and a streaming service's page have a version per country (/ and /uk, /streaming/netflix and
+    """hreflang: Browse and a streaming service's page have a version per country (/browse and /uk, /streaming/netflix and
     /uk/streaming/netflix). Each version names all of them and itself; the US one is the default. Only pages that are built."""
-    have = {h["path"] for h in hubs} | {"/"}
+    have = {h["path"] for h in hubs} | {"/browse"}
     slugs = {sl for sls in C_SERVICES.values() for sl in sls}
-    groups = [{"US": "/"} | {cc: f"/{p}" for p, cc, _, _ in COUNTRIES}]
+    groups = [{"US": "/browse"} | {cc: f"/{p}" for p, cc, _, _ in COUNTRIES}]
     groups += [{"US": f"/streaming/{sl}"} | {cc: f"/{p}/streaming/{sl}" for p, cc, _, _ in COUNTRIES} for sl in sorted(slugs)]
     for g in groups:
         g = {cc: p for cc, p in g.items() if p in have}
@@ -169,12 +169,13 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name
 {STARTUP}
 <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+{GENRE_JS}
 </head>
 <body{f' class="{cls}"' if cls else ""}>
 <header class="bar{" has-back" if back else ""}">
   {f'<a class="back" href="{e(back)}" data-back aria-label="Back">{ICON["back"]}</a>' if back else ""}<a class="brand" href="/"><img src="/img/icon.svg" alt="" width="28" height="28"><span>{NAME}</span></a>
   <p class="pgname" aria-hidden="true">{e(name)}</p>
-  <nav>{tab("/overview", "home", UI["home"])}{tab("/radar", "cal", UI["cal"])}{tab("/", "browse", UI["browse"])}{tab("/my", "star", UI["my"], " data-my")}</nav>
+  <nav>{tab("/", "home", UI["home"])}{tab("/radar", "cal", UI["cal"])}{tab("/browse", "browse", UI["browse"])}{tab("/my", "star", UI["my"], " data-my")}</nav>
   {f'<a class="find" href="/account" aria-label="{UI["account"]}" title="{UI["account"]}">{ICON["user"]}</a>' if path == "/my" else ""}<button type="button" class="find" data-find aria-label="Search" title="Search">{SEARCH_ICON}</button>
 </header>
 <main>
@@ -355,6 +356,9 @@ RAIL_MAX = 14   # posters in one row of the overview; "All" opens the rest
 RECENT = 7      # days: what came out in the last week stays on Browse, Home and the topic pages ("Just out")
 
 
+RAILS = {}   # path of "All" -> every poster of that row: data/home.json, for a visitor who chose genres
+
+
 def rail(name, evs, more):
     """One row of the overview: posters that scroll sideways, and a link to all of them. One poster per title."""
     seen, lis = set(), []
@@ -362,12 +366,13 @@ def rail(name, evs, more):
         if t["id"] in seen: continue
         seen.add(t["id"]); lis.append(row(t, ev))
     if not lis: return ""
-    return (f'<section class="rail grid"><h2>{e(name)} <a href="{e(more)}">All {len(lis)} &rsaquo;</a></h2>'
+    RAILS[more] = lis
+    return (f'<section class="rail grid" data-rail="{e(more)}"><h2>{e(name)} <a href="{e(more)}">All {len(lis)} &rsaquo;</a></h2>'
             f'<ul class="list">{"".join(lis[:RAIL_MAX])}</ul></section>')
 
 
 def overview(items, today, origin, hubs):
-    """/overview, Home: tonight's number 1 trend, then one row of posters per topic."""
+    """/, Home (the opening page): tonight's number 1 trend, then one row of posters per topic."""
     up = [(t, ev) for t in items for ev in t["events"] if ev["date"] >= today.isoformat()]
     up.sort(key=lambda x: (x[1]["date"], -x[0]["rank"]))
     best = {}
@@ -375,7 +380,7 @@ def overview(items, today, origin, hubs):
     for t in items: best.setdefault(t["id"], (t, max(t["events"], key=lambda ev: ev["date"])))
     hot = sorted(best.values(), key=lambda x: (-(score(x[0]) or -1), x[1]["date"], x[0]["id"]))
     by = {h["path"]: h for h in hubs}
-    rails = [rail("Trending now", hot, "/")]
+    rails = [rail("Trending now", hot, "/browse")]
     for path in ("/this-week", "/next-week", "/movies/in-theaters", "/movies/streaming", "/series/new", "/series/returning"):
         h = by.get(path)
         if not h: continue
@@ -385,12 +390,17 @@ def overview(items, today, origin, hubs):
     past = sorted(((t, ev) for t in items for ev in t["events"] if ev["date"] < today.isoformat()), key=lambda x: -x[0]["rank"])
     rails.append(rail("Just out", past, "/radar"))
     body = f"""<h1 class="sr">New series and films this week</h1>
-{top_hero(items, today)}
+<section class="tops" data-tops aria-roledescription="carousel" aria-label="{GW["region"]}"><div class="slides" tabindex="0">{"".join(slides(items)[:TOPS])}</div>
+<p class="topnav" hidden><button type="button" data-pause data-play="{GW["play"]}" aria-label="{GW["pause"]}"></button><span data-dots></span></p></section>
+{genre_box(items)}
 <p class="trendkey"><b>Trend</b>{e(UI["key"].removeprefix("Trend"))}</p>
 <div class="overview">{''.join(rails)}</div>
 {browse(hubs)}"""
     return page(f"New TV shows and movies this week | {NAME}", "Trending titles, this week, next week, in theaters, new on "
-                "streaming, new series and new seasons: one row of posters each. US dates, free, no ads.", "/overview", body, origin, name=UI["home"])
+                "streaming, new series and new seasons: one row of posters each. US dates, free, no ads.", "/", body, origin,
+                ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/",
+                     "potentialAction": {"@type": "SearchAction", "target": origin.rstrip("/") + "/?q={search_term_string}",
+                                         "query-input": "required name=search_term_string"}}], name=UI["home"])
 
 
 def seg(name, key, opts, on):
@@ -438,21 +448,53 @@ EMPTY = """<p class="empty" hidden>Your list is empty. Tap the star on a title t
 <p class="nohit" hidden>No title matches these filters. <button type="button" class="reqbtn" data-reset>Clear the filters</button></p>"""
 
 
-def top_hero(items, today):
-    """The header of Home: the real still (TMDB or TVmaze backdrop) of tonight's #1 trend that is out in the last
-    week or still to come. Changes every night with the trend rating; no picture of ours (mate, 2026-12-20: A on the pages)."""
-    best = sorted((t for t in items if t.get("backdrop") and score(t) is not None), key=lambda t: (-score(t), t["id"]))
-    if not best: return ""
-    t = best[0]
-    ev = key_event(t)
-    return (f'<a class="tophero" href="{e(t["path"])}"><img {wide(t, "(max-width: 700px) 260px, (max-width: 1080px) 100vw, 1048px")} alt="" width="1280" height="720" fetchpriority="high">'
-            f'<span class="txt"><small>#1 trending tonight</small><strong>{e(t["title"])}</strong>'
+TOPS = 10   # the changing picture on Home (mate, 2026-12-22)
+# The visitor's genres on Home: words checked by the PIY writer (#195).
+GW = {"btn": "Your genres", "like": "Show on Home", "like_hint": "Choose one or more, and Home shows only these. Choose none, and it shows everything.",
+      "ban": "Never show", "ban_hint": "Hidden on Home, in the Calendar, in Browse and in the search. Your own list keeps its titles.",
+      "keep": "Your genres are saved in this browser only.", "clear": "Clear all", "done": "Done",
+      "none": "No titles in your genres right now.", "pause": "Pause", "play": "Play", "region": "The 10 titles with the best trend rating"}
+
+
+def slides(items):
+    """Home's changing picture: the real still (TMDB or TVmaze backdrop) of each title of the last week or still to come, the
+    best trend rating first, with its place among all of them. No picture of ours (mate, 2026-12-20: A on the pages)."""
+    best = sorted((t for t in items if score(t) is not None), key=lambda t: (-score(t), t["id"]))
+    out = []
+    for n, t in enumerate(best, 1):
+        if not t.get("backdrop"): continue
+        ev, first = key_event(t), not out
+        out.append(f'<a class="tophero" href="{e(t["path"])}" data-gen="{" ".join(slug(g) for g in genres_of(t))}"><img {wide(t, "(max-width: 700px) 260px, (max-width: 1080px) 100vw, 1048px")} alt="" width="1280" height="720" {"" if first else 'loading="lazy" '}fetchpriority="{"high" if first else "low"}">'
+            f'<span class="txt"><small>#{n} trending tonight</small><strong>{e(t["title"])}</strong>'
             f'<span class="hw"><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_day(ev["date"])}</time>'
             f' <span class="cd" data-date="{ev["date"]}"></span></span></span></a>')
+    return out
+
+
+def genre_box(items):
+    """The button "Your genres" and its panel (app.js: sic-genres): the genres Home shows, and the ones shown nowhere."""
+    gs = sorted({g for t in items for g in genres_of(t)} - {"TV Movie"})
+    group = lambda key: (f'<h3>{GW[key]}</h3><p class="small">{GW[key + "_hint"]}</p><div class="chips-in" role="group" aria-label="{GW[key]}">'
+                         + "".join(f'<button type="button" class="chip" data-g="{key}" data-v="{slug(g)}" aria-pressed="false">{e(g)}</button>' for g in gs) + "</div>")
+    return (f'<p class="yours"><button type="button" class="filterbtn" data-opengenres>{GW["btn"]} <b data-gn></b></button></p>'
+            f'<p class="nohit" data-nogenre hidden>{GW["none"]}</p>'
+            f'<div class="morebox genrebox" data-genres hidden><h2>{GW["btn"]}</h2>{group("like")}{group("ban")}<p class="small">{GW["keep"]}</p>'
+            f'<p class="panelfoot"><button type="button" class="reset" data-gclear>{GW["clear"]}</button><button type="button" class="done" data-gdone>{GW["done"]}</button></p></div>')
+
+
+# The visitor's genres (sic-genres: {"like": [slug], "ban": [slug]}) as CSS, before the first paint, so a banned title never
+# flashes. A banned genre is hidden on every page but its own (/genre/<it>, opened on purpose) and My list (its rows have no
+# data-gen). app.js calls tiyGenres() again after a change.
+GENRE_JS = """<script>window.tiyGenres=()=>{let g={};try{g=JSON.parse(localStorage.getItem("sic-genres"))||{}}catch{}
+const here=location.pathname.replace(/\\/$/,"")||"/",ok=(l)=>(Array.isArray(l)?l:[]).filter((x)=>/^[a-z0-9-]+$/.test(x)),like=ok(g.like),ban=ok(g.ban).filter((x)=>here!=="/genre/"+x),
+no=ban.flatMap((x)=>['[data-gen~="'+x+'"]','[data-m="gen"][data-v="'+x+'"]','.browse a[href$="/genre/'+x+'"]']);
+if(here==="/"&&like.length){const n=like.map((x)=>':not([data-gen~="'+x+'"])').join("");no.push(".overview li[data-gen]"+n,".tophero"+n)}
+let s=document.getElementById("gen-css");if(!s){s=document.createElement("style");s.id="gen-css";document.head.append(s)}
+s.textContent=no.length?no.join(",")+"{display:none!important}":"";return{like,ban}};tiyGenres()</script>"""
 
 
 def discover(items, today, origin, hubs):
-    """/, Browse (the opening page): every title of the last week and the next four months. Order: Top (one list, the best
+    """/browse, Browse: every title of the last week and the next four months. Order: Top (one list, the best
     trending first), Trend (the date groups, the best trending first in each) or Date; filters behind one Filter button. Without a script: the same titles, by date (what a search engine reads)."""
     evs = sorted(((t, ev) for t in items for ev in t["events"]), key=lambda x: (x[1]["date"], -x[0]["rank"]))
     parts, jump = groups(evs, today, promo=False)
@@ -462,10 +504,7 @@ def discover(items, today, origin, hubs):
 {EMPTY}
 {browse(hubs)}"""
     return page(f"Upcoming series and film release dates | {NAME}", "New series, season premieres and film releases for the next four months in "
-                "one calendar: theater, digital and streaming dates in the US. Free, no ads.", "/", body, origin,
-                ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": NAME, "url": origin.rstrip("/") + "/",
-                     "potentialAction": {"@type": "SearchAction", "target": origin.rstrip("/") + "/?q={search_term_string}",
-                                         "query-input": "required name=search_term_string"}}], name=UI["browse"])
+                "one calendar: theater, digital and streaming dates in the US. Free, no ads.", "/browse", body, origin, name=UI["browse"])
 
 
 def day_head(d, today):
@@ -687,7 +726,7 @@ def hub_page(h, hubs, today, origin):
     up = next((x for x in hubs if x["path"] == h.get("parent")), None)
     crumb = f'<a href="{up["path"]}">{e(up["short"])}</a>' if up else KIND_NAME[h["kind"]]
     subs = "".join(f'<a href="{x["path"]}">{e(x["short"])}</a>' for x in hubs if x.get("parent") == h["path"])
-    body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/">{UI["browse"]}</a> &rsaquo; {crumb}</nav>
+    body = f"""<nav class="crumbs" aria-label="Breadcrumb"><a href="/browse">{UI["browse"]}</a> &rsaquo; {crumb}</nav>
 {tools(f'<h1 class="h1">{e(h["h1"])}</h1>', panel, "" if h.get("ranked") else QUICK)}
 {f'<nav class="subhubs" aria-label="Streaming services"><p>{subs}</p></nav>' if subs else ''}
 <div class="cal grid hub" data-sort="date">{''.join(parts)}</div>
@@ -699,12 +738,12 @@ def hub_page(h, hubs, today, origin):
     ld = [{"@context": "https://schema.org", "@type": "ItemList", "name": h["h1"], "url": url, "numberOfItems": len(paths),
            "itemListElement": [{"@type": "ListItem", "position": n, "url": origin.rstrip("/") + p} for n, p in enumerate(paths, 1)]},
           {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-              {"@type": "ListItem", "position": 1, "name": UI["browse"], "item": origin.rstrip("/") + "/"},
+              {"@type": "ListItem", "position": 1, "name": UI["browse"], "item": origin.rstrip("/") + "/browse"},
               *([{"@type": "ListItem", "position": 2, "name": up["short"], "item": origin.rstrip("/") + up["path"]}] if up else []),
               {"@type": "ListItem", "position": 3 if up else 2, "name": h["h1"], "item": url}]}]
     names = ", ".join(by_id[i]["title"] for i in sorted(titles, key=lambda i: (-by_id[i]["rank"], i))[:3])   # the best known
     desc = f'{h["h1"]}{"" if h.get("cc") else " in the US"}: {names} and more. {len(titles)} titles with theater, streaming and premiere dates.'
-    return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, by_id[titles[0]]["poster"], ld=ld, name=h["short"], back=h.get("parent") or "/")
+    return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, by_id[titles[0]]["poster"], ld=ld, name=h["short"], back=h.get("parent") or "/browse")
 
 
 # How a season comes out (TVmaze episode lists, tools/fetch.py season_facts). Words: the PIY writer, request #74.
@@ -1045,7 +1084,7 @@ def newsletter(origin):
 <div class="keep take" data-offbox hidden><p>{w['offq']}</p><p class="btns"><button type="button" class="go" data-offyes>{w['offbtn']}</button></p></div>
 <p class="small">{w['promise']} <a href="/about#privacy">Privacy</a></p>
 </article>"""
-    return page(f"Newsletter | {NAME}", NEWS["lead"], "/newsletter", body, origin, name="Newsletter", back="/overview")
+    return page(f"Newsletter | {NAME}", NEWS["lead"], "/newsletter", body, origin, name="Newsletter", back="/")
 
 
 def write(path, text):
@@ -1088,16 +1127,17 @@ def main():
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
     shutil.copytree(src, a.out, ignore=shutil.ignore_patterns("_*"), dirs_exist_ok=True)   # _<name>.html: a body for a page below
     body = lambda n: open(os.path.join(src, n)).read()
-    write(f"{a.out}/about.html", page(f"About | {NAME}", "How Track It Yourself is made, its sources and what it keeps.", "/about", body("_about.html"), a.origin, name="About", back="/overview"))
-    write(f"{a.out}/404.html", page(f"Not found | {NAME}", "This page is not on the calendar.", "/404", body("_404.html"), a.origin, index=False, name="Not found", back="/overview"))
+    write(f"{a.out}/about.html", page(f"About | {NAME}", "How Track It Yourself is made, its sources and what it keeps.", "/about", body("_about.html"), a.origin, name="About", back="/"))
+    write(f"{a.out}/404.html", page(f"Not found | {NAME}", "This page is not on the calendar.", "/404", body("_404.html"), a.origin, index=False, name="Not found", back="/"))
     since = (today - dt.timedelta(RECENT)).isoformat()   # older dates: only in the Calendar and on the title pages
     cal = [t | {"events": evs} for t in items if (evs := [ev for ev in t["events"] if ev["date"] >= since])]
     hubs = hub_list(cal, today)
     set_alternates(hubs)
-    write(f"{a.out}/index.html", discover(cal, today, a.origin, hubs))
-    write(f"{a.out}/overview.html", overview(cal, today, a.origin, hubs))
+    write(f"{a.out}/browse.html", discover(cal, today, a.origin, hubs))
+    write(f"{a.out}/index.html", overview(cal, today, a.origin, hubs))
+    write(f"{a.out}/data/home.json", json.dumps({"slides": slides(cal), "rails": RAILS}, separators=(",", ":")))
     write(f"{a.out}/radar.html", radar(items, today, a.origin))
-    write(f"{a.out}/_redirects", "/search / 301\n")   # the old search view: Browse has it all
+    write(f"{a.out}/_redirects", "/search / 301\n/overview / 301\n")   # the old search view, and Home's address before 2026-12-22 (app.js sends an old filter link on / to /browse)
     for h in hubs:
         write(f"{a.out}{h['path']}.html", hub_page(h, hubs, today, a.origin))
     for n, text in zip(("my", "account"), my(a.origin)): write(f"{a.out}/{n}.html", text)
@@ -1114,7 +1154,7 @@ def main():
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
     # My list's Seen, Dropped and Liked tabs: every title with a page, the archived ones too (they left list.json)
     write(f"{a.out}/data/all.json", json.dumps({t["id"]: [t["title"], t["path"], pic(t)] for t in items + old}, separators=(",", ":")))
-    urls = ["/", "/overview", "/radar", "/about", "/newsletter"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
+    urls = ["/", "/browse", "/radar", "/about", "/newsletter"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
     seen = json.load(open(a.lastmod)) if a.lastmod and os.path.exists(a.lastmod) else {}
     mod = {u: changed(seen, u, open(f"{a.out}{u if u != '/' else '/index'}.html").read(), today.isoformat()) for u in urls}
     if a.lastmod:

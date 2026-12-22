@@ -2,7 +2,7 @@
 // cookie, only after a sign-in: tiy, the session (HttpOnly: this script never sees it).
 // localStorage: sic-watch (the ids on the list: status want or watching), sic-marks ({id: watching|seen|dropped}), sic-likes
 // (the hearts), sic-account (the signed-in email: then the server's list is the truth, read at each page view), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-genres (the genres Home shows, and the ones shown nowhere), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
 // sessionStorage: tiy-tab (the tab a title page was opened from: it stays lit there).
 // The Worker API (worker/index.js, worker/account.js): POST /api/mark, GET /api/watch?ids=, POST /api/hit, /api/me, /api/signin, /api/news.
 (() => {
@@ -29,6 +29,10 @@
   // Signed in (sic-account): the server's list is the truth; read it at each page view, so a change on another device shows.
   // Back from the emailed link (/my?in=1): this browser's own list joins the account's first (/api/me/merge).
   let acct = ls.get("sic-account", "");
+  // Browse was at / until 2026-12-22: a shared filter link of that time still opens its list.
+  if (location.pathname === "/" && ["sort", "kind", "mine", "rel", "svc", "gen"].some((k) => new URLSearchParams(location.search).has(k))) {
+    location.replace("/browse" + location.search + location.hash); return;
+  }
   const signedIn = ["/my", "/account"].includes(location.pathname) ? new URLSearchParams(location.search).get("in") : null;
   // The page can go before the answer comes: sic-pending keeps the step for the next page view.
   if (signedIn === "1" || signedIn === "2") ls.set("sic-pending", signedIn);
@@ -86,6 +90,9 @@
   };
 
   // Stars and the Watch button.
+  // The visitor's genres (sic-genres; the rule is build.py GENRE_JS): like = what Home shows, ban = shown nowhere.
+  let genres = window.tiyGenres?.() || { like: [], ban: [] };
+  const banned = (gen) => gen.split(" ").some((x) => genres.ban.includes(x));
   const paint = () => {
     const my = document.querySelector("[data-my]");
     if (my) my.textContent = watch.size ? `My list (${watch.size})` : "My list";
@@ -134,7 +141,7 @@
   const tab = { get: () => { try { return sessionStorage.getItem("tiy-tab"); } catch { return null; } }, set: (v) => { try { sessionStorage.setItem("tiy-tab", v); } catch { /* private mode */ } } };
   const isTitle = !!document.querySelector("article.title[data-id]");
   const at = navs.some((a) => a.dataset.nav === here) ? here : here === "/account" ? "/my"
-    : !document.querySelector(".crumbs") ? null : isTitle ? tab.get() || "/" : "/";
+    : !document.querySelector(".crumbs") ? null : isTitle ? (navs.some((a) => a.dataset.nav === tab.get()) ? tab.get() : "/browse") : "/browse";
   if (at && !isTitle) tab.set(at);
   navs.find((a) => a.dataset.nav === at)?.setAttribute("aria-current", at === here ? "page" : "true");
   // The back arrow (a phone): the page you came from, where you left it; from outside the site: the page above this one.
@@ -322,11 +329,12 @@
   };
   const wideScreen = () => matchMedia("(min-width:900px)").matches;
 
-  // Browse (/), the Calendar (/radar) and the topic pages: the filters and the sort. They live in the address (a reload or a
+  // Browse (/browse), the Calendar (/radar) and the topic pages: the filters and the sort. They live in the address (a reload or a
   // shared link shows the same list) and, per page, in this browser (sic-filters: {path: query}): a new visit to a page
   // with no filters in its address gets the ones it had last time. "Clear all" empties them.
   try { localStorage.removeItem("sic-filter"); } catch { /* an old key */ }
   const kept = ls.get("sic-filters", {});
+  if (kept["/"]) { kept["/browse"] ??= kept["/"]; delete kept["/"]; ls.set("sic-filters", kept); }   // Browse was at / until 2026-12-22
   const keepFilters = (query) => {
     const all = ls.get("sic-filters", {});
     delete all[location.pathname];
@@ -383,14 +391,14 @@
       let n = 0;
       s.querySelectorAll("li.row").forEach((li) => {
         const d = li.dataset;
-        const show = (!st.mine.size || watch.has(d.id)) && has("kind", d.kind) && has("rel", d.ev) && has("svc", d.svc) && has("gen", d.gen);
+        const show = !banned(d.gen) && (!st.mine.size || watch.has(d.id)) && has("kind", d.kind) && has("rel", d.ev) && has("svc", d.svc) && has("gen", d.gen);
         li.hidden = !show; n += show;
         if (show) ids.add(d.id);
       });
       s.hidden = !n && !s.classList.contains("now"); total += n;   // the Calendar's Today stays, empty or not
       if (s.classList.contains("past")) s.classList.toggle("open", filtered || s.classList.contains("opened"));
       const c = s.querySelector("h2 small");
-      if (c) { c.dataset.all ??= c.textContent; c.textContent = filtered || isRanked ? n : c.dataset.all; }
+      if (c) { c.dataset.all ??= c.textContent; c.textContent = filtered || isRanked || genres.ban.length ? n : c.dataset.all; }
     });
     // The panel and the button say what is on.
     document.querySelectorAll("button[data-f]").forEach((b) => b.setAttribute("aria-pressed", String(by === b.dataset.v)));
@@ -520,6 +528,80 @@
     apply(false);
   }
 
+  // Home's changing picture: the 10 best trending titles, one at a time. It moves by itself every 6 seconds, until the visitor
+  // takes over (a swipe, a dot, Pause); never for a visitor who asked the device for less motion.
+  const tops = document.querySelector("[data-tops]");
+  let startTops = () => {};
+  if (tops) {
+    const host = tops.querySelector(".slides"), nav = tops.querySelector(".topnav"), btn = nav.querySelector("[data-pause]"), dots = nav.querySelector("[data-dots]");
+    const pauseWord = btn.getAttribute("aria-label");
+    let list = [], at = 0, timer = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, over = false;
+    const show = (i) => {
+      at = i;
+      [...dots.children].forEach((d, n) => (n === i ? d.setAttribute("aria-current", "true") : d.removeAttribute("aria-current")));
+      const next = list[(i + 1) % list.length]?.querySelector("img"); if (next) next.loading = "eager";   // there before it slides in
+    };
+    const go = (i) => host.scrollTo({ left: list[i].offsetLeft - list[0].offsetLeft, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const play = (on) => { playing = on; btn.classList.toggle("stopped", !on); btn.setAttribute("aria-label", on ? pauseWord : btn.dataset.play); };
+    startTops = () => {
+      list = [...host.querySelectorAll(".tophero")].filter((x) => x.offsetParent);
+      tops.hidden = !list.length; nav.hidden = list.length < 2;
+      dots.replaceChildren(...list.map((x, i) => {
+        const d = document.createElement("button"); d.type = "button"; d.setAttribute("aria-label", x.querySelector("strong").textContent);
+        d.addEventListener("click", () => { play(false); go(i); }); return d;
+      }));
+      host.scrollTo({ left: 0, behavior: "instant" }); if (list.length) show(0);
+      clearInterval(timer);
+      timer = setInterval(() => { if (playing && !over && !document.hidden && list.length > 1 && host.getBoundingClientRect().bottom > 0) go((at + 1) % list.length); }, 6000);
+    };
+    host.addEventListener("scroll", () => { const i = Math.round(host.scrollLeft / (host.clientWidth || 1)); if (i !== at && list[i]) show(i); }, { passive: true });
+    ["touchstart", "wheel", "keydown"].forEach((n) => host.addEventListener(n, (ev) => { if (n !== "wheel" || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) play(false); }, { passive: true }));
+    tops.addEventListener("pointerenter", (ev) => { over = ev.pointerType === "mouse"; }); tops.addEventListener("pointerleave", () => { over = false; });
+    tops.addEventListener("focusin", (ev) => { if (ev.target.matches(":focus-visible")) over = true; }); tops.addEventListener("focusout", () => { over = false; });
+    btn.addEventListener("click", () => play(!playing));
+    play(playing); startTops();
+  }
+
+  // "Your genres" on Home. With a choice, the rows and the pictures come from /data/home.json, which has all of them: the page
+  // itself has the first posters only.
+  const gbox = document.querySelector("[data-genres]");
+  if (gbox) {
+    let all = null;
+    const draw = async () => {
+      const n = genres.like.length + genres.ban.length;
+      document.querySelector("[data-gn]").textContent = n || "";
+      gbox.querySelectorAll("[data-g]").forEach((b) => b.setAttribute("aria-pressed", String(genres[b.dataset.g].includes(b.dataset.v))));
+      if (!n && !all) return;
+      try { all ||= await fetch("/data/home.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }); } catch { all = null; }   // offline: the page's own posters, hidden by the same rule
+      const gen = (h) => /data-gen="([^"]*)"/.exec(h)[1], ok = (h) => !banned(gen(h)), wanted = (h) => ok(h) && (!genres.like.length || gen(h).split(" ").some((x) => genres.like.includes(x)));
+      if (all) {
+        tops.querySelector(".slides").innerHTML = all.slides.filter(wanted).slice(0, 10).join("");
+        document.querySelectorAll("[data-rail]").forEach((s) => {
+          const rows = all.rails[s.dataset.rail] || [];
+          s.querySelector(".list").innerHTML = rows.filter(wanted).slice(0, 14).join("");
+          s.querySelector("h2 a").textContent = `All ${rows.filter(ok).length} \u203a`;
+        });
+      }
+      let some = false;
+      document.querySelectorAll("[data-rail]").forEach((s) => { s.hidden = false; s.hidden = ![...s.querySelectorAll("li.row")].some((li) => li.offsetParent); some ||= !s.hidden; });
+      document.querySelector("[data-nogenre]").hidden = some;
+      countdown(document.querySelector("main")); paint(); startTops();
+    };
+    const save = () => { ls.set("sic-genres", genres); genres = window.tiyGenres(); draw(); };
+    document.querySelector("[data-opengenres]").addEventListener("click", () => sheet(gbox, gbox.querySelector("h2").textContent));
+    gbox.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-g]");
+      if (ev.target.closest("[data-gdone]")) { closeSheet?.(); return; }
+      if (ev.target.closest("[data-gclear]")) { genres = { like: [], ban: [] }; save(); return; }
+      if (!b) return;
+      const k = b.dataset.g, other = k === "like" ? "ban" : "like", v = b.dataset.v, on = genres[k].includes(v);
+      genres[k] = on ? genres[k].filter((x) => x !== v) : [...genres[k], v];
+      genres[other] = genres[other].filter((x) => x !== v);   // one group at a time
+      save();
+    });
+    draw();
+  }
+
   // The search popup: every title (the Calendar's too), found as you type, a typo or two forgiven.
   // Each word of the query must fit a word of the title: its start, inside it, or within 1 edit (2 for long words).
   const dlg = document.querySelector("dialog.finder");
@@ -558,6 +640,7 @@
     const flat = qs.join("");
     const out = [];
     for (const t of list) {
+      if (banned(t.genres.map((g) => norm(g).replace(/ /g, "-")).join(" "))) continue;
       let sc = 0;
       for (const w of qs) { const f = Math.max(0, ...t.words.map((x) => fit(w, x))); if (!f) { sc = -1; break; } sc += f; }
       if (sc < 0 && flat.length >= 5 && (t.flat.includes(flat) || edits(flat, t.flat.slice(0, flat.length), 2) <= 2)) sc = 1;   // "spiderman" for "Spider-Man"

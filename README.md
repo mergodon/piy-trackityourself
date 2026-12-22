@@ -44,23 +44,27 @@ TMDB cache limit). A title that left the calendar keeps its page and its sitemap
 
 Four tabs (a phone: at the bottom; a laptop: in the bar). A title page keeps the tab it was opened from lit; a topic page is part of Browse.
 
-- **Home**, `/overview`: tonight's number 1 trend, then one row of posters per topic (Trending now, this week, next week, in
+- **Home**, `/`, the page the domain opens (mate, 2026-12-22): the 10 best trending titles as a picture that changes by itself, "Your genres", then one row of posters per topic (Trending now, this week, next week, in
   theaters, streaming, new series, new seasons, just out).
 - **Calendar**, `/radar`: a section per day from 90 days back (`fetch.py --days-back 90`) to four months ahead, open at Today;
   the week strip on top leads and follows (app.js `weekStrip`); a month with nothing left says so. A laptop also has a month grid
   (`monthGrid`). My list's calendar is the same two parts, with the visitor's own titles.
-- **Browse**, `/`, the page the domain opens: every title of the last week and the next four months. Order: Top (one list, the
+- **Browse**, `/browse`: every title of the last week and the next four months. Order: Top (one list, the
   best trending first; the default), Trend (the date groups, the best trending first inside each) or Date. Filters: kind, my
   list, release, service, genre; posters or rows. Topic pages have the same filters. Without a script: the same titles by date.
 - **My list**, `/my`; **Account**, `/account`: the sign-in, the calendar link, the copy of the list, My link.
 - The search popup (the bar's search button, or "/"): every title, as you type, a typo or two forgiven (each word: its
-  start, inside a word, or 1 edit, 2 for long words). `/?q=` opens it; the old `/search` is a 301 to `/`.
+  start, inside a word, or 1 edit, 2 for long words). `/?q=` opens it; the old `/search` and `/overview` are a 301 to `/`; an old filter link on `/` goes to `/browse` (app.js).
+
+**Your genres** (mate, 2026-12-22): the visitor chooses the genres Home shows (none = all) and bans genres. A banned title is hidden on
+every page and in the search, but not on My list, its own page or its genre's page. Kept in this browser only (`sic-genres`), not in the
+account. The rule is `build.py` GENRE_JS (CSS, before the first paint); Home refills its rows from `/data/home.json`.
 
 A title page has one score row (Trend out of 100, the TMDB or TVmaze score out of 10) and an action bar (`build.py actions`).
 The filter panel (on a phone) and "More" slide up in Ionic's `ion-modal`: `site/ionic.js`, made by `tools/ionic.mjs`, loaded at
 the first tap only. Nothing else uses Ionic: the pages, the tabs and the dialogs are our own HTML and CSS.
 
-The filters live in the address (`/?kind=movie&rel=cinema,digital&svc=netflix,hulu&gen=drama&sort=trend`): OR inside
+The filters live in the address (`/browse?kind=movie&rel=cinema,digital&svc=netflix,hulu&gen=drama&sort=trend`): OR inside
 one filter, AND between filters; never in the browser,
 so a reload, Back or a shared link shows the same list; a value the page does not know is ignored. Every poster shows
 its date and its trend rating (the interest score below, 0-100; no chip at 0).

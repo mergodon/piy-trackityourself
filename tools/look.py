@@ -47,7 +47,7 @@ def main():
     build.TODAY[0] = dt.date.fromisoformat(d["generated"][:10])
     t = next(x for x in d["items"] if x["path"] == TITLE)
     css = open(os.path.join(ROOT, "site/style.css")).read().replace("url(/fonts/", "url(fonts/")
-    pages = {"Browse": snapshot("/", css), "Home": snapshot("/overview", css),
+    pages = {"Browse": snapshot("/browse", css), "Home": snapshot("/", css),
              "Title page": snapshot(TITLE, css, near_cards(d["items"], t))}
     for sub in ("fonts", "img"):
         shutil.copytree(os.path.join(ROOT, "site", sub), os.path.join(out, sub), dirs_exist_ok=True)

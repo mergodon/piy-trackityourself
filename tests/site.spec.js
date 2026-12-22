@@ -10,7 +10,7 @@ const openPanel = async (page) => { await page.click(".filterbtn"); await expect
 const closePanel = async (page) => { await page.click("#panel [data-done]"); await expect(page.locator("#panel")).toBeHidden(); await expect(page.locator("ion-modal")).toHaveCount(0); };
 
 test("overview: rows of posters with a trend rating, promotion, credits", async ({ page }) => {
-  await page.goto("/overview");
+  await page.goto("/");
   await expect(page.locator('.bar a[aria-current="page"]')).toHaveText("Home");
   const rails = page.locator("section.rail");
   expect(await rails.count()).toBeGreaterThanOrEqual(4);
@@ -28,7 +28,7 @@ test("overview: rows of posters with a trend rating, promotion, credits", async 
 
 test("discover: the opening page, Top; multi-select filters in the address, Trend inside the groups, no stale filter", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("sic-filter", '"mine"'));   // an old visitor's stored filter is ignored
-  await page.goto("/");
+  await page.goto("/browse");
   await expect(page.locator("h1")).toHaveText("Upcoming series and film release dates");
   await expect(page.locator('.bar a[aria-current="page"]')).toHaveText("Browse");
   const first = await page.locator("#by-trend li.row").evaluateAll((ls) => ls.slice(0, 20).map((l) => +l.dataset.score));
@@ -83,11 +83,11 @@ test("discover: the opening page, Top; multi-select filters in the address, Tren
   await expect.poll(() => shown(tv)).toBeGreaterThan(30);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto('/?kind=%22%5D%3Cimg%20src%3Dx%3E,movie2&svc=nope&gen=x&sort=x');   // unknown values: ignored, no error
+  await page.goto('/browse?kind=%22%5D%3Cimg%20src%3Dx%3E,movie2&svc=nope&gen=x&sort=x');   // unknown values: ignored, no error
   await expect(page.locator("[data-chips]")).toBeHidden();
   await expect.poll(() => shown(tv)).toBeGreaterThan(30);
   expect(errors).toEqual([]);
-  await page.goto("/?sort=date");   // a new visit starts with everything
+  await page.goto("/browse?sort=date");   // a new visit starts with everything
   await expect.poll(() => shown(film)).toBeGreaterThan(30);
   // "Just out": the first five, then all of them after "Show all"
   const past = page.locator("section.past li.row");
@@ -98,7 +98,7 @@ test("discover: the opening page, Top; multi-select filters in the address, Tren
 });
 
 test("strip closes for a day", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/browse");
   await page.click(".piy-strip button");
   await expect(page.locator(".piy-strip")).toHaveCount(0);
   await page.reload();
@@ -106,7 +106,7 @@ test("strip closes for a day", async ({ page }) => {
 });
 
 test("star a title: on the list after a reload, counted on its page", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/browse");
   const row = page.locator('li.row[data-kind="movie"]').first();
   const id = await row.getAttribute("data-id");
   await row.locator("button.star").click();
@@ -173,7 +173,7 @@ test("unknown page: 404 with a way back", async ({ page }) => {
 });
 
 test("my list: save to a file, load it back", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/browse");
   const row = page.locator("li.row:visible").first();
   const id = await row.getAttribute("data-id");
   await row.locator("button.star").click();
@@ -210,7 +210,7 @@ test("my list: My link carries the list and the choices to another browser, afte
     Object.defineProperty(navigator, "share", { value: undefined });
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.copied = t; } } });
   });
-  await pa.goto("/");
+  await pa.goto("/browse");
   const ids = await pa.locator("li.row:visible").evaluateAll((ls) => ls.slice(0, 2).map((l) => l.dataset.id));
   for (const id of ids) await pa.locator(`li.row[data-id="${id}"] button.star`).first().click();
   await pa.click('.quick [data-m="kind"][data-v="movie"]');
@@ -231,7 +231,7 @@ test("my list: My link carries the list and the choices to another browser, afte
   await expect(pb.locator(`#mine li[data-id="${ids[0]}"]`)).toHaveCount(1);
   await expect(pb).toHaveURL(/\/my$/);
   await expect(pb.locator("[data-take]")).toBeHidden();
-  expect(await pb.evaluate(() => [localStorage.getItem("sic-country"), localStorage.getItem("sic-filters")])).toEqual(['"IE"', '{"/":"kind=movie"}']);
+  expect(await pb.evaluate(() => [localStorage.getItem("sic-country"), localStorage.getItem("sic-filters")])).toEqual(['"IE"', '{"/browse":"kind=movie"}']);
   expect(sent).toEqual([]);   // the list never went to a server
   await pb.goto("/my#take=broken!");
   await expect(pb.locator("[data-take]")).toBeHidden();   // not a link of ours: nothing
@@ -274,7 +274,7 @@ test("my list: the same calendar as the Calendar page: a week strip, a section p
 });
 
 test("discover: a poster says its date; the main filters are in view without the panel", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/browse");
   await expect(page.locator(".grid .pic .dt").first()).toBeVisible();
   const quick = page.locator('.quick [data-m="kind"][data-v="movie"]');
   await expect(quick).toBeVisible();
@@ -288,7 +288,7 @@ test("my list: a calendar link that follows the list, read-only", async ({ page,
   const list = await (await request.get("/data/list.json")).json();
   const today = new Date().toISOString().slice(0, 10);
   const t = list.items.find((x) => x.events.some((e) => e.date > today));
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/browse", { waitUntil: "domcontentloaded" });
   await page.locator(`li.row[data-id="${t.id}"] button.star`).first().click();
   await expect(page.locator(`li.row[data-id="${t.id}"] button.star`).first()).toHaveAttribute("aria-pressed", "true");
   await page.goto("/account", { waitUntil: "domcontentloaded" });
@@ -321,7 +321,7 @@ test("request a feature: the shared form opens with the three questions", async 
 });
 
 test("trending: the top title has its Wikipedia facts and link", async ({ page }) => {
-  await page.goto("/overview");
+  await page.goto("/");
   await page.locator("section.rail").first().locator("li.row a").first().click();
   await expect(page.locator(".facts")).toContainText("Wikipedia views");
   await expect(page.locator('.links a[href^="https://en.wikipedia.org/wiki/"]')).toHaveCount(1);
@@ -329,7 +329,7 @@ test("trending: the top title has its Wikipedia facts and link", async ({ page }
 });
 
 test("views: posters or a list, remembered; group chips; schema.org on a title", async ({ page, request }) => {
-  await page.goto("/?sort=date");
+  await page.goto("/browse?sort=date");
   await expect(page.locator(".cal")).toHaveClass(/grid/);
   await openPanel(page);
   await page.click('[data-view="list"]');
@@ -442,7 +442,7 @@ test("calendar: a month with nothing left says so; the month grid on a laptop, o
 });
 
 test("title page: named scores with their scales, the action bar in view, More, the date as a calendar file, the tab stays lit", async ({ page }, info) => {
-  await page.goto("/overview", { waitUntil: "domcontentloaded" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.locator("section.rail").first().locator("li.row a").nth(1).click();
   await expect(page.locator(".bar a[aria-current]")).toHaveText("Home");   // opened from Home
   await expect(page.locator(".sc.trend b")).toHaveText(/^\d+\/100$/);
@@ -491,7 +491,7 @@ test("about: no script error (the account box's code stays off other pages)", as
 });
 
 test("interest: score, rank, the 14-day line and its parts on a top title", async ({ page }) => {
-  await page.goto("/overview");
+  await page.goto("/");
   await page.locator("section.rail").first().locator("li.row a").first().click();
   const box = page.locator("section.interest");
   await expect(box.locator(".score b")).toHaveText(/^\d{1,3}$/);
@@ -506,7 +506,7 @@ test("interest: score, rank, the 14-day line and its parts on a top title", asyn
 });
 
 test("topic pages: linked from the calendar, titles grouped, links to the others", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });   // not "load": every remote poster
+  await page.goto("/browse", { waitUntil: "domcontentloaded" });   // not "load": every remote poster
   await page.locator('.browse a[href^="/genre/"]').first().click();
   await expect(page.locator("h1")).toHaveText(/^Upcoming .+ series and movies$/);
   expect(await page.locator(".cal li.row").count()).toBeGreaterThanOrEqual(5);
@@ -532,7 +532,7 @@ test("tracking: the search tags in the static head; Google Analytics only after 
   expect(html).toContain("utm_source=trackityourself&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=footer\"");   // brand.json words.link
   const tags = [];
   await page.route(/googletagmanager\.com/, (r) => { tags.push(r.request().url()); r.abort(); });
-  await page.goto("/");   // the dev server: no question, no tag (the live site: this test's visitor said no before)
+  await page.goto("/browse");   // the dev server: no question, no tag (the live site: this test's visitor said no before)
   await expect(page.locator(".piy-strip a")).toHaveAttribute("href", /utm_content=home-tile/);
   await expect(page.locator(".consent")).toHaveCount(0);
   if (!process.env.SIC_URL) await expect(page.locator("[data-consent]")).toBeHidden();
@@ -553,8 +553,8 @@ test("tracking: the search tags in the static head; Google Analytics only after 
 });
 
 test("home header: the real still of tonight's #1 trend, linked to its page", async ({ page }) => {
-  await page.goto("/overview", { waitUntil: "domcontentloaded" });
-  const hero = page.locator("a.tophero");
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const hero = page.locator("a.tophero").first();
   await expect(hero).toBeVisible();
   const href = await hero.getAttribute("href");
   expect(href).toMatch(/^\/(movie|tv)\//);
@@ -651,7 +651,7 @@ test("calendar: a filter tap keeps Today still; Show goes back to Today", async 
 });
 
 test("discover: a quick filter tap far down the list keeps the row in view where it was", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/browse");
   await page.locator("#by-trend li.row").nth(30).scrollIntoViewIfNeeded();
   const kind = await page.locator("#by-trend li.row").nth(30).getAttribute("data-kind");
   // The first row of that kind in view under the tools: the one that must stay (in the poster grid the rows after it move up)
@@ -678,7 +678,7 @@ test("country pages: the UK, Canada, Australia, Ireland; only titles with a date
 test("title page: where to watch in each country; the visitor's own country opens; only a yes is ever said", async ({ browser }) => {
   const ctx = await browser.newContext({ locale: "en-GB" });
   const page = await ctx.newPage();
-  await page.goto("/");
+  await page.goto("/browse");
   const { items } = await (await page.request.get("/data/list.json")).json();
   let found = null;
   for (const t of items.filter((x) => x.kind === "movie").slice(0, 40)) {
@@ -695,30 +695,30 @@ test("title page: where to watch in each country; the visitor's own country open
 });
 
 test("filters: kept per page in this browser; a link with its own filters wins; Clear all forgets them", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/browse");
   await expect(page.locator(".keepnote")).toHaveText("This browser keeps your filters for next time. Clear all removes them.");
   await openPanel(page);
   await page.click('#panel [data-m="kind"][data-v="movie"]');
   await closePanel(page);
   await page.goto("/radar");
   await expect(page).toHaveURL(/\/radar$/);   // another page: its own filters, none
-  await page.goto("/");
+  await page.goto("/browse");
   await expect(page).toHaveURL(/\?kind=movie$/);   // the next visit: the same filter
   await expect(page.locator('li.row[data-kind="tv"]').filter({ visible: true })).toHaveCount(0);
   await expect(page.locator('.quick [data-m="kind"][data-v="movie"]')).toHaveAttribute("aria-pressed", "true");
-  await page.goto("/?kind=tv");   // a shared link: its filter, not the kept one
+  await page.goto("/browse?kind=tv");   // a shared link: its filter, not the kept one
   await expect(page.locator('li.row[data-kind="movie"]').filter({ visible: true })).toHaveCount(0);
-  await page.goto("/");
+  await page.goto("/browse");
   await expect(page).toHaveURL(/\?kind=tv$/);   // the last one used is kept
   await openPanel(page);
   await page.click("#panel [data-reset]");
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/$/);
+  await page.goto("/browse");
+  await expect(page).toHaveURL(/\/browse$/);
   expect(await page.evaluate(() => localStorage.getItem("sic-filters"))).toBe("{}");
 });
 
 test("where to watch: the country opened last opens first on the next title page", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/browse");
   const { items } = await (await page.request.get("/data/list.json")).json();
   const pages = [];
   for (const t of items.filter((x) => x.kind === "movie").slice(0, 40)) {
@@ -738,7 +738,7 @@ test("where to watch: the country opened last opens first on the next title page
 });
 
 test("design (mate's picks): the face logo, 2 posters a row on a phone, the date alone on the poster, the links at the bottom", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/browse");
   await expect(page.locator(".brand img")).toHaveAttribute("src", "/img/icon.svg");
   expect(await (await page.request.get("/img/icon.svg")).text()).toContain('d="M50.3 14V57"');   // PIY's bar between T and Y
   const pic = page.locator("#by-trend li.row .pic").first();
@@ -759,7 +759,7 @@ test("design (mate's picks): the face logo, 2 posters a row on a phone, the date
 test("the selected choice stands out: a lit tab, a filled order button, an orange open country", async ({ page }) => {
   await page.goto("/about", { waitUntil: "domcontentloaded" });
   await expect(page.locator(".bar a[aria-current]")).toHaveCount(0);   // no breadcrumb, no section
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/browse", { waitUntil: "domcontentloaded" });
   await openPanel(page);
   const bg = (sel) => page.locator(sel).first().evaluate((b) => getComputedStyle(b).backgroundColor);
   expect(await bg('.seg button[aria-pressed="true"]')).toBe("rgb(242, 242, 243)");
@@ -773,7 +773,7 @@ test("the selected choice stands out: a lit tab, a filled order button, an orang
 
 test("a title with no poster: its wide picture, else a card with its name", async ({ page, request }) => {
   const list = await (await request.get("/data/list.json")).json();
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/browse", { waitUntil: "domcontentloaded" });
   const ids = [...new Set(await page.locator(".cal li.row").evaluateAll((ls) => ls.map((l) => l.dataset.id)))];
   const none = [...new Set(await page.locator(".cal li.row .noimg").evaluateAll((ns) => ns.map((n) => n.closest("li").dataset.id)))];
   for (const id of none) expect(list.items.find((x) => x.id === id).pic).toBe("");   // a name card only where no picture exists
@@ -788,8 +788,111 @@ test("a title with no poster: its wide picture, else a card with its name", asyn
 test("speed: Browse loads only the posters near the screen, not the whole list", async ({ page }) => {
   let n = 0;
   page.on("request", (r) => { if (r.resourceType() === "image" && !r.url().includes("/img/")) n++; });
-  await page.goto("/", { waitUntil: "load" });
+  await page.goto("/browse", { waitUntil: "load" });
   await page.waitForTimeout(1500);
   expect(await page.locator("#by-trend li.row").count()).toBeGreaterThan(150);   // a long list...
   expect(n).toBeLessThan(120);   // ...but only what is near the screen (6 a row on a laptop: 88; it was every poster: 241, 6.6 MB)
+});
+
+test("addresses: Home opens the domain; the old /overview and an old filter link on / still lead there", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.locator('.bar a[aria-current="page"]')).toHaveText("Home");
+  await expect(page.locator(".tophero").first()).toBeVisible();
+  const r = await request.get("/overview", { maxRedirects: 0 });
+  expect(r.status()).toBe(301);
+  expect(r.headers().location).toBe("/");
+  await page.goto("/?utm_source=x");   // a campaign link stays on Home
+  await expect(page).toHaveURL(/\/\?utm_source=x$/);
+  await page.goto("/?kind=movie&sort=date");
+  await expect(page).toHaveURL(/\/browse\?sort=date&kind=movie$/);
+  await expect(page.locator('.bar a[aria-current="page"]')).toHaveText("Browse");
+  await page.evaluate(() => localStorage.setItem("sic-filters", JSON.stringify({ "/": "kind=tv" })));   // filters kept before the move
+  await page.goto("/browse");
+  await expect(page).toHaveURL(/\/browse\?kind=tv$/);
+});
+
+test("home: the 10 best trending titles change by themselves; Pause stops them; a dot shows its title", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const s = page.locator(".slides .tophero"), dot = page.locator("[data-dots] button"), now = () => page.locator("[data-dots] button").evaluateAll((d) => d.findIndex((x) => x.hasAttribute("aria-current")));
+  await expect(s).toHaveCount(10);
+  const nums = (await s.locator("small").allTextContents()).map((t) => +/^#(\d+) trending tonight$/.exec(t)[1]);
+  expect([...nums].sort((a, b) => a - b)).toEqual(nums);
+  await expect(dot).toHaveCount(10);
+  await expect.poll(now, { timeout: 15000 }).toBe(1);   // it moved by itself
+  await page.click("[data-pause]");
+  await expect(page.locator("[data-pause]")).toHaveAttribute("aria-label", "Play");
+  const at = await now();
+  await page.waitForTimeout(7000);
+  expect(await now()).toBe(at);
+  await dot.nth(4).click();
+  await expect.poll(now).toBe(4);
+  await expect(s.nth(4)).toBeInViewport({ ratio: 0.9 });
+  await noOverflow(page);
+});
+
+test("home: a visitor who asked for less motion sees no picture move by itself", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("[data-pause]")).toHaveAttribute("aria-label", "Play");
+  await page.waitForTimeout(7000);
+  await expect(page.locator("[data-dots] button").first()).toHaveAttribute("aria-current", "true");
+});
+
+test("genres: Home shows only the chosen ones, filled up from the whole calendar; a banned one is gone everywhere but on My list; Clear all", async ({ page, request }) => {
+  const list = (await (await request.get("/data/list.json")).json()).items, horror = list.filter((t) => t.genres.includes("Horror"));
+  const next = horror.find((t) => t.events.some((e) => e.date > new Date().toISOString().slice(0, 10)) && t.title.length > 6);
+  await page.addInitScript((id) => localStorage.setItem("sic-watch", JSON.stringify([id])), next.id);
+  const gens = (sel) => page.locator(sel).evaluateAll((els) => els.filter((x) => x.offsetParent).map((x) => x.dataset.gen.split(" ")));
+  await page.goto("/", { waitUntil: "load" });
+  await page.click("[data-opengenres]");
+  const box = page.locator("[data-genres]");
+  await box.locator('[data-g="like"][data-v="comedy"]').click();
+  await expect.poll(async () => { const g = await gens(".overview li.row"); return g.length > 0 && g.every((x) => x.includes("comedy")); }).toBe(true);
+  await expect(page.locator('[data-rail="/browse"] li.row')).toHaveCount(14);   // not only the comedies that were on the page
+  expect((await gens(".tophero")).every((x) => x.includes("comedy"))).toBe(true);
+  await expect(page.locator(".tophero")).toHaveCount(10);
+  await box.locator('[data-g="ban"][data-v="horror"]').click();
+  const look = await box.locator('[data-g="ban"][data-v="horror"]').evaluate((b) => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]);
+  expect(look).toEqual(["rgb(255, 255, 255)", "rgb(179, 38, 30)"]);   // readable: white on red
+  await box.locator('[data-g="ban"][data-v="comedy"]').click();   // one group at a time: it leaves the first
+  await expect(box.locator('[data-g="like"][data-v="comedy"]')).toHaveAttribute("aria-pressed", "false");
+  await box.locator('[data-g="ban"][data-v="comedy"]').click();
+  await page.click("[data-gdone]");
+  await expect(box).toBeHidden();
+  await expect(page.locator("[data-gn]")).toHaveText("1");
+  await expect.poll(async () => (await gens(".overview li.row, .tophero")).some((x) => x.includes("horror"))).toBe(false);
+  for (const u of ["/browse", "/radar", "/this-week"]) {
+    await page.goto(u, { waitUntil: "domcontentloaded" });
+    await expect.poll(async () => (await gens("li.row[data-gen]")).length).toBeGreaterThan(0);
+    expect((await gens("li.row[data-gen]")).some((x) => x.includes("horror"))).toBe(false);
+  }
+  await page.goto("/browse", { waitUntil: "load" });
+  await page.click("[data-find]");
+  await page.fill(".finder input", next.title);
+  await page.waitForTimeout(1200);
+  await expect(page.locator(`.hits a[href="${next.path}"]`)).toHaveCount(0);
+  await page.goto("/genre/horror", { waitUntil: "domcontentloaded" });   // opened on purpose: its own page shows it
+  await expect.poll(async () => (await gens("li.row[data-gen]")).length).toBeGreaterThan(0);
+  await page.goto("/my", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(`#mycal a[href="${next.path}"]`).first()).toBeVisible();
+  await page.goto("/", { waitUntil: "load" });
+  await expect(page.locator("[data-gn]")).toHaveText("1");   // kept
+  await page.click("[data-opengenres]");
+  await page.click("[data-gclear]");
+  await page.click("[data-gdone]");
+  await expect(page.locator("[data-gn]")).toHaveText("");
+  await expect.poll(async () => (await gens('[data-rail="/browse"] li.row')).length).toBe(14);
+  await noOverflow(page);
+});
+
+test("genres: a broken or hostile value in the browser changes nothing", async ({ page }) => {
+  const errors = []; page.on("pageerror", (e) => { if (!/Load failed|cdn-cgi\/rum/.test(e.message)) errors.push(e.message); });
+  for (const v of ["{", "null", '"x"', '{"like":"x","ban":["\\"]{}body{display:none}"]}']) {
+    await page.goto("/about", { waitUntil: "domcontentloaded" });
+    await page.evaluate((x) => localStorage.setItem("sic-genres", x), v);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".tophero").first()).toBeVisible();
+    expect(await page.locator(".overview li.row").count()).toBeGreaterThan(30);
+  }
+  expect(errors).toEqual([]);
 });

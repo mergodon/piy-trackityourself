@@ -149,7 +149,7 @@ function prep(d) {   // what the site's script does on load: countdowns, the cur
     el.classList.toggle("soon", n >= 0 && n <= 7);
     const dt = el.nextElementSibling; if (dt?.classList.contains("dt")) dt.classList.toggle("out", n < 0);
   });
-  const here = { Browse: "/", Home: "/overview", "Title page": "" }[pg];
+  const here = { Browse: "/browse", Home: "/", "Title page": "" }[pg];
   d.querySelectorAll("[data-nav]").forEach((a) => a.dataset.nav === here && a.setAttribute("aria-current", "page"));
   d.addEventListener("click", (ev) => { if (ev.target.closest("a,button")) ev.preventDefault(); }, true);
   if (pg === "Browse") {   // the site opens Browse by trend rating (app.js): one group, the best first
