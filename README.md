@@ -42,17 +42,23 @@ TMDB cache limit). A title that left the calendar keeps its page and its sitemap
 
 ## The views
 
-- `/` Discover, the opening page: every title of the last week and the next four months. Order: Top (one list, the
-  best trending first; the default), Trend (the date groups, the best trending first inside each) or Date. Behind the
-  Filter button, as chips, several at once: kind (series, films), my list, release (cinema, digital, new series, new
-  season), service, genre; and the view (posters or rows). Without a script it lists the same titles by date.
-- `/overview`: one row of posters per topic (Trending now, this week, next week, in theaters, streaming, new series,
-  new seasons, just out).
-- `/radar`: one timeline from 90 days back (`fetch.py --days-back 90`) to four months ahead, the past at the top; it
-  opens at Today, a strip of groups stays on top, a Today button comes back. The same filters; order Trend (default)
-  or Date.
+Four tabs (a phone: at the bottom; a laptop: in the bar). A title page keeps the tab it was opened from lit; a topic page is part of Browse.
+
+- **Home**, `/overview`: tonight's number 1 trend, then one row of posters per topic (Trending now, this week, next week, in
+  theaters, streaming, new series, new seasons, just out).
+- **Calendar**, `/radar`: a section per day from 90 days back (`fetch.py --days-back 90`) to four months ahead, open at Today;
+  the week strip on top leads and follows (app.js `weekStrip`); a month with nothing left says so. A laptop also has a month grid
+  (`monthGrid`). My list's calendar is the same two parts, with the visitor's own titles.
+- **Browse**, `/`, the page the domain opens: every title of the last week and the next four months. Order: Top (one list, the
+  best trending first; the default), Trend (the date groups, the best trending first inside each) or Date. Filters: kind, my
+  list, release, service, genre; posters or rows. Topic pages have the same filters. Without a script: the same titles by date.
+- **My list**, `/my`; **Account**, `/account`: the sign-in, the calendar link, the copy of the list, My link.
 - The search popup (the bar's search button, or "/"): every title, as you type, a typo or two forgiven (each word: its
   start, inside a word, or 1 edit, 2 for long words). `/?q=` opens it; the old `/search` is a 301 to `/`.
+
+A title page has one score row (Trend out of 100, the TMDB or TVmaze score out of 10) and an action bar (`build.py actions`).
+The filter panel (on a phone) and "More" slide up in Ionic's `ion-modal`: `site/ionic.js`, made by `tools/ionic.mjs`, loaded at
+the first tap only. Nothing else uses Ionic: the pages, the tabs and the dialogs are our own HTML and CSS.
 
 The filters live in the address (`/?kind=movie&rel=cinema,digital&svc=netflix,hulu&gen=drama&sort=trend`): OR inside
 one filter, AND between filters; never in the browser,
@@ -66,7 +72,7 @@ its date and its trend rating (the interest score below, 0-100; no chip at 0).
 per month (`/releases/<month-year>`), per US streaming service (`/streaming/<service>`) and per genre (`/genre/<genre>`).
 Country pages (`/uk`, `/ca`, `/au`, `/ie`, and `/<country>/streaming/<service>`; build.py `COUNTRIES`, `C_SERVICES`) list only what is true there: a film's own dates in that country (TMDB), a series that comes out worldwide (TVmaze, no country). A title page's "Where to watch" box has every country; it says only yes ("Is X on Netflix in the UK?"), never no. Each has its own h1, an intro from the data, ItemList and breadcrumb JSON-LD, and links to the others; a title page links
 to its topic pages. `tools/seo_check.py dist` checks every page (title <= 60, description 50-160, one h1, canonical,
-JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on a fault. /my and /404 are noindex.
+JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on a fault. /my, /account and /404 are noindex.
 
 ## Logo and brand
 
@@ -84,6 +90,13 @@ the nightly run stops on a fault.
 day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `refresh`, with its exit code and log tail
 (keys: `td-sops/apps/piy-trackityourself.enc.env`). Log of the last run: `var/refresh.log`.
 
+## Front end, back end, a phone app later
+
+The front end is `site/` and the pages `tools/build.py` makes. The back end is `worker/` (list, statuses, sign-in, newsletter, the
+calendar feed) and the nightly data. mate's plan (2026-12-22): a native Swift app later, on our own API, with none of the web's
+Ionic. Keep that open: a rule about data (dates, scores, what is on a service) belongs in `tools/` or `worker/`, never only in
+`site/app.js`. What such an app has today: `/data/list.json`, `/data/all.json` and `/api/*`. What it needs: issue "API for the Swift app".
+
 ## Layout
 
 - `tools/fetch.py` - TVmaze + TMDB -> `var/data/releases.json`. Its header says what is kept and its checks. Each series
@@ -93,7 +106,7 @@ day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `re
   The sitemap's lastmod is the day a page last changed (`var/data/lastmod.json`: a hash without the nightly trend numbers).
 - `tools/look.py` - the design picker for mate: real pages of the last build with each design choice as a switch
   (`python3 -I tools/look.py ~/share/work/mer-piy-trackityourself/<day>_look`; the page itself is `tools/look.html`).
-- `site/` - hand-written files: `app.js` (stars, filters, countdowns, the strip, the counts), `style.css`, pictures;
+- `site/` - hand-written files (but `ionic.js`: `tools/ionic.mjs`): `app.js` (stars, statuses, filters, panels, week strip, month grid, the counts), `style.css`, pictures;
   `_about.html` and `_404.html` are page bodies that `build.py` wraps.
 - `worker/index.js` - Cloudflare Worker: `dist/` as static files + the list, counts and calendar API (D1); `worker/account.js` -
   statuses, sign-in, newsletter, demo. Each file's header is its API.

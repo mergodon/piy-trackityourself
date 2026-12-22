@@ -4,7 +4,7 @@
     python3 -I tools/look.py <out dir>      # after `npm run build`; writes <out>/report.html, its logos, fonts and pictures
 
 mate (2026-12-20): "work on a consistent design, create me a template editor to help you select the correct setup". The page
-shows Discover, Overview and one title page as they are built tonight (no script of the site, no visit counted), and
+shows Browse, Home and one title page as they are built tonight (no script of the site, no visit counted), and
 changes them with CSS and a little script in the page itself. Nothing here goes to the site: mate picks, copies his
 choice, and the picked variant is built into the site for real; the others are dropped.
 """
@@ -47,7 +47,7 @@ def main():
     build.TODAY[0] = dt.date.fromisoformat(d["generated"][:10])
     t = next(x for x in d["items"] if x["path"] == TITLE)
     css = open(os.path.join(ROOT, "site/style.css")).read().replace("url(/fonts/", "url(fonts/")
-    pages = {"Discover": snapshot("/", css), "Overview": snapshot("/overview", css),
+    pages = {"Browse": snapshot("/", css), "Home": snapshot("/overview", css),
              "Title page": snapshot(TITLE, css, near_cards(d["items"], t))}
     for sub in ("fonts", "img"):
         shutil.copytree(os.path.join(ROOT, "site", sub), os.path.join(out, sub), dirs_exist_ok=True)

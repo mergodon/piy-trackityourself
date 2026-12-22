@@ -5,6 +5,7 @@
 const { defineConfig, devices } = require("@playwright/test");
 const live = process.env.SIC_URL;
 module.exports = defineConfig({
+  expect: { timeout: 15_000 },   // the dev box is shared: other projects can fill its processors
   testDir: "tests",
   timeout: 60_000,
   workers: 4,

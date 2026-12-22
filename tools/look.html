@@ -87,11 +87,11 @@ const GROUPS = [
     ["c", "The strip stays on the screen", "It stays above the top bar while you scroll, until you close it."]]],
   ["near", "\"Also coming that week\" (title page)", [
     ["a", "Small posters, no labels (now)", ""],
-    ["b", "The same cards as Discover", "With the labels of the card you picked above."]]],
+    ["b", "The same cards as Browse", "With the labels of the card you picked above."]]],
 ];
 const REC = { logo: "face", head: "b", card: "b", cols: "2", graph: "b", promo: "b", near: "b" };
 const NOW = Object.fromEntries(GROUPS.map(([k, , o]) => [k, o[0][0]]));
-let pick = { ...NOW }, pg = "Discover", dev = "phone";
+let pick = { ...NOW }, pg = "Browse", dev = "phone";
 
 const VARIANTS = `
 /* the top bar */
@@ -149,10 +149,10 @@ function prep(d) {   // what the site's script does on load: countdowns, the cur
     el.classList.toggle("soon", n >= 0 && n <= 7);
     const dt = el.nextElementSibling; if (dt?.classList.contains("dt")) dt.classList.toggle("out", n < 0);
   });
-  const here = { Discover: "/", Overview: "/overview", "Title page": "" }[pg];
+  const here = { Browse: "/", Home: "/overview", "Title page": "" }[pg];
   d.querySelectorAll("[data-nav]").forEach((a) => a.dataset.nav === here && a.setAttribute("aria-current", "page"));
   d.addEventListener("click", (ev) => { if (ev.target.closest("a,button")) ev.preventDefault(); }, true);
-  if (pg === "Discover") {   // the site opens Discover by trend rating (app.js): one group, the best first
+  if (pg === "Browse") {   // the site opens Browse by trend rating (app.js): one group, the best first
     const secs = [...d.querySelectorAll(".cal section")], rows = secs.flatMap((s) => [...s.querySelectorAll(".row")]);
     rows.sort((a, b) => b.dataset.score - a.dataset.score);
     const ul = secs[0].querySelector(".list"); ul.replaceChildren(...rows.slice(0, 18));

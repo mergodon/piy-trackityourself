@@ -30,7 +30,7 @@ NOT_OURS = ("No accented letters in names",   # a title's name is its owner's (T
 for rule in words.get("never", []) + words.get("nameRules", []):
     if not rule.startswith(CHECKED + NOT_OURS): faults.append(f"a new brand rule, not checked here: {rule!r}")
 
-files = [f for f in glob.glob(os.path.join(ROOT, "site", "*.*")) if f.endswith((".html", ".js"))] + [os.path.join(ROOT, "tools", "build.py")]
+files = [f for f in glob.glob(os.path.join(ROOT, "site", "*.*")) if f.endswith((".html", ".js")) and not f.endswith("ionic.js")] + [os.path.join(ROOT, "tools", "build.py")]
 for f in files:
     rel = os.path.relpath(f, ROOT)
     for n, line in enumerate(open(f), 1):

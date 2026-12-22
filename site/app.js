@@ -2,7 +2,8 @@
 // cookie, only after a sign-in: tiy, the session (HttpOnly: this script never sees it).
 // localStorage: sic-watch (the ids on the list: status want or watching), sic-marks ({id: watching|seen|dropped}), sic-likes
 // (the hearts), sic-account (the signed-in email: then the server's list is the truth, read at each page view), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar or list), sic-filters (the filters, per page), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
+// sessionStorage: tiy-tab (the tab a title page was opened from: it stays lit there).
 // The Worker API (worker/index.js, worker/account.js): POST /api/mark, GET /api/watch?ids=, POST /api/hit, /api/me, /api/signin, /api/news.
 (() => {
   const ls = {
@@ -28,7 +29,10 @@
   // Signed in (sic-account): the server's list is the truth; read it at each page view, so a change on another device shows.
   // Back from the emailed link (/my?in=1): this browser's own list joins the account's first (/api/me/merge).
   let acct = ls.get("sic-account", "");
-  const signedIn = location.pathname === "/my" ? new URLSearchParams(location.search).get("in") : null;
+  const signedIn = ["/my", "/account"].includes(location.pathname) ? new URLSearchParams(location.search).get("in") : null;
+  // The page can go before the answer comes: sic-pending keeps the step for the next page view.
+  if (signedIn === "1" || signedIn === "2") ls.set("sic-pending", signedIn);
+  const pending = ls.get("sic-pending", "");
   const adopt = (m) => {
     voter = m.voter; acct = m.email;
     ls.set("sic-voter", voter); ls.set("sic-account", acct);
@@ -41,13 +45,13 @@
     acct = ""; marks = {}; watch.clear(); likes.clear();
     ls.set("sic-voter", voter); ls.set("sic-account", ""); save();
   };
-  const synced = (acct || signedIn === "1" || signedIn === "2")   // 2: the demo link (no merge: the demo list stays as made)
+  const synced = (acct || pending)   // pending 2: the demo link (no merge: the demo list stays as made)
     ? fetch("/api/me", { cache: "no-store" }).then(async (r) => {
-      if (r.status === 401) { if (acct) { acct = ""; ls.set("sic-account", ""); } return; }
+      if (r.status === 401) { ls.set("sic-pending", ""); if (acct) { acct = ""; ls.set("sic-account", ""); } return; }
       if (!r.ok) return;
       let m = await r.json();
-      if (signedIn === "1" && m.voter !== voter) m = await post("/api/me/merge", { from: voter }) || m;
-      adopt(m);
+      if (pending === "1" && m.voter !== voter) m = await post("/api/me/merge", { from: voter }) || m;
+      adopt(m); ls.set("sic-pending", "");
     }).catch(() => {})
     : Promise.resolve();
 
@@ -69,6 +73,9 @@
 
   // "in 3 days" and a poster's "Out Dec 18", drawn here so a page built last night is still right today.
   const day = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  const addDays = (d, n) => new Date(day(d) + n * 864e5).toISOString().slice(0, 10);
+  const monday = (d) => addDays(d, -((new Date(day(d)).getUTCDay() + 6) % 7));
+  const say = (d, o) => new Date(day(d)).toLocaleDateString("en-US", { timeZone: "UTC", ...o });
   const countdown = (root) => {
     root.querySelectorAll(".cd[data-date]").forEach((el) => {
       const n = Math.round((day(el.dataset.date) - day(today)) / 864e5);
@@ -86,7 +93,7 @@
     const on = watch.has(b.dataset.watch);
     b.setAttribute("aria-pressed", String(on));
     if (b.classList.contains("star")) b.innerHTML = on ? "&#9733;" : "&#9734;";
-    else { b.querySelector(".s").innerHTML = on ? "&#9733;" : "&#9734;"; b.querySelector(".l").textContent = on ? "On my list" : "Add to my list"; }
+    else { b.querySelector(".l").textContent = on ? "On my list" : "Add"; b.setAttribute("aria-label", on ? "On my list" : "Add to my list"); }
     });
     document.querySelectorAll("[data-marks]").forEach((g) => {
       const id = g.dataset.marks;
@@ -115,17 +122,25 @@
     if (r) showCount(id, r.count);
   };
   document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-marks] button"); if (!b) return;
+    const b = ev.target.closest("[data-marks] button"); if (!b || !(b.dataset.st || b.hasAttribute("data-like"))) return;
     const id = b.closest("[data-marks]").dataset.marks;
     if (b.hasAttribute("data-like")) setMark(id, status(id), !likes.has(id));
     else setMark(id, status(id) === b.dataset.st ? "" : b.dataset.st);
   });
 
-  // The bar: the page we are on. A page with a breadcrumb (a topic, a country, a title) is part of Discover: Discover stays lit.
+  // The tabs: the page we are on. A topic page is part of Browse; a title page keeps the tab it was opened from lit.
   const here = location.pathname.replace(/\/$/, "") || "/";
   const navs = [...document.querySelectorAll("[data-nav]")];
-  const lit = navs.find((a) => a.dataset.nav === here) || (document.querySelector(".crumbs") && navs.find((a) => a.dataset.nav === "/"));
-  if (lit) lit.setAttribute("aria-current", lit.dataset.nav === here ? "page" : "true");
+  const tab = { get: () => { try { return sessionStorage.getItem("tiy-tab"); } catch { return null; } }, set: (v) => { try { sessionStorage.setItem("tiy-tab", v); } catch { /* private mode */ } } };
+  const isTitle = !!document.querySelector("article.title[data-id]");
+  const at = navs.some((a) => a.dataset.nav === here) ? here : here === "/account" ? "/my"
+    : !document.querySelector(".crumbs") ? null : isTitle ? tab.get() || "/" : "/";
+  if (at && !isTitle) tab.set(at);
+  navs.find((a) => a.dataset.nav === at)?.setAttribute("aria-current", at === here ? "page" : "true");
+  // The back arrow (a phone): the page you came from, where you left it; from outside the site: the page above this one.
+  document.querySelector("[data-back]")?.addEventListener("click", (ev) => {
+    if (history.length > 1 && document.referrer.startsWith(location.origin + "/")) { ev.preventDefault(); history.back(); }
+  });
 
   // Where to watch (title pages): the country the visitor last opened (sic-country), else the browser's language (en-GB: the UK), else the US.
   const CCS = ["US", "GB", "CA", "AU", "IE"];
@@ -139,30 +154,92 @@
 
   // The Filter button opens the filters; "Show", a jump or Escape closes them.
   const fb = document.querySelector(".filterbtn"), panel = document.getElementById("panel");
-  // home: where "Show" and a filter that empties the view go. Discover: the top. The Radar sets its own below: Today.
+  // home: where "Show" and a filter that empties the view go. Browse: the top. The Calendar sets its own below: Today.
   let home = () => scrollTo(0, 0);
-  // The open panel fits between the sticky tools and the bottom of the screen (a phone: above the bar of links there),
+  // A panel that slides up: Ionic's ion-modal (site/ionic.js, tools/ionic.mjs), loaded at the first tap. The node moves into
+  // it and goes back to its place when it closes, so its buttons keep their state. No Ionic (offline): a plain dialog.
+  let ionic = null;
+  const loadIonic = () => ionic ||= new Promise((ok, no) => {
+    const el = Object.assign(document.createElement("script"), { src: "/ionic.js", onload: ok, onerror: () => { ionic = null; el.remove(); no(); } });
+    document.head.append(el);
+  });
+  let closeSheet = null;
+  const sheet = async (node, label, after = () => {}) => {
+    if (closeSheet) return;
+    closeSheet = () => {};   // one at a time, also while it loads
+    const mark = document.createComment("sheet"), wrap = document.createElement("div");
+    wrap.className = "sheetin ion-content-scroll-host";
+    const put = () => { node.replaceWith(mark); wrap.append(node); node.hidden = false; };
+    const back = () => { closeSheet = null; node.hidden = true; mark.replaceWith(node); after(); };
+    try {
+      await loadIonic(); await customElements.whenDefined("ion-modal");
+      const m = document.createElement("ion-modal");
+      m.className = "sheet"; m.setAttribute("aria-label", label);
+      if (innerWidth <= 700) Object.assign(m, { breakpoints: [0, 1], initialBreakpoint: 1, handle: true });
+      put(); m.append(wrap); document.body.append(m);
+      const esc = (ev) => { if (ev.key === "Escape") m.dismiss(); };   // Ionic's own Escape does nothing while the panel still moves in
+      document.addEventListener("keydown", esc);
+      m.addEventListener("didDismiss", () => { document.removeEventListener("keydown", esc); back(); setTimeout(() => m.remove(), 50); });   // Ionic puts it back first
+      closeSheet = () => m.dismiss();
+      await m.present();
+    } catch {
+      const d = document.createElement("dialog");
+      d.className = "appdlg"; d.setAttribute("aria-label", label);
+      if (!wrap.contains(node)) put();
+      d.append(wrap); document.body.append(d);
+      d.addEventListener("close", () => { back(); d.remove(); });
+      d.addEventListener("click", (ev) => { if (ev.target === d) d.close(); });
+      closeSheet = () => d.close(); d.showModal();
+    }
+  };
+
+  // The open panel. A phone: a sheet. A wider screen: in the page, between the sticky tools and the bottom of the screen,
   // so its foot with "Show" is always in view; the rest of the panel scrolls inside it.
+  const phone = () => matchMedia("(max-width:700px)").matches;
   const fitPanel = () => {
-    if (!panel || panel.hidden) return;
-    const nav = document.querySelector(".bar nav"), fixed = nav && getComputedStyle(nav).position === "fixed";
-    const floor = fixed ? nav.getBoundingClientRect().top : innerHeight;
+    if (!panel || panel.hidden || panel.closest(".sheetin")) return;
     const tools = panel.closest(".tools");   // sticky: where its top stops, not where it is now (a scroll can be under way)
     const top = parseFloat(getComputedStyle(tools).top) || 0;
-    panel.style.maxHeight = `${Math.max(160, floor - top - panel.offsetTop - 8)}px`;
+    panel.style.maxHeight = `${Math.max(160, innerHeight - top - panel.offsetTop - 8)}px`;
   };
   const open = (o) => {
     if (!fb || !panel) return;
-    panel.hidden = !o; fb.setAttribute("aria-expanded", String(o));
-    dispatchEvent(new Event("resize"));   // the tools changed height: the Radar's month strip moves under them
+    if (panel.closest(".sheetin")) { if (!o) closeSheet?.(); return; }
+    fb.setAttribute("aria-expanded", String(o));
+    if (o && phone()) { panel.style.maxHeight = ""; sheet(panel, "Filter", () => { fb.setAttribute("aria-expanded", "false"); fb.focus({ preventScroll: true }); }); return; }
+    panel.hidden = !o;
+    dispatchEvent(new Event("resize"));   // the tools changed height
   };
   addEventListener("resize", fitPanel);
   if (fb && panel) {
     fb.addEventListener("click", () => open(panel.hidden));
     panel.querySelectorAll("a[href^='#']").forEach((a) => a.addEventListener("click", () => open(false)));
     panel.querySelector("[data-done]")?.addEventListener("click", () => { open(false); home(); });
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !panel.hidden) { open(false); fb.focus(); } });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !panel.hidden && !panel.closest(".sheetin")) { open(false); fb.focus(); } });
   }
+
+  // A title's "More" panel: every status, the dates as a calendar file, Share.
+  const more = document.querySelector("[data-more]");
+  document.querySelector("[data-openmore]")?.addEventListener("click", () => sheet(more, more.querySelector("h2").textContent));
+  more?.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.st) setTimeout(() => closeSheet?.(), 250);   // the choice shows, then the panel goes
+    if (b.dataset.ics) {
+      const name = more.querySelector("h2").textContent, id = document.querySelector("article.title").dataset.id, url = location.origin + location.pathname;
+      const esc = (x) => String(x).replace(/[\\;,]/g, (c) => "\\" + c), d8 = (d) => d.replace(/-/g, "");
+      const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+      const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Track It Yourself//trackityourself.com//EN",   // the same UIDs as the feed (worker/index.js)
+        ...JSON.parse(b.dataset.ics).flatMap((x) => ["BEGIN:VEVENT", `UID:${id}-${x.k}${x.s ? "-s" + x.s : ""}@trackityourself.com`, `DTSTAMP:${stamp}`,
+          `DTSTART;VALUE=DATE:${d8(x.d)}`, `DTEND;VALUE=DATE:${d8(addDays(x.d, 1))}`, "TRANSP:TRANSPARENT", `SUMMARY:${esc(`${name}: ${x.l}`)}`, `URL:${url}`, "END:VEVENT"]), "END:VCALENDAR"];
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar" })), download: `${location.pathname.split("/").pop()}.ics` });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    if (b.hasAttribute("data-share")) {
+      const url = document.querySelector('link[rel="canonical"]').href, label = b.querySelector("span");
+      if (navigator.share) navigator.share({ title: document.title, url }).catch(() => {});
+      else navigator.clipboard.writeText(url).then(() => { label.textContent = "The link is copied."; }).catch(() => prompt("Copy the link:", url));
+    }
+  });
 
   // Grid (posters) or list (rows): the same markup, one class on .cal. A choice kept in this browser.
   const cal = document.querySelector(".cal");
@@ -171,13 +248,81 @@
     document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
     ls.set("sic-view", v);
   };
-  if (cal) {
+  if (cal && !cal.classList.contains("radar")) {   // the Calendar is always rows
     document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => view(b.dataset.view)));
     view(ls.get("sic-view", "grid") === "list" ? "list" : "grid");
   }
   document.querySelectorAll("[data-showall]").forEach((b) => b.addEventListener("click", () => b.closest("section").classList.add("open", "opened")));
 
-  // Discover (/), the Radar (/radar) and the topic pages: the filters and the sort. They live in the address (a reload or a
+  // The week strip (the Calendar, My list): seven days, a dot under a day with titles, the day at the top of the list lit.
+  // It reads the day sections of root ([data-day]); a tap on a day, the arrows or a swipe scroll the list there.
+  const CHEV = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const weekStrip = (host, root) => {
+    let cur = today, hold = 0, drawn = "";
+    const secs = () => [...root.querySelectorAll("[data-day]:not([hidden])")];
+    const tools = document.querySelector(".tools");
+    const under = () => (tools && tools.offsetParent ? tools : host).offsetHeight + (tools && tools.offsetParent ? parseFloat(getComputedStyle(tools).top) || 0 : parseFloat(getComputedStyle(host).top) || 0);
+    const draw = () => {
+      const ds = secs().filter((x) => x.querySelector("li.row:not([hidden])")).map((x) => x.dataset.day), all = new Set(ds), mon = monday(cur);
+      const key = mon + cur + ds.length + ds[0] + ds.at(-1);
+      if (key === drawn) return; drawn = key;
+      const end = addDays(mon, 6), prev = ds.some((d) => d < mon), next = ds.some((d) => d > end);
+      host.innerHTML = `<div class="wh"><b>${say(cur, { month: "long", year: "numeric" })}</b><button type="button" data-wk="-1" aria-label="The week before"${prev ? "" : " disabled"}>${CHEV("M15 5l-7 7 7 7")}</button>`
+        + `<button type="button" data-wk="1" aria-label="The next week"${next ? "" : " disabled"}>${CHEV("M9 5l7 7-7 7")}</button></div><div class="wd">`
+        + [0, 1, 2, 3, 4, 5, 6].map((i) => { const d = addDays(mon, i), has = all.has(d);
+          return `<button type="button" data-to="${d}" class="${has ? "dot" : ""}${d === today ? " today" : ""}"${d === cur ? ' aria-current="date"' : ""}${has || d === today ? "" : " disabled"} aria-label="${say(d, { weekday: "long", month: "long", day: "numeric" })}"><small>${say(d, { weekday: "short" })}</small><b>${+d.slice(8)}</b></button>`; }).join("") + "</div>";
+    };
+    const to = (d) => {
+      const list = secs(), x = list.find((el) => el.dataset.day >= d) || list.at(-1); if (!x) return;
+      cur = x.dataset.day; hold = Date.now() + 400; draw();   // the last days cannot reach the top: the tap decides, not the place
+      scrollTo({ top: Math.max(0, x.getBoundingClientRect().top + scrollY - under()) });
+    };
+    const step = (n) => {   // the next (or the last) week that has titles
+      const ds = secs().filter((x) => x.querySelector("li.row:not([hidden])")).map((x) => x.dataset.day), mon = monday(cur);
+      const w = n > 0 ? ds.find((d) => d > addDays(mon, 6)) : ds.filter((d) => d < mon).at(-1);
+      if (w) to(n > 0 ? w : ds.find((d) => d >= monday(w)));
+    };
+    host.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button"); if (!b) return;
+      const again = b.dataset.wk ? `[data-wk="${b.dataset.wk}"]` : `[data-to="${b.dataset.to}"]`;
+      b.dataset.wk ? step(+b.dataset.wk) : to(b.dataset.to);
+      host.querySelector(again)?.focus({ preventScroll: true });   // redrawn: the keyboard stays on the same button
+    });
+    let x0 = null;
+    host.addEventListener("touchstart", (ev) => { x0 = ev.touches[0].clientX; }, { passive: true });
+    host.addEventListener("touchend", (ev) => { const dx = ev.changedTouches[0].clientX - (x0 ?? ev.changedTouches[0].clientX); x0 = null; if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1); }, { passive: true });
+    let tick = 0;
+    const follow = () => {
+      tick = 0;
+      if (Date.now() < hold || !host.offsetParent) return;
+      const line = under() + 8; let c = null;
+      for (const el of secs()) { if (el.getBoundingClientRect().top > line) break; c = el.dataset.day; }
+      cur = c || secs()[0]?.dataset.day || today; draw();
+    };
+    addEventListener("scroll", () => { tick ||= requestAnimationFrame(follow); }, { passive: true });
+    const size = () => document.documentElement.style.setProperty("--wk", `${host.offsetHeight}px`);
+    new ResizeObserver(size).observe(host);
+    draw(); size();
+    return { to, draw: () => { drawn = ""; draw(); size(); } };
+  };
+  // One month as a grid, Monday first (a laptop). items: [{date, href, pic, title, label, kind}]; cap: titles in a day before "n more".
+  const monthGrid = (m, items, cap = 99) => {
+    const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const start = monday(m + "-01"), out = [];
+    for (let i = 0; i < 42; i++) {
+      const d = addDays(start, i);
+      if (i % 7 === 0 && d.slice(0, 7) > m) break;
+      if (d.slice(0, 7) !== m) { out.push('<div class="d off"></div>'); continue; }
+      const xs = items.filter((x) => x.date === d);
+      out.push(`<div class="d${d === today ? " today" : ""}${d < today ? " past" : ""}"><span class="n">${+d.slice(8)}</span>`
+        + xs.slice(0, cap).map((x) => `<a class="ev tag-${esc(x.kind)}" href="${esc(x.href)}" title="${esc(x.title)}, ${esc(x.label)}">${x.pic ? `<img src="${esc(x.pic)}" alt="" loading="lazy" width="46" height="69">` : ""}<span>${esc(x.title)}</span><small>${esc(x.label)}</small></a>`).join("")
+        + (xs.length > cap ? `<button type="button" class="moreday" data-to="${d}">${xs.length - cap} more</button>` : "") + "</div>");
+    }
+    return `<div class="wk">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<span>${say(addDays(start, i), { weekday: "short" })}</span>`).join("")}</div><div class="days">${out.join("")}</div>`;
+  };
+  const wideScreen = () => matchMedia("(min-width:900px)").matches;
+
+  // Browse (/), the Calendar (/radar) and the topic pages: the filters and the sort. They live in the address (a reload or a
   // shared link shows the same list) and, per page, in this browser (sic-filters: {path: query}): a new visit to a page
   // with no filters in its address gets the ones it had last time. "Clear all" empties them.
   try { localStorage.removeItem("sic-filter"); } catch { /* an old key */ }
@@ -222,7 +367,7 @@
     rows.sort(by === "trend" ? (x, y) => (+y.dataset.score) - (+x.dataset.score) || x.dataset.i - y.dataset.i : (x, y) => x.dataset.i - y.dataset.i);
     rows.forEach((li, i) => { ul.append(li); if (ul.closest(".past")) li.classList.toggle("more", i >= 5); });   // "Just out": its first five
   });
-  let order = null;
+  let order = null, redraw = () => {};   // redraw: the Calendar's week strip and month grid follow the filters
   const apply = (push) => {
     const by = st.sort || def;
     if (by === "top") byTrend();
@@ -242,7 +387,7 @@
         li.hidden = !show; n += show;
         if (show) ids.add(d.id);
       });
-      s.hidden = !n && !s.classList.contains("now"); total += n;   // the Radar's Today stays, empty or not
+      s.hidden = !n && !s.classList.contains("now"); total += n;   // the Calendar's Today stays, empty or not
       if (s.classList.contains("past")) s.classList.toggle("open", filtered || s.classList.contains("opened"));
       const c = s.querySelector("h2 small");
       if (c) { c.dataset.all ??= c.textContent; c.textContent = filtered || isRanked ? n : c.dataset.all; }
@@ -251,7 +396,13 @@
     document.querySelectorAll("button[data-f]").forEach((b) => b.setAttribute("aria-pressed", String(by === b.dataset.v)));
     document.querySelectorAll("button[data-m]").forEach((b) => b.setAttribute("aria-pressed", String(st[b.dataset.m].has(b.dataset.v))));
     document.querySelectorAll("[data-count]").forEach((el) => { el.textContent = st[el.dataset.count]?.size || ""; });
-    document.querySelectorAll(".jump a, .rdjump a").forEach((a) => { a.hidden = !!document.getElementById(a.hash.slice(1))?.hidden; });
+    document.querySelectorAll(".jump a").forEach((a) => { a.hidden = !!document.getElementById(a.hash.slice(1))?.hidden; });
+    cal.querySelectorAll(".mo").forEach((p) => {   // a month with nothing (left) says so: it never just goes missing
+      let has = false;
+      for (let x = p.nextElementSibling; x && !x.classList.contains("mo"); x = x.nextElementSibling) if (x.querySelector("li.row:not([hidden])")) { has = true; break; }
+      p.textContent = has ? p.dataset.name : p.dataset.none; p.classList.toggle("none", !has);
+    });
+    redraw();
     const jb = document.querySelector(".jumpbox"); if (jb) jb.hidden = by === "top";
     const on = MULTI.flatMap((k) => [...st[k]].map((v) => [k, v]));
     // A chip for each filter that is on, except the quick ones: their own button already shows it pressed.
@@ -277,7 +428,7 @@
     if (q) u.set("q", q);   // a search link (/?q=) keeps its query: the popup shows it
     if (st.sort && st.sort !== def) u.set("sort", st.sort);
     MULTI.forEach((k) => { if (st[k].size) u.set(k, [...st[k]].join(",")); });
-    dispatchEvent(new Event("resize"));   // the chips row changed the tools' height: the Radar's month strip follows
+    dispatchEvent(new Event("resize"));   // the chips row changed the tools' height: what is measured from it follows
     const query = u.toString().replace(/%2C/g, ",");
     const own = new URLSearchParams(query); own.delete("q");   // a search is not a filter: not kept
     keepFilters(own.toString().replace(/%2C/g, ","));
@@ -290,7 +441,7 @@
   // None kept on the screen: the first one below; none at all: home.
   // The browser's own scroll anchoring is off meanwhile, so it does not move it twice.
   const keep = (fn) => {
-    const line = (document.querySelector(".tools")?.getBoundingClientRect().bottom || 0) + (document.querySelector(".rdjump")?.offsetHeight || 0);
+    const line = document.querySelector(".tools")?.getBoundingClientRect().bottom || 0;
     const near = [...cal.querySelectorAll("section > h2, li.row")].filter((li) => li.offsetParent)   // a heading counts: Today stays
       .map((li) => [li, li.getBoundingClientRect().top]).filter(([li, y]) => y + li.offsetHeight > 0);
     const seen = near.filter(([li, y]) => y + li.offsetHeight > line && y < innerHeight);
@@ -303,6 +454,44 @@
     if (a) scrollBy(0, a.getBoundingClientRect().top - y); else home();
     requestAnimationFrame(() => { html.style.overflowAnchor = ""; });
   };
+  // The Calendar opens at Today (unless the address names a day); the Today button comes back when Today is out of view.
+  const now = document.querySelector(".radar .now"), toToday = document.querySelector(".totoday");
+  if (now) {
+    const strip = weekStrip(document.querySelector("[data-week]"), cal), grid = document.querySelector("[data-monthview]");
+    let month = today.slice(0, 7), calview = "week";
+    const drawMonth = () => {
+      const items = [...cal.querySelectorAll("li.row:not([hidden])")].map((li) => ({ date: li.closest("[data-day]").dataset.day, href: li.querySelector("a").getAttribute("href"),
+        pic: li.querySelector("img")?.getAttribute("src"), title: li.querySelector(".t").textContent, label: li.querySelector(".tag").textContent, kind: li.dataset.ev }));
+      const ms = [...cal.querySelectorAll(".mo")].map((p) => p.dataset.month), i = ms.indexOf(month);
+      grid.innerHTML = `<section class="month"><div class="wh"><h2>${say(month + "-01", { month: "long", year: "numeric" })}</h2>`
+        + `<button type="button" data-mon="${ms[i - 1] || ""}" aria-label="The month before"${i > 0 ? "" : " disabled"}>${CHEV("M15 5l-7 7 7 7")}</button>`
+        + `<button type="button" data-mon="${ms[i + 1] || ""}" aria-label="The next month"${i < ms.length - 1 ? "" : " disabled"}>${CHEV("M9 5l7 7-7 7")}</button></div>${monthGrid(month, items, 4)}</section>`;
+    };
+    const setCal = (v, keepIt) => {
+      calview = v === "month" && wideScreen() ? "month" : "week";
+      document.body.classList.toggle("monthly", calview === "month");
+      grid.hidden = calview !== "month";
+      document.querySelectorAll("[data-calview]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.calview === calview)));
+      if (keepIt) ls.set("sic-calview", calview);
+      if (calview === "month") { drawMonth(); scrollTo(0, 0); } else strip.draw();
+    };
+    redraw = () => { strip.draw(); if (calview === "month") drawMonth(); };
+    document.querySelectorAll("[data-calview]").forEach((b) => b.addEventListener("click", () => { setCal(b.dataset.calview, true); if (calview === "week") strip.to(today); }));
+    grid.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button"); if (!b) return;
+      if (b.dataset.mon) { month = b.dataset.mon; drawMonth(); }
+      if (b.dataset.to) { setCal("week", true); strip.to(b.dataset.to); }
+    });
+    addEventListener("resize", () => { if (calview === "month" && !wideScreen()) { setCal("week"); strip.to(today); } });
+    home = () => { if (calview === "week") strip.to(today); };
+    setCal(ls.get("sic-calview", "week"));
+    if (!document.getElementById(location.hash.slice(1))) requestAnimationFrame(home);
+    toToday?.addEventListener("click", (ev) => { ev.preventDefault(); if (calview === "month") { month = today.slice(0, 7); drawMonth(); } else strip.to(today); });
+    const mark = () => { const b = now.getBoundingClientRect(); toToday?.classList.toggle("show", calview === "week" && (b.bottom < 0 || b.top > innerHeight)); };
+    addEventListener("scroll", mark, { passive: true });
+    setTimeout(mark, 50);
+  }
+
   const filter = () => apply(false);
   const filtering = !!(cal && document.querySelector("[data-done]"));
   if (filtering) {
@@ -331,37 +520,7 @@
     apply(false);
   }
 
-  // The Radar opens at Today (unless the address names a group); the Today button comes back when Today is out of view.
-  const now = document.querySelector(".radar .now"), toToday = document.querySelector(".totoday");
-  if (now) {
-    const strip = document.querySelector(".rdjump");
-    // The sticky stack: the PIY strip, the bar (not on a phone: its links are at the bottom there), the tools, the group strip.
-    const h = (sel) => document.querySelector(sel)?.offsetHeight || 0;
-    const above = () => h(".piy-strip") + (getComputedStyle(document.querySelector(".bar")).position === "sticky" ? h(".bar") : 0) + h(".tools");
-    const top = () => above() + (strip?.offsetHeight || 0);
-    const go = (smooth) => scrollTo({ top: Math.max(0, now.getBoundingClientRect().top + scrollY - top()), behavior: smooth ? "smooth" : "auto" });
-    const place = () => { if (strip) strip.style.top = `${above()}px`; };   // right under the tools, whatever their height
-    place(); addEventListener("resize", place);
-    home = () => go(false);
-    if (!location.hash) requestAnimationFrame(() => go(false));
-    toToday?.addEventListener("click", (ev) => { ev.preventDefault(); go(true); });
-    const mark = () => {
-      const line = top() + 8;
-      let cur = null;
-      cal.querySelectorAll("section.rdsec:not([hidden])").forEach((sec) => { if (sec.getBoundingClientRect().top <= line) cur = sec.id; });
-      strip?.querySelectorAll("a").forEach((a) => {
-        const on = a.hash.slice(1) === cur;
-        if (on && !a.hasAttribute("aria-current")) strip.scrollTo({ left: a.offsetLeft - (strip.clientWidth - a.offsetWidth) / 2 });   // the strip only: scrollIntoView stops the page's own smooth scroll in Safari
-        a.toggleAttribute("aria-current", on);
-      });
-      const r = now.getBoundingClientRect();
-      toToday?.classList.toggle("show", r.bottom < 0 || r.top > innerHeight);
-    };
-    addEventListener("scroll", mark, { passive: true });
-    setTimeout(mark, 50);
-  }
-
-  // The search popup: every title (the Radar's too), found as you type, a typo or two forgiven.
+  // The search popup: every title (the Calendar's too), found as you type, a typo or two forgiven.
   // Each word of the query must fit a word of the title: its start, inside it, or within 1 edit (2 for long words).
   const dlg = document.querySelector("dialog.finder");
   let titles = null;
@@ -468,45 +627,45 @@
       const rows = d.items.filter((t) => watch.has(t.id)).sort((a, b) => next(a).date.localeCompare(next(b).date));
       const fmt = (s) => { const o = { timeZone: "UTC" }, x = new Date(day(s));   // "Sun Dec 20", as the build writes it
         return `${x.toLocaleDateString("en-US", { ...o, weekday: "short" })} ${x.toLocaleDateString("en-US", { ...o, month: "short" })} ${x.getUTCDate()}`; };
-      mine.innerHTML = rows.map((t) => { const e = next(t); return `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
+      const item = (t, e) => `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
         + '<span class="pic">' + (t.pic ? `<img src="${esc(t.pic)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>') + '</span>'
         + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub"><b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b>${marks[t.id] === "watching" ? ' <b class="tag st">Watching</b>' : ""} ${esc(t.where)}</span></span>`
         + `<span class="when"><time datetime="${esc(e.date)}">${fmt(e.date)}</time><span class="cd" data-date="${esc(e.date)}"></span></span></a>`
-        + `<button type="button" class="star" data-watch="${esc(t.id)}" aria-pressed="true">&#9733;</button></li>`; }).join("");
+        + `<button type="button" class="star" data-watch="${esc(t.id)}" aria-label="On my list: ${esc(t.title)}" aria-pressed="true">&#9733;</button></li>`;
+      mine.innerHTML = rows.map((t) => item(t, next(t))).join("");
+      document.querySelector("[data-signinlink]").hidden = !!acct;
       document.querySelector(".empty").hidden = rows.length > 0;
       countdown(mine); paint();
-      // The calendar: one month grid (Sunday first, US) for this month and each later month with a date of the list.
-      // Every date of a title is on it (a film's cinema and digital dates both).
-      const cal = document.getElementById("mycal");
-      const evs = rows.flatMap((t) => t.events.map((e) => ({ t, e }))).filter((x) => x.e.date >= today.slice(0, 8) + "01");
-      const byDay = new Map();
-      evs.forEach((x) => (byDay.get(x.e.date) || byDay.set(x.e.date, []).get(x.e.date)).push(x));
-      const months = [...new Set([today.slice(0, 7), ...evs.map((x) => x.e.date.slice(0, 7))])].sort();
-      const wd = [...Array(7)].map((_, i) => new Date(Date.UTC(2023, 0, 1 + i)).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short" }));
-      cal.innerHTML = rows.length ? months.map((m) => {
-        const y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1, first = new Date(Date.UTC(y, mo, 1)), n = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
-        // This month starts at the week of today: the weeks before it are past.
-        const start = m === today.slice(0, 7) ? +today.slice(8, 10) - new Date(day(today)).getUTCDay() : 1;
-        const cells = [...Array(start < 1 ? 1 - start : start === 1 ? first.getUTCDay() : 0)].map(() => '<div class="d off"></div>');
-        for (let d = Math.max(1, start); d <= n; d++) {
-          const iso = `${m}-${String(d).padStart(2, "0")}`, xs = byDay.get(iso) || [];
-          cells.push(`<div class="d${iso === today ? " today" : ""}${iso < today ? " past" : ""}${xs.length ? " has" : ""}"><span class="n">${d}</span>`
-            + xs.map(({ t, e }) => `<a class="ev tag-${esc(e.kind)}" href="${esc(t.path)}" title="${esc(t.title)} · ${esc(e.label)}">`
-              + (t.pic ? `<img src="${esc(t.pic)}" alt="" loading="lazy" width="46" height="69">` : "")
-              + `<span>${esc(t.title)}</span><small>${esc(e.label)}</small></a>`).join("") + "</div>");
-        }
-        return `<section class="month"><h2>${first.toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" })}</h2>`
-          + `<div class="wk">${wd.map((w) => `<span>${w}</span>`).join("")}</div><div class="days">${cells.join("")}</div></section>`;
+      // The calendar: from this week on, a section per day, every date of a title (a film's cinema and digital dates both);
+      // a month with nothing says so. On a laptop also as month grids.
+      const agenda = document.getElementById("mycal"), monthly = document.getElementById("mymonth");
+      const evs = rows.flatMap((t) => t.events.map((e) => ({ t, e }))).filter((x) => x.e.date >= monday(today)).sort((a, b) => a.e.date.localeCompare(b.e.date));
+      const months = [];
+      for (let m = today.slice(0, 7), end = evs.at(-1)?.e.date.slice(0, 7) || m; m <= end; m = addDays(m + "-28", 7).slice(0, 7)) months.push(m);
+      const named = (d) => ({ [today]: "Today", [addDays(today, 1)]: "Tomorrow", [addDays(today, -1)]: "Yesterday" })[d] || say(d, { weekday: "long" });
+      const mname = (m) => say(m + "-01", { month: "long", year: "numeric" }), none = (m) => esc(agenda.dataset.none.replace("{month}", mname(m)));
+      agenda.innerHTML = rows.length ? months.map((m) => {
+        const days = [...new Set(evs.map((x) => x.e.date))].filter((d) => d.startsWith(m));
+        return days.length ? `<p class="mo">${mname(m)}</p>` + days.map((d) => `<section data-day="${d}"><h2>${named(d)} <span>${say(d, { month: "short", day: "numeric" })}</span></h2><ul class="list">`
+          + evs.filter((x) => x.e.date === d).map((x) => item(x.t, x.e)).join("") + "</ul></section>").join("") : `<p class="mo none">${none(m)}</p>`;
       }).join("") : "";
+      const gridItems = evs.map(({ t, e }) => ({ date: e.date, href: t.path, pic: t.pic, title: t.title, label: e.label, kind: e.kind }));
+      monthly.innerHTML = rows.length ? months.map((m) => (gridItems.some((x) => x.date.startsWith(m)) || m === months[0] ? `<section class="month"><h2>${mname(m)}</h2>${monthGrid(m, gridItems)}</section>`
+        : `<p class="mo none">${none(m)}</p>`)).join("") : "";
+      paint();
+      const host = document.querySelector("[data-week]");
+      if (evs.length) { host.dataset.ready = "1"; myview(ls.get("sic-myview", "cal")); weekStrip(host, agenda); }
     });
-    // Calendar or list: a choice kept in this browser.
-    const myview = (v) => {
-      document.getElementById("mycal").hidden = v !== "cal"; mine.hidden = v === "cal";
-      document.querySelectorAll("[data-myview]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.myview === v)));
-      ls.set("sic-myview", v);
+    // Calendar (the week strip and the days), month (a laptop) or list: a choice kept in this browser.
+    const myview = (v, keepIt) => {
+      const now = v === "list" || (v === "month" && wideScreen()) ? v : "cal", host = document.querySelector("[data-week]");
+      document.getElementById("mycal").hidden = now !== "cal"; host.hidden = now !== "cal" || !host.dataset.ready;
+      document.getElementById("mymonth").hidden = now !== "month"; mine.hidden = now !== "list";
+      document.querySelectorAll("[data-myview]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.myview === now)));
+      if (keepIt) ls.set("sic-myview", now);
     };
-    document.querySelectorAll("[data-myview]").forEach((b) => b.addEventListener("click", () => myview(b.dataset.myview)));
-    myview(ls.get("sic-myview", "cal") === "list" ? "list" : "cal");
+    document.querySelectorAll("[data-myview]").forEach((b) => b.addEventListener("click", () => myview(b.dataset.myview, true)));
+    myview(ls.get("sic-myview", "cal"));
 
     // The tabs: On my list (the calendar or the list above), Seen, Dropped, Liked (data/all.json: archived titles too).
     const marked = document.getElementById("marked"), none = document.querySelector(".markedempty");
@@ -626,11 +785,11 @@
         m: Object.fromEntries(Object.entries(raw.m || {}).filter(([k, v]) => okId(k) && ["watching", "seen", "dropped"].includes(v))),
         l: String(raw.l || "").split(".").filter(okId),
         f: Object.fromEntries(Object.entries(raw.f || {}).filter(([k, v]) => /^\/[\w\/-]*$/.test(k) && typeof v === "string" && v.length < 400).slice(-40)),
-        c: ok(raw.c, ["US", "GB", "CA", "AU", "IE"]), view: ok(raw.view, ["grid", "list"]), my: ok(raw.my, ["cal", "list"]) };
+        c: ok(raw.c, ["US", "GB", "CA", "AU", "IE"]), view: ok(raw.view, ["grid", "list"]), my: ok(raw.my, ["cal", "month", "list"]) };
     } catch { d = null; }
     takeBox.hidden = false;
     const p = takeBox.querySelector("[data-taketext]"), n = (t, k) => t.replace("{n} titles", k === 1 ? "1 title" : `${k} titles`);
-    if (!d) { p.textContent = ml.dataset.bad; takeBox.querySelector("[data-takeyes]").hidden = true; }
+    if (!d) { p.textContent = takeBox.dataset.bad; takeBox.querySelector("[data-takeyes]").hidden = true; }
     else p.textContent = n(p.dataset.taketext, d.ids.length);
     const done = () => history.replaceState(null, "", location.pathname);
     takeBox.querySelector("[data-takeno]").addEventListener("click", () => { takeBox.hidden = true; done(); });
@@ -649,7 +808,7 @@
       if (d.view) ls.set("sic-view", d.view);
       if (d.my) ls.set("sic-myview", d.my);
       touched.forEach((id) => post("/api/mark", { id, voter, status: status(id), liked: likes.has(id) }));
-      takeBox.querySelector("[data-takemsg]").textContent = n(ml.dataset.taken, add.length);
+      takeBox.querySelector("[data-takemsg]").textContent = n(takeBox.dataset.taken, add.length);
       done();
       setTimeout(() => location.reload(), 900);
     });
@@ -664,7 +823,11 @@
   });
 
   // The account box (My list) and the newsletter page.
-  const box = document.getElementById("account");
+  const box = document.querySelector("section.acct"), said = document.querySelector("[data-acctmsg]");
+  if (signedIn && said) synced.then(() => {   // back from the emailed link: /my?in=1, a dead link: /account?in=0
+    said.textContent = signedIn !== "0" && acct ? said.dataset.welcome : said.dataset.old;
+    history.replaceState(null, "", location.pathname + location.hash);
+  });
   if (box) {
     const amsg = box.querySelector("[data-acctmsg]");
     const draw = () => {
@@ -685,14 +848,8 @@
         box.scrollIntoView({ block: "center" });
         c.querySelector("[data-confirmyes]").addEventListener("click", async () => {
           const r = await post("/api/signin/confirm", { t: ct });
-          location.replace(r?.ok ? "/my?in=1" : "/my?in=0");
+          location.replace(r?.ok ? "/my?in=1" : "/account?in=0");
         });
-      }
-      if (signedIn) {
-        const ok = (signedIn === "1" || signedIn === "2") && acct;
-        amsg.textContent = ok ? amsg.dataset.welcome : amsg.dataset.old;
-        history.replaceState(null, "", location.pathname + location.hash);
-        if (signedIn === "1" && acct) box.scrollIntoView({ block: "center" });
       }
     });
     box.querySelector("[data-signin]").addEventListener("submit", async (ev) => {

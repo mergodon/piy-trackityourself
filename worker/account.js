@@ -8,11 +8,11 @@
 //   POST /api/signin {"email","voter","news"} -> {"ok"}: emails a sign-in link (30 minutes, usable more than once in that
 //        time) and sets tiy_n, a nonce cookie of this browser. The same answer for every address.
 //   GET  /api/signin?t=   -> in the browser that asked (tiy_n matches): 303 /my?in=1 with the session cookie (tiy, HttpOnly,
-//        a year). In any other browser (another device, a mail scanner, a link someone sent you): 303 /my?confirm=<t>, where
+//        a year). In any other browser (another device, a mail scanner, a link someone sent you): 303 /account?confirm=<t>, where
 //        the page names the account and asks first (POST /api/signin/confirm {"t"}; GET /api/signin/who?t= -> {"email"}).
 //        So nobody signs you into their account by sending you their link. A new account gets a voter id made here, never
 //        the browser's (an id someone chose could read the list); the browser's own list then joins by /api/me/merge.
-//        news: 1 turns the newsletter on (the link proves the address). A dead link: /my?in=0.
+//        news: 1 turns the newsletter on (the link proves the address). A dead link: /account?in=0.
 // Every POST that acts on a session wants content-type application/json: a page of another site cannot send that without
 // a CORS preflight, which this Worker never answers.
 //   GET  /api/me          -> {"email","voter","news","ids","marks","likes"} or 401
@@ -182,9 +182,9 @@ export async function route(req, env, url, body) {
   }
   if (p === "/api/signin" && req.method === "GET") {
     const t = url.searchParams.get("t") || "", l = await live(env, t);
-    if (!l) return go("/my?in=0");
+    if (!l) return go("/account?in=0");
     const n = nonceOf(req);
-    if (!n || (await sha(n)) !== l.nonce) return go(`/my?confirm=${t}`);   // not the browser that asked: the page asks first
+    if (!n || (await sha(n)) !== l.nonce) return go(`/account?confirm=${t}`);   // not the browser that asked: the page asks first
     return go("/my?in=1", { "set-cookie": await start(env, url, l) });
   }
   if (p === "/api/signin/who" && req.method === "GET") {

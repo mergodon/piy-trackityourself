@@ -23,19 +23,19 @@ test("statuses: Seen and Dropped leave the list, Watching stays on it, the heart
   const items = await ids(request);
   const tv = items.find((t) => t.kind === "tv"), film = items.find((t) => t.kind === "movie");
   await page.goto(tv.path);
-  const g = page.locator("[data-marks]");
+  const g = page.locator(".actbar");
   await g.locator('[data-st="watching"]').click();
   await expect(g.locator('[data-st="watching"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");   // Watching is on the list
   await g.locator("[data-like]").click();
   await expect(g.locator("[data-like]")).toHaveAttribute("aria-pressed", "true");
   await page.goto(film.path);
-  await expect(page.locator('[data-marks] [data-st="watching"]')).toHaveCount(0);   // a film has no Watching
+  await expect(page.locator('.actbar [data-st="watching"]')).toHaveCount(0);   // a film has no Watching
   await page.click(".watchbtn");
-  await page.locator('[data-marks] [data-st="seen"]').click();
+  await page.locator('.actbar [data-st="seen"]').click();
   await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "false");   // Seen takes it off the list
   await page.reload();
-  await expect(page.locator('[data-marks] [data-st="seen"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('.actbar [data-st="seen"]')).toHaveAttribute("aria-pressed", "true");
 
   await page.goto("/my");
   await page.click('[data-myview="list"]');
@@ -60,9 +60,9 @@ test("sign in by email: the list joins the account, a second device gets it, sig
   // Device one: a list before the sign-in.
   const one = await (await browser.newContext()).newPage();
   await one.goto(a.path);
-  await one.locator('[data-marks] [data-st="watching"]').click();
+  await one.locator('.actbar [data-st="watching"]').click();
   await expect(one.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");
-  await one.goto("/my");
+  await one.goto("/account");
   await expect(one.locator("[data-out]")).toBeVisible();
   const v0 = await one.evaluate(() => JSON.parse(localStorage.getItem("sic-voter")));
   await one.fill("[data-signin] input[type=email]", to);
@@ -71,6 +71,7 @@ test("sign in by email: the list joins the account, a second device gets it, sig
   await one.goto(await linkFor(request, baseURL, to));
   await expect(one).toHaveURL(/\/my$/);
   await expect(one.locator("[data-acctmsg]")).toContainText("You are signed in");
+  await one.goto("/account");
   await expect(one.locator("[data-in] [data-email]")).toHaveText(to);
   await expect(one.locator("[data-newsme]")).not.toBeChecked();   // the box was not ticked
   const me1 = await (await one.request.get("/api/me")).json();
@@ -91,7 +92,7 @@ test("sign in by email: the list joins the account, a second device gets it, sig
   await two.goto(b.path);
   await two.click(".watchbtn");
   await expect(two.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");
-  await two.goto("/my");
+  await two.goto("/account");
   await two.fill("[data-signin] input[type=email]", to);
   await two.click("[data-signin] button");
   await expect(two.locator("[data-signmsg]")).toContainText("Check your email");
@@ -106,13 +107,16 @@ test("sign in by email: the list joins the account, a second device gets it, sig
   await expect(one.locator(`#mine li[data-id="${b.id}"]`)).toBeVisible();
 
   // Sign out on two: its list is empty there, the account keeps it.
+  await two.goto("/account");
   await two.click("[data-signout]");
   await expect(two.locator("[data-out]")).toBeVisible();
+  await two.goto("/my");
   await expect(two.locator(".empty")).toBeVisible();
   await one.reload();
   await expect(one.locator(`#mine li[data-id="${a.id}"]`)).toBeVisible();
 
   // Download my data, then delete.
+  await one.goto("/account");
   const [dl] = await Promise.all([one.waitForEvent("download"), one.click("[data-mydata]")]);
   const data = JSON.parse(require("fs").readFileSync(await dl.path(), "utf8"));
   expect(data.email).toBe(to);
@@ -133,6 +137,7 @@ test("a dead sign-in link says so; the newsletter box at sign-in turns it on", a
   await page.click("[data-signin] button");
   await expect(page.locator("[data-signmsg]")).toContainText("Check your email");
   await page.goto(await linkFor(request, baseURL, to));
+  await page.goto("/account");
   await expect(page.locator("[data-newsme]")).toBeChecked();
   await page.uncheck("[data-newsme]");
   await expect.poll(async () => (await (await page.request.get("/api/me")).json()).news).toBe(false);
@@ -160,28 +165,30 @@ test("newsletter: subscribe, confirm by the emailed link, one-click unsubscribe;
   expect((await request.post("/api/admin/send", { headers: { "x-admin-key": "wrong" }, data: {} })).status()).toBe(403);
 });
 
-test("demo account: the secret link signs in with a fresh list (on the list, Watching, Seen, Dropped, Liked); a wrong key is refused", async ({ page }) => {
+test("demo account: the secret link signs in with a fresh list (on the list, Watching, Seen, Dropped, Liked); a wrong key is refused", async ({ page }, info) => {
   test.skip(!demoKey, "DEMO_KEY not set");
+  test.skip(info.project.name !== "laptop", "one demo account: two devices at the same time change each other's list");
   expect((await page.request.get("/api/demo?k=wrong", { maxRedirects: 0 })).status()).toBe(403);
   for (let i = 0; i < 2; i++) {   // every visit resets it: a star added during a take is gone at the next one
     await page.goto("/api/demo?k=" + demoKey);
     await expect(page).toHaveURL(/\/my$/);
-    await expect(page.locator("[data-in] [data-email]")).toHaveText("demo@trackityourself.com");
     await expect(page.locator("[data-acctmsg]")).toContainText("You are signed in");
     await expect(page.locator('[data-tabn="list"]')).toHaveText("10");
     await expect(page.locator('[data-tabn="seen"]')).toHaveText("3");
     await expect(page.locator('[data-tabn="dropped"]')).toHaveText("1");
     await expect(page.locator('[data-tabn="liked"]')).toHaveText("3");
-    await expect(page.locator("[data-newsme]")).not.toBeChecked();   // the demo never gets a newsletter
     await page.click('[data-myview="list"]');
     await expect(page.locator("#mine .tag.st")).toHaveCount(2);   // two series as Watching
+    await page.goto("/account");
+    await expect(page.locator("[data-in] [data-email]")).toHaveText("demo@trackityourself.com");
+    await expect(page.locator("[data-newsme]")).not.toBeChecked();   // the demo never gets a newsletter
     if (!i) { const id = (await page.request.get("/data/list.json").then((r) => r.json())).items.at(-1).id;
       await page.request.post("/api/mark", { data: { id, voter: await page.evaluate(() => JSON.parse(localStorage.getItem("sic-voter"))), status: "want" } }); }
   }
 });
 
 test("sign-in form: the newsletter box comes before the button, unticked", async ({ page }) => {
-  await page.goto("/my");
+  await page.goto("/account");
   const order = await page.locator("[data-signin] > *").evaluateAll((els) => els.map((x) => x.tagName + (x.querySelector?.("[name=news]") ? ":news" : "")));
   expect(order.indexOf("LABEL:news")).toBeGreaterThan(-1);
   expect(order.indexOf("LABEL:news")).toBeLessThan(order.indexOf("BUTTON"));
