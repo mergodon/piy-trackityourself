@@ -95,8 +95,10 @@ day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `re
   (`python3 -I tools/look.py ~/share/work/mer-piy-trackityourself/<day>_look`; the page itself is `tools/look.html`).
 - `site/` - hand-written files: `app.js` (stars, filters, countdowns, the strip, the counts), `style.css`, pictures;
   `_about.html` and `_404.html` are page bodies that `build.py` wraps.
-- `worker/index.js` - Cloudflare Worker: `dist/` as static files + `/api/watch` and `/api/hit` (D1). The header is the API.
-- `tests/site.spec.js` - Playwright on laptop, iPhone and Android.
+- `worker/index.js` - Cloudflare Worker: `dist/` as static files + the list, counts and calendar API (D1); `worker/account.js` -
+  statuses, sign-in, newsletter, demo. Each file's header is its API.
+- `tools/newsletter.py` - builds and sends the monthly issue (its header).
+- `tests/*.spec.js` - Playwright on laptop, iPhone and Android (`site`, `account`, `app`).
 - `deploy/trackityourself-web.service` - the dev server (`wrangler dev`, local D1) on devproxy port 11013.
 
 ## Run it
@@ -108,6 +110,8 @@ TMDB_API_KEY=$(sops -d --extract '["TMDB_API_KEY"]' ~/projects/td-sops/apps/visk
 tools/refresh.sh                                         # or all of it at once: fetch, check, signals, build, tests
 python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --origin http://192.168.172.11:11013
 npm test
+SIC_URL=https://trackityourself.com \
+  DEMO_KEY=$(sops -d --extract '["TIY_DEMO_KEY"]' ~/projects/td-sops/apps/piy-trackityourself.enc.env) npm test   # live; email tests skip
 tools/stats.sh                                           # the burn numbers (local D1)
 ```
 
