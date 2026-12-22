@@ -675,6 +675,19 @@
       draw();
       if (acct) { const r = await fetch("/api/me", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
         box.querySelector("[data-newsme]").checked = !!r?.news; }
+      const ct = new URLSearchParams(location.search).get("confirm");
+      if (ct && /^[a-f0-9]{64}$/.test(ct)) {   // a link opened in another browser than the one that asked: ask first
+        history.replaceState(null, "", location.pathname);
+        const w = await fetch(`/api/signin/who?t=${ct}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        if (!w) { amsg.textContent = amsg.dataset.old; return; }
+        const c = box.querySelector("[data-confirm]");
+        c.querySelector("[data-cemail]").textContent = w.email; c.hidden = false;
+        box.scrollIntoView({ block: "center" });
+        c.querySelector("[data-confirmyes]").addEventListener("click", async () => {
+          const r = await post("/api/signin/confirm", { t: ct });
+          location.replace(r?.ok ? "/my?in=1" : "/my?in=0");
+        });
+      }
       if (signedIn) {
         amsg.textContent = signedIn === "1" && acct ? amsg.dataset.welcome : amsg.dataset.old;
         history.replaceState(null, "", location.pathname + location.hash);

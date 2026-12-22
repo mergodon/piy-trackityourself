@@ -139,10 +139,12 @@ Seen it, Dropped, and a heart apart from them. Want and Watching are on the list
 Seen and Dropped take a title off it. My list has the tabs On my list, Seen, Dropped, Liked (`data/all.json`: archived titles too).
 Not built on purpose: ratings, a dated diary, a collection, free tags, episode tracking.
 
-An account is an email address attached to the browser's voter id (`worker/account.js`, its head is the API). Sign-in is a
+An account is an email address attached to a voter id made by the server (`worker/account.js`, its head is the API). Sign-in is a
 link by email (30 minutes, no password), as piy-learn-web does it; one cookie `tiy` (HttpOnly). The list was always kept per
 voter id on the server, so a signed-in browser takes the account's id and every device reads the same rows; at a sign-in
-the browser's own list joins the account. My list: download my data, sign out, delete (everything of the account goes).
+the browser's own list joins the account. A link signs in by itself only in the browser that asked (the `tiy_n` nonce cookie);
+in any other browser My list names the account and asks first, so nobody can sign you into their account with their link.
+My list: download my data, sign out, delete (everything of the account goes).
 
 The newsletter: one email a month, double opt-in (`/newsletter`, or the unticked box at sign-in, where the link proves the
 address), one-click unsubscribe (`List-Unsubscribe`). `tools/newsletter.py build YYYY-MM` makes the issue from our own data

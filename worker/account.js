@@ -6,9 +6,15 @@
 //        for none) and the heart. want and watching are on the list (the watch table: the calendar, the feed, the count);
 //        seen and dropped are not. One mark row per voter and title, only while it holds something.
 //   POST /api/signin {"email","voter","news"} -> {"ok"}: emails a sign-in link (30 minutes, usable more than once in that
-//        time: a mail scanner that opens it first does not spend it). The same answer for every address.
-//   GET  /api/signin?t=   -> 303 /my?in=1 with the session cookie (tiy, HttpOnly, a year); a new account takes the voter id of
-//        the browser that asked. news: 1 turns the newsletter on (the link proves the address). A dead link: /my?in=0.
+//        time) and sets tiy_n, a nonce cookie of this browser. The same answer for every address.
+//   GET  /api/signin?t=   -> in the browser that asked (tiy_n matches): 303 /my?in=1 with the session cookie (tiy, HttpOnly,
+//        a year). In any other browser (another device, a mail scanner, a link someone sent you): 303 /my?confirm=<t>, where
+//        the page names the account and asks first (POST /api/signin/confirm {"t"}; GET /api/signin/who?t= -> {"email"}).
+//        So nobody signs you into their account by sending you their link. A new account gets a voter id made here, never
+//        the browser's (an id someone chose could read the list); the browser's own list then joins by /api/me/merge.
+//        news: 1 turns the newsletter on (the link proves the address). A dead link: /my?in=0.
+// Every POST that acts on a session wants content-type application/json: a page of another site cannot send that without
+// a CORS preflight, which this Worker never answers.
 //   GET  /api/me          -> {"email","voter","news","ids","marks","likes"} or 401
 //   POST /api/me/merge {"from"} -> the same: the rows of the browser's own voter id move to the account's
 //   POST /api/me/news {"on"}    -> {"news"}
@@ -25,10 +31,11 @@
 export const SCHEMA = [
   "create table if not exists mark (voter text not null, id text not null, status text, liked integer not null default 0, at text not null default (datetime('now')), primary key (voter, id))",
   "create table if not exists account (email text primary key, voter text not null unique, at text not null default (datetime('now')))",
-  "create table if not exists login (hash text primary key, email text not null, voter text not null, news integer not null default 0, until text not null)",
+  "create table if not exists signin (hash text primary key, email text not null, nonce text not null, news integer not null default 0, until text not null)",
   "create table if not exists session (hash text primary key, email text not null, until text not null)",
   "create table if not exists news (email text primary key, state text not null, token text not null unique, at text not null default (datetime('now')), on_at text, off_at text)",
   "create table if not exists sent (issue text not null, email text not null, at text not null default (datetime('now')), primary key (issue, email))",
+  "drop table if exists login",   // the first version's links (no nonce): replaced by signin
   "create table if not exists outbox (n integer primary key autoincrement, mail text not null, subject text not null, body text not null)",
 ];
 
@@ -83,7 +90,19 @@ async function send(env, to, m, headers) {
 }
 
 const cookieOf = (req) => (req.headers.get("cookie") || "").match(/(?:^|;\s*)tiy=([a-f0-9]{64})/)?.[1];
-const setCookie = (url, token, age) => `tiy=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${url.protocol === "https:" ? "; Secure" : ""}`;
+const setCookie = (url, token, age, name = "tiy", path = "/") => `${name}=${token}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${age}${url.protocol === "https:" ? "; Secure" : ""}`;
+const nonceOf = (req) => (req.headers.get("cookie") || "").match(/(?:^|;\s*)tiy_n=([a-f0-9]{64})/)?.[1];
+const jsonPost = (req) => req.method === "POST" && (req.headers.get("content-type") || "").startsWith("application/json");
+const T = /^[a-f0-9]{64}$/;
+const live = async (env, t) => T.test(t) && env.DB.prepare("select email, nonce, news from signin where hash = ? and until > datetime('now')").bind(await sha(t)).first();
+// The session for a proven link: the account (a new one gets a voter id made here), the newsletter if asked, the cookie.
+async function start(env, url, l) {
+  await env.DB.prepare("insert or ignore into account (email, voter) values (?, ?)").bind(l.email, rnd().slice(0, 32)).run();
+  if (l.news) await newsOn(env, l.email);
+  const s = rnd();
+  await env.DB.prepare("insert into session (hash, email, until) values (?, ?, datetime('now', '+365 days'))").bind(await sha(s), l.email).run();
+  return setCookie(url, s, 31536000);
+}
 
 async function who(env, req) {
   const t = cookieOf(req);
@@ -144,32 +163,38 @@ export async function route(req, env, url, body) {
   }
 
   if (p === "/api/signin" && req.method === "POST") {
+    if (!jsonPost(req)) return json({ error: "bad request" }, 400);
     const b = await body();
     const email = String(b?.email || "").trim().toLowerCase();
     if (!EMAIL.test(email) || !VOTER.test(b?.voter || "")) return json({ error: "bad email" }, 400);
-    await env.DB.prepare("delete from login where until < datetime('now')").run();
-    const n = await env.DB.prepare("select count(*) n from login where email = ?").bind(email).first();
+    await env.DB.prepare("delete from signin where until < datetime('now')").run();
+    const n = await env.DB.prepare("select count(*) n from signin where email = ?").bind(email).first();
     if (n.n >= 3) return json({ ok: true });   // three live links are enough: no more mail to this address for now
-    const t = rnd();
-    await env.DB.prepare("insert into login (hash, email, voter, news, until) values (?, ?, ?, ?, datetime('now', '+30 minutes'))")
-      .bind(await sha(t), email, b.voter, b.news ? 1 : 0).run();
+    const t = rnd(), nonce = nonceOf(req) || rnd();
+    await env.DB.prepare("insert into signin (hash, email, nonce, news, until) values (?, ?, ?, ?, datetime('now', '+30 minutes'))")
+      .bind(await sha(t), email, await sha(nonce), b.news ? 1 : 0).run();
     await send(env, email, letter(MAIL.signin, `${origin}/api/signin?t=${t}`));
-    return json({ ok: true });
+    return json({ ok: true }, 200, { "set-cookie": setCookie(url, nonce, 1800, "tiy_n", "/api/signin") });
   }
   if (p === "/api/signin" && req.method === "GET") {
-    const t = url.searchParams.get("t") || "";
-    const l = /^[a-f0-9]{64}$/.test(t) && await env.DB.prepare("select email, voter, news from login where hash = ? and until > datetime('now')").bind(await sha(t)).first();
+    const t = url.searchParams.get("t") || "", l = await live(env, t);
     if (!l) return go("/my?in=0");
-    // A new account takes the voter id of the browser that asked; a voter id already owned by another account: a new one.
-    const taken = await env.DB.prepare("select email from account where voter = ?").bind(l.voter).first();
-    await env.DB.prepare("insert or ignore into account (email, voter) values (?, ?)").bind(l.email, taken && taken.email !== l.email ? rnd().slice(0, 32) : l.voter).run();
-    if (l.news) await newsOn(env, l.email);
-    const s = rnd();
-    await env.DB.prepare("insert into session (hash, email, until) values (?, ?, datetime('now', '+365 days'))").bind(await sha(s), l.email).run();
-    return go("/my?in=1", { "set-cookie": setCookie(url, s, 31536000) });
+    const n = nonceOf(req);
+    if (!n || (await sha(n)) !== l.nonce) return go(`/my?confirm=${t}`);   // not the browser that asked: the page asks first
+    return go("/my?in=1", { "set-cookie": await start(env, url, l) });
+  }
+  if (p === "/api/signin/who" && req.method === "GET") {
+    const l = await live(env, url.searchParams.get("t") || "");
+    return l ? json({ email: l.email }) : json({ error: "dead link" }, 404);
+  }
+  if (p === "/api/signin/confirm") {
+    if (!jsonPost(req)) return json({ error: "bad request" }, 400);
+    const b = await body(), l = await live(env, String(b?.t || ""));
+    if (!l) return json({ error: "dead link" }, 404);
+    return json({ ok: true }, 200, { "set-cookie": await start(env, url, l) });
   }
 
-  if (p === "/api/signout" && req.method === "POST") {
+  if (p === "/api/signout" && jsonPost(req)) {
     const t = cookieOf(req);
     if (t) await env.DB.prepare("delete from session where hash = ?").bind(await sha(t)).run();
     return json({ ok: true }, 200, { "set-cookie": setCookie(url, "", 0) });
@@ -179,7 +204,7 @@ export async function route(req, env, url, body) {
     const acc = await who(env, req);
     if (!acc) return json({ error: "signed out" }, 401);
     if (p === "/api/me" && req.method === "GET") return json(await me(env, acc));
-    if (req.method !== "POST") return json({ error: "not found" }, 404);
+    if (!jsonPost(req)) return json({ error: "not found" }, 404);
     const b = await body();
     if (p === "/api/me/merge") {
       if (!VOTER.test(b?.from || "")) return json({ error: "bad request" }, 400);
@@ -208,7 +233,7 @@ export async function route(req, env, url, body) {
         env.DB.prepare("delete from news where email = ?").bind(acc.email),
         env.DB.prepare("delete from sent where email = ?").bind(acc.email),
         env.DB.prepare("delete from session where email = ?").bind(acc.email),
-        env.DB.prepare("delete from login where email = ?").bind(acc.email),
+        env.DB.prepare("delete from signin where email = ?").bind(acc.email),
         env.DB.prepare("delete from account where email = ?").bind(acc.email),
       ]);
       return json({ ok: true }, 200, { "set-cookie": setCookie(url, "", 0) });

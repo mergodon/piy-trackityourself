@@ -894,7 +894,10 @@ ACCT = {"h2": "Your list on every device",
         "delq": "Delete your account? Your list, your statuses and your calendar link are deleted too. This cannot be undone.",
         "deleted": "Your account is deleted.",
         "welcome": "You are signed in. Your list is now kept in your account.",
-        "old": "This sign-in link has expired. Ask for a new one below."}
+        "old": "This sign-in link has expired. Ask for a new one below.",
+        "confirm": "Sign in on this device as",
+        "confirmbtn": "Sign in",
+        "confirmnote": "Do this only if you asked for the link yourself."}
 NEWS = {"h1": "The monthly newsletter",
         "lead": "One email a month: the big series and films of the next month, with their dates. Signed in? Then the dates from your own list come too.",
         "promise": "We never share or sell your email address. Every email has a link to unsubscribe.",
@@ -932,6 +935,8 @@ def my(origin):
                    for k in ("list", "seen", "dropped", "liked"))
     acct = f"""<section class="keep acct" id="account">
   <p class="msg" role="status" data-acctmsg data-welcome="{a['welcome']}" data-old="{a['old']}" data-deleted="{a['deleted']}"></p>
+  <div class="take" data-confirm hidden><p>{a['confirm']} <b data-cemail></b>?</p>
+  <p class="btns"><button type="button" class="go" data-confirmyes>{a['confirmbtn']}</button></p><p class="small">{a['confirmnote']}</p></div>
   <div data-out><h2>{a['h2']}</h2><p>{a['p']}</p>
   <form class="mailform" data-signin><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="Your email address">
     <button type="submit" class="go">{a['btn']}</button>

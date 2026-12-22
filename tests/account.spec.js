@@ -60,6 +60,7 @@ test("sign in by email: the list joins the account, a second device gets it, sig
   await expect(one.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");
   await one.goto("/my");
   await expect(one.locator("[data-out]")).toBeVisible();
+  const v0 = await one.evaluate(() => JSON.parse(localStorage.getItem("sic-voter")));
   await one.fill("[data-signin] input[type=email]", to);
   await one.click("[data-signin] button");
   await expect(one.locator("[data-signmsg]")).toContainText("Check your email");
@@ -68,6 +69,18 @@ test("sign in by email: the list joins the account, a second device gets it, sig
   await expect(one.locator("[data-acctmsg]")).toContainText("You are signed in");
   await expect(one.locator("[data-in] [data-email]")).toHaveText(to);
   await expect(one.locator("[data-newsme]")).not.toBeChecked();   // the box was not ticked
+  const me1 = await (await one.request.get("/api/me")).json();
+  expect(me1.ids).toContain(a.id);   // the list of the browser that asked joined the account
+  expect(me1.voter).not.toBe(v0);   // the account's id is made by the server, never the one the browser sent
+
+  // Someone else's link (here: one asked for in another browser) never signs in by itself: the page asks first.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(await linkFor(request, baseURL, to));
+  await expect(other.locator("[data-confirm]")).toBeVisible();
+  await expect(other.locator("[data-confirm] [data-cemail]")).toHaveText(to);
+  expect((await other.request.get("/api/me")).status()).toBe(401);
+  // A page of another site cannot post to a session endpoint (no JSON content type without a CORS preflight).
+  expect((await other.request.post("/api/signin/confirm", { headers: { "content-type": "text/plain" }, data: "{}" })).status()).toBe(400);
 
   // Device two: its own list joins the account at the sign-in.
   const two = await (await browser.newContext()).newPage();
