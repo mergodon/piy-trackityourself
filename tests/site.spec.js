@@ -430,11 +430,11 @@ test("tracking: the search tags in the static head; Google Analytics only after 
   expect(html).toContain("utm_source=trackityourself&amp;utm_medium=referral&amp;utm_campaign=project&amp;utm_content=footer\"");   // brand.json words.link
   const tags = [];
   await page.route(/googletagmanager\.com/, (r) => { tags.push(r.request().url()); r.abort(); });
-  await page.goto("/");   // the dev server: no question, no tag
+  await page.goto("/");   // the dev server: no question, no tag (the live site: this test's visitor said no before)
   await expect(page.locator(".piy-strip a")).toHaveAttribute("href", /utm_content=home-tile/);
   await expect(page.locator(".consent")).toHaveCount(0);
-  await expect(page.locator("[data-consent]")).toBeHidden();
-  await page.evaluate(() => localStorage.setItem("tiy-analytics-test", "1"));
+  if (!process.env.SIC_URL) await expect(page.locator("[data-consent]")).toBeHidden();
+  await page.evaluate(() => { localStorage.setItem("tiy-analytics-test", "1"); localStorage.removeItem("tiy-analytics"); });
   await page.reload();
   await page.click(".consent [data-no]");
   await expect(page.locator(".consent")).toHaveCount(0);
