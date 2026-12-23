@@ -11,7 +11,7 @@
 //        (worker/account.js, its head)
 // The PoC numbers (README "Burn") come from these two tables: tools/stats.sh reads them.
 // No IP and no user agent is stored. FORM_LIMIT is a burst brake per IP and endpoint, held only by Cloudflare.
-import { SCHEMA as MORE, route } from "./account.js";
+import { SCHEMA as MORE, LISTED, route, wants } from "./account.js";
 
 const SCHEMA = [
   "create table if not exists watch (voter text not null, id text not null, at text not null default (datetime('now')), primary key (voter, id))",
@@ -39,16 +39,15 @@ const fold = (line) => {
 };
 
 async function feed(env, req, voter) {
-  const { results } = await env.DB.prepare("select id from watch where voter = ?").bind(voter).all();
-  const ids = new Set(results.map((r) => r.id));
+  const { results } = await env.DB.prepare(LISTED).bind(voter).all(), want = wants(results);
   const origin = new URL(req.url).origin;
   const list = await (await env.ASSETS.fetch(new Request(origin + "/data/list.json"))).json();
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Track It Yourself//trackityourself.com//EN", "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH", "X-WR-CALNAME:My list (Track It Yourself)", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"];
   for (const t of list.items) {
-    if (!ids.has(t.id)) continue;
     for (const ev of t.events) {
+      if (!want(t, ev)) continue;
       const d = ev.date.replace(/-/g, ""), next = new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + 1)).toISOString().slice(0, 10).replace(/-/g, "");
       lines.push("BEGIN:VEVENT", `UID:${t.id}-${ev.kind}${ev.season ? "-s" + ev.season : ""}@trackityourself.com`, `DTSTAMP:${stamp}`,
         `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`, "TRANSP:TRANSPARENT",
@@ -93,7 +92,9 @@ export default {
     }
     if (req.method === "POST" && env.FORM_LIMIT) {
       // one budget per IP and endpoint: page views (/api/hit) never use up the budget of a star or a calendar link
-      const { success } = await env.FORM_LIMIT.limit({ key: `${req.headers.get("cf-connecting-ip") || "local"} ${url.pathname}` });
+      // (the dev server: one budget per visitor, as all the parallel tests come from one address)
+      const from = env.TEST_MAIL ? (await req.clone().json().catch(() => null))?.voter : req.headers.get("cf-connecting-ip");
+      const { success } = await env.FORM_LIMIT.limit({ key: `${from || "local"} ${url.pathname}` });
       if (!success) return json({ error: "too many requests" }, 429);
     }
     const body = () => req.json().catch(() => null);

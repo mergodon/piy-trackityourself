@@ -1,7 +1,7 @@
 // Track It Yourself: the one script of every page. No third party (consent.js loads Google Analytics, only after a yes). One
 // cookie, only after a sign-in: tiy, the session (HttpOnly: this script never sees it).
-// localStorage: sic-watch (the ids on the list: status want or watching), sic-marks ({id: watching|seen|dropped}), sic-likes
-// (the hearts), sic-account (the signed-in email: then the server's list is the truth, read at each page view), sic-voter (a random id, so one browser counts
+// localStorage: sic-watch (the ids on the list: status want or watching), sic-marks ({id: watching|seen|dropped|no|skip}; no and skip are the game's:
+// "Not for me", did not see it), sic-likes (the hearts), sic-track (the stars and the episodes seen, {id: {r,s,a,e,h}}: worker/account.js TRACK), sic-account (the signed-in email: then the server's list is the truth, read at each page view), sic-voter (a random id, so one browser counts
 // once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-mytab (My list: the open tab), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-genres (the genres Home shows, and the ones shown nowhere), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
 // Signed in, the account keeps the choices too (genres, country, views, filters: CHOICES). sic-dirty and sic-unsent: the choices and the titles not sent yet; sic-nosignin: "No thanks" to the note.
 // sessionStorage: tiy-tab (the tab a title page was opened from: it stays lit there).
@@ -23,8 +23,10 @@
   const watch = new Set(ls.get("sic-watch", []));
   let marks = ls.get("sic-marks", {});
   const likes = new Set(ls.get("sic-likes", []));
+  let track = ls.get("sic-track", {});
+  const MARKED = ["watching", "seen", "dropped", "no", "skip"], OFF = ["seen", "dropped", "no", "skip"];   // OFF: not on the list
   const status = (id) => marks[id] || (watch.has(id) ? "want" : "");
-  const save = () => { ls.set("sic-watch", [...watch]); ls.set("sic-marks", marks); ls.set("sic-likes", [...likes]); };
+  const save = () => { ls.set("sic-watch", [...watch]); ls.set("sic-marks", marks); ls.set("sic-likes", [...likes]); ls.set("sic-track", track); };
   const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
@@ -65,23 +67,26 @@
   };
   const choose = (k, v) => { const same = raw(k) === JSON.stringify(v); ls.set(k, v); if (!same) changed(k); };
   addEventListener("pagehide", sendChoices);
-  // Titles to the server, 500 at a time. One title: the answer has its count.
-  const state = (id) => ({ id, status: status(id), liked: likes.has(id) });
+  // Titles to the server, 200 at a time (a request that outlives its page may hold 64 kB). One title: the answer has its count.
+  const state = (id) => ({ id, status: status(id), liked: likes.has(id), track: track[id] || null });
+  // Signed out, the stars, the episodes and the game's no and skip stay in this browser; a sign-in takes them along (adopt).
+  const wire = (id) => { const x = state(id); if (acct) return x; delete x.track; if (["no", "skip"].includes(x.status)) x.status = ""; return x; };
   const sendMarks = async (ids) => {
     if (acct || pending) ls.set("sic-unsent", [...new Set([...ls.get("sic-unsent", []), ...ids])]);
     let r = null;
-    for (let i = 0; i < ids.length; i += 500) {
-      const part = ids.slice(i, i + 500).map(state);
+    for (let i = 0; i < ids.length; i += 200) {
+      const part = ids.slice(i, i + 200).map(wire);
       r = await post("/api/mark", part.length === 1 ? { voter, ...part[0] } : { voter, many: part });
       if (!r) continue;
-      const same = new Set(part.filter((x) => JSON.stringify(x) === JSON.stringify(state(x.id))).map((x) => x.id));
+      const same = new Set(part.filter((x) => JSON.stringify(x) === JSON.stringify(wire(x.id))).map((x) => x.id));
       ls.set("sic-unsent", ls.get("sic-unsent", []).filter((id) => !same.has(id)));
     }
     return r;
   };
-  const put = (id, s, liked) => {
+  const put = (id, s, liked, tr = track[id]) => {
     s === "want" || s === "watching" ? watch.add(id) : watch.delete(id);
-    if (["watching", "seen", "dropped"].includes(s)) marks[id] = s; else delete marks[id];
+    if (MARKED.includes(s)) marks[id] = s; else delete marks[id];
+    if (tr && Object.keys(tr).length) track[id] = tr; else delete track[id];
     liked ? likes.add(id) : likes.delete(id);
   };
   // The account's choice wins; one it does not have yet comes from this browser.
@@ -109,24 +114,26 @@
       if (acct !== DEMO) { clearChoices(); CHOICES.forEach((k) => moved.add(k)); }
       ls.del("sic-unsent"); tapped.clear();
     }
-    const own = [...new Set([...ls.get("sic-unsent", []), ...tapped])].map(state);
+    const own = [...new Set([...ls.get("sic-unsent", []), ...tapped])].map(state), joins = !acct && pending === "1";
+    const more = joins ? Object.keys({ ...track, ...marks }).filter((id) => (track[id] && !m.tracks?.[id]) || (["no", "skip"].includes(marks[id]) && !m.marks[id] && !m.ids.includes(id))).map(state) : [];
     voter = m.voter; acct = m.email;
     ls.set("sic-voter", voter); ls.set("sic-account", acct);
     watch.clear(); m.ids.forEach((x) => watch.add(x));
-    marks = m.marks; likes.clear(); m.likes.forEach((x) => likes.add(x));
-    own.forEach((x) => put(x.id, x.status, x.liked));
-    save(); if (own.length) sendMarks(own.map((x) => x.id));
+    marks = m.marks; track = m.tracks || {}; likes.clear(); m.likes.forEach((x) => likes.add(x));
+    own.forEach((x) => put(x.id, x.status, x.liked, x.track || {}));
+    more.forEach((x) => put(x.id, status(x.id) || x.status, likes.has(x.id), x.track || {}));
+    save(); if (own.length + more.length) sendMarks([...new Set([...own, ...more].map((x) => x.id))]);
     adoptChoices(m.prefs);
   };
   const forget = () => {   // signed out here: a new random id, an empty list, no choices (all of it stays in the account)
     if (acct !== DEMO) clearChoices();   // the demo account keeps no choices: these are the visitor's own
     ls.del("sic-unsent"); tapped.clear();
     voter = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    acct = ""; marks = {}; watch.clear(); likes.clear();
+    acct = ""; marks = {}; track = {}; watch.clear(); likes.clear();
     ls.set("sic-voter", voter); ls.set("sic-account", ""); save();
   };
   // Back to a page the browser kept in memory: if the list, the account or a choice changed since, load it again.
-  const stamp = () => ["sic-voter", "sic-account", "sic-watch", "sic-marks", "sic-likes", "sic-filters", ...CHOICES].map((k) => localStorage.getItem(k)).join();
+  const stamp = () => ["sic-voter", "sic-account", "sic-watch", "sic-marks", "sic-likes", "sic-track", "sic-filters", ...CHOICES].map((k) => localStorage.getItem(k)).join();
   let left = "";
   addEventListener("pagehide", () => { try { left = stamp(); } catch { /* private mode */ } });
   addEventListener("pageshow", (ev) => { try { if (ev.persisted && left !== stamp()) location.reload(); } catch { /* private mode */ } });
@@ -189,6 +196,12 @@
       g.querySelectorAll("[data-st]").forEach((b) => b.setAttribute("aria-pressed", String(status(id) === b.dataset.st)));
       g.querySelector("[data-like]")?.setAttribute("aria-pressed", String(likes.has(id)));
     });
+    document.querySelectorAll("[data-stars]").forEach((g) => {
+      const id = g.dataset.stars, wait = g.dataset.from > today, r = starsOf(id, g.dataset.season), sum = g.querySelector("[data-avg]");
+      g.classList.toggle("wait", wait);
+      g.querySelectorAll("[data-star]").forEach((b) => { const k = +b.dataset.star; b.classList.toggle("on", k <= r); b.setAttribute("aria-pressed", String(k === r)); });
+      if (sum) { const s = Object.values(track[id]?.s || {}); sum.hidden = !!r || !s.length; sum.querySelector("b").textContent = s.length ? (s.reduce((a, b) => a + b) / s.length).toFixed(1) : ""; }
+    });
   };
   const showCount = (id, n) => document.querySelectorAll(`[data-count="${id}"]`).forEach((el) => {
     el.textContent = n > 0 ? `${n} ${n === 1 ? "person waits" : "people wait"} for this` : "";
@@ -201,10 +214,21 @@
   });
   // A title's status: want or watching put it on the list (the calendar, the feed, the count); seen and dropped take it off.
   // A tap on the status it has already clears it. The heart is apart from the status.
-  const setMark = async (id, s, liked = likes.has(id)) => {
-    put(id, s, liked); tapped.add(id);
-    save(); paint();
+  // "Seen it" on a series: every episode that is out today (track a). tr: the stars and episodes, when they change too.
+  // soon (the game): sent with the next ones, 2 seconds after the last tap, not one by one.
+  const queue = new Set(); let queued = 0;
+  const flush = () => { clearTimeout(queued); const ids = [...queue]; queue.clear(); return ids.length ? sendMarks(ids) : Promise.resolve(null); };
+  addEventListener("pagehide", flush);
+  const setMark = async (id, s, liked = likes.has(id), tr = track[id], soon = false) => {
+    const was = status(id), t = { ...tr };
+    if (id.startsWith("tv-") && s !== was && tr === track[id]) {
+      if (s === "seen") { t.a = today; delete t.e; }
+      else if (was === "seen" && !["watching", "dropped"].includes(s)) { delete t.a; delete t.e; }
+    }
+    put(id, s, liked, t); tapped.add(id);
+    save(); paint(); dispatchEvent(new CustomEvent("tiy-mark", { detail: id }));
     if (filtering && st.mine.size) filter();
+    if (soon) { if (acct || s !== "skip" || was) queue.add(id); clearTimeout(queued); queued = setTimeout(flush, 2000); return; }
     const r = await sendMarks([id]);
     if (r) showCount(id, r.count);
   };
@@ -214,6 +238,83 @@
     if (b.hasAttribute("data-like")) setMark(id, status(id), !likes.has(id));
     else setMark(id, status(id) === b.dataset.st ? "" : b.dataset.st);
   });
+
+  // The stars, 1 to 5: of a title or of one season. A tap on the star it has takes them away. Stars on a title with no status: seen.
+  const starsOf = (id, season) => (season ? track[id]?.s?.[season] : track[id]?.r) || 0;
+  const setStars = (id, n, season, soon) => {
+    const t = { ...track[id] }, v = starsOf(id, season) === n ? 0 : n;
+    if (season) { t.s = { ...t.s, [season]: v }; if (!v) delete t.s[season]; if (!Object.keys(t.s).length) delete t.s; } else if (v) t.r = v; else delete t.r;
+    const now = status(id), s = v && !["watching", "dropped"].includes(now) ? (season ? now : "seen") : now;
+    if (s === "seen" && now !== "seen" && id.startsWith("tv-")) { t.a = today; delete t.e; }
+    return setMark(id, s, undefined, t, soon);
+  };
+  const st5 = (words) => [1, 2, 3, 4, 5].map((k) => `<button type="button" data-star="${k}" aria-pressed="false" aria-label="${words.replace("{n}", k)}">&#9733;</button>`).join("");
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-stars] [data-star]"); if (!b) return;
+    const g = b.closest("[data-stars]"); setStars(g.dataset.stars, +b.dataset.star, g.dataset.season);
+  });
+
+  // The episodes of a series (/data/tv/<id>.json, from TVmaze: tools/library.py). One fact is kept: which episodes were seen; the
+  // status, the count and "Next for you" come from it. All that are out: track a (a day); else track e, "1-3,5" for each season.
+  // An old "Seen it" (before the episodes came, 2026-12-23) means: all that were out that day.
+  const tvs = {}, tvOf = (id) => tvs[id] ||= fetch(`/data/tv/${id}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => { delete tvs[id]; return null; });
+  const seenTo = (id) => track[id]?.a || (status(id) === "seen" && !track[id]?.e ? "2026-12-23" : "");
+  const spread = (x) => x.split(",").flatMap((p) => { const [a, b = a] = p.split("-").map(Number); return Array.from({ length: Math.min(b - a + 1, 2000) }, (_, i) => a + i); });
+  const pack = (l) => { const o = []; [...l].sort((a, b) => a - b).forEach((n) => { const z = o.at(-1); if (z && z[1] === n - 1) z[1] = n; else o.push([n, n]); }); return o.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(); };
+  const outNow = (x) => !!x[2] && x[2] <= today;
+  const seenOf = (id, d) => { const a = seenTo(id), e = track[id]?.e || {};   // season -> the numbers seen
+    return Object.fromEntries(Object.entries(d.s).map(([s, l]) => { const own = new Set(e[s] ? spread(e[s]) : []); return [s, new Set(l.filter((x) => own.has(x[0]) || (a && x[2] && x[2] <= a)).map((x) => x[0]))]; })); };
+  const setSeen = (id, d, now) => {
+    const t = { ...track[id] }, all = Object.entries(d.s).flatMap(([s, l]) => l.filter(outNow).map((x) => now[s].has(x[0]))), n = all.filter(Boolean).length;
+    delete t.a; delete t.e;
+    if (n === all.length && n) t.a = today; else if (n) t.e = Object.fromEntries(Object.entries(now).filter(([, x]) => x.size).map(([s, x]) => [s, pack(x)]));
+    const last = Object.entries(d.s).filter(([, l]) => l.some(outNow)).map(([s]) => +s).sort((a, b) => b - a)[0];
+    const airs = (d.s[last] || []).some((x) => x[2] > today);   // its season is still coming out: it stays on the list
+    setMark(id, !n ? (status(id) === "want" ? "want" : "") : n < all.length || airs ? "watching" : "seen", undefined, t);
+  };
+  const W = JSON.parse(document.querySelector("[data-trackwords]")?.dataset.trackwords || "{}"), say2 = (s, o) => Object.entries(o).reduce((a, [k, v]) => a.replaceAll(`{${k}}`, v), s || "");
+  const html = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const openSeasons = {};
+  const drawEps = async (host) => {
+    const id = host.dataset.episodes, d = await tvOf(id), out = d && Object.values(d.s).flat().filter(outNow);
+    host.hidden = !out?.length; if (host.hidden) return;
+    const seen = seenOf(id, d), ss = Object.keys(d.s).map(Number).sort((a, b) => a - b), n = Object.entries(d.s).reduce((a, [s, l]) => a + l.filter((x) => outNow(x) && seen[s].has(x[0])).length, 0);
+    const next = ss.flatMap((s) => d.s[s].filter((x) => outNow(x) && !seen[s].has(x[0])).map((x) => [s, x[0]]))[0], open = openSeasons[id] ||= new Set(next && n ? [next[0]] : ss.length === 1 ? ss : []);
+    const hearts = new Set(track[id]?.h || []), focus = host.contains(document.activeElement) ? document.activeElement.dataset.k : "";
+    host.innerHTML = `<h2>${html(W.h2)}</h2><p class="prog" role="status"><b>${html(say2(W.n, { n, total: out.length }))}</b> <span>${next ? (n ? html(say2(W.next, { s: next[0], n: next[1] })) : "") : html(W.done)}</span></p>`
+      + `<div class="progbar"><i style="width:${Math.round(100 * n / out.length)}%"></i></div><p class="small">${html(W.hint)}</p>`
+      + ss.map((s) => { const l = d.s[s], o = l.filter(outNow), k = o.filter((x) => seen[s].has(x[0])).length, on = open.has(s);
+        return `<div class="season"><div class="shead"><button type="button" data-k="o${s}" data-open="${s}" aria-expanded="${on}">${html(say2(W.season, { n: s }))} <small>${o.length ? `${k} / ${o.length}` : ""}</small></button>`
+          + `${o.length ? `<button type="button" class="all" data-k="a${s}" data-allof="${s}" aria-pressed="${k === o.length}">${html(W.all)}</button>` : ""}</div>`
+          + (on ? `${o.length ? `<div class="mystars" data-stars="${id}" data-season="${s}" role="group" aria-label="${html(W.stars)}: ${html(say2(W.season, { n: s }))}"><span>${html(W.stars)}</span><span class="st5">${st5(W.of)}</span></div>` : ""}<ol class="eps">${l.map(([x, name, date, score]) => { const is = seen[s].has(x), can = date && date <= today;
+            return `<li><button type="button" class="ep" data-k="e${s}.${x}" data-ep="${s}.${x}" aria-pressed="${is}" ${can ? "" : "disabled"}><b>${x}</b><span>${html(name || say2(W.ep, { n: x }))}</span><small>${can ? (score ? `<i aria-hidden="true">&#9733;</i> ${score.toFixed(1)}` : "") : date ? say(date, { month: "short", day: "numeric" }) : ""}</small></button>`
+              + `<button type="button" class="eh" data-k="h${s}.${x}" data-eh="${s}.${x}" aria-pressed="${hearts.has(`${s}.${x}`)}" aria-label="${html(W.like)}: ${html(name || say2(W.ep, { n: x }))}" ${can ? "" : "hidden"}>&#9829;</button></li>`; }).join("")}</ol>` : "")
+          + "</div>"; }).join("") + `<p class="small">${html(W.credit)} <a href="${html(d.u)}" rel="noopener">TVmaze</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license">CC BY-SA</a>).</p>`;
+    if (focus) host.querySelector(`[data-k="${focus}"]`)?.focus({ preventScroll: true });
+    paint();
+  };
+  const drawAllEps = (id) => document.querySelectorAll("[data-episodes]").forEach((h) => { if (!id || h.dataset.episodes === id) drawEps(h); });
+  addEventListener("tiy-mark", (ev) => drawAllEps(ev.detail));
+  synced.then(() => drawAllEps());
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-episodes] button"), host = b?.closest("[data-episodes]"); if (!b) return;
+    const id = host.dataset.episodes, x = b.dataset, d = await tvOf(id), now = seenOf(id, d);
+    if (x.open) { const s = +x.open; openSeasons[id].has(s) ? openSeasons[id].delete(s) : openSeasons[id].add(s); drawEps(host); }
+    if (x.allof) { const l = d.s[x.allof].filter(outNow).map((y) => y[0]), full = l.every((y) => now[x.allof].has(y)); l.forEach((y) => (full ? now[x.allof].delete(y) : now[x.allof].add(y))); setSeen(id, d, now); }
+    if (x.ep) { const [s, n] = x.ep.split(".").map(Number);
+      if (now[s].has(n)) now[s].delete(n); else Object.entries(d.s).forEach(([k, l]) => l.forEach((y) => { if (outNow(y) && (+k < s || (+k === s && y[0] <= n))) now[k].add(y[0]); }));
+      setSeen(id, d, now); }
+    if (x.eh) { const t = { ...track[id] }, h = new Set(t.h || []); h.has(x.eh) ? h.delete(x.eh) : h.add(x.eh); if (h.size) t.h = [...h]; else delete t.h; setMark(id, status(id), undefined, t); }
+  });
+  // A title with no page of its own (an older one, from the game): its marks, stars and episodes in a panel.
+  const openTitle = (id, title) => {
+    const n = document.createElement("div"), tv = id.startsWith("tv-"), b = (s, w) => `<button type="button" data-st="${s}" aria-pressed="false"><span>${html(w)}</span></button>`;
+    n.className = "titlebox"; n.hidden = true;
+    n.innerHTML = `<h2>${html(title)}</h2><div class="mystars" data-stars="${id}" role="group" aria-label="${html(W.stars)}"><span>${html(W.stars)}</span><span class="st5">${st5(W.of)}</span></div>`
+      + `<div class="marks pills" data-marks="${id}">${b("want", W.want)}${tv ? b("watching", W.watching) : ""}${b("seen", W.seen)}${b("dropped", W.dropped)}${b("no", W.no)}</div>${tv ? `<section data-episodes="${id}" hidden></section>` : ""}`;
+    document.body.append(n); paint(); if (tv) drawEps(n.querySelector("[data-episodes]"));
+    return sheet(n, title, () => n.remove());
+  };
 
   // The tabs: the page we are on. A topic page is part of Browse; a title page keeps the tab it was opened from lit.
   const here = location.pathname.replace(/\/$/, "") || "/";
@@ -812,7 +913,9 @@
     Promise.all([fetch("/data/list.json").then((r) => r.json()), synced]).then(([d]) => {
       const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const next = (t) => t.events.find((e) => e.date >= today) || t.events[t.events.length - 1];
-      const rows = d.items.filter((t) => watch.has(t.id)).sort((a, b) => next(a).date.localeCompare(next(b).date));
+      // A series you saw is back when a new season comes after what you saw (the calendar feed does the same: worker LISTED).
+      const back = (t) => !watch.has(t.id) && marks[t.id] === "seen" && t.kind === "tv" && t.events.some((e) => e.kind === "season" && e.date > seenTo(t.id));
+      const rows = d.items.filter((t) => watch.has(t.id) || back(t)).sort((a, b) => next(a).date.localeCompare(next(b).date));
       const fmt = (s) => { const o = { timeZone: "UTC" }, x = new Date(day(s));   // "Sun Dec 20", as the build writes it
         return `${x.toLocaleDateString("en-US", { ...o, weekday: "short" })} ${x.toLocaleDateString("en-US", { ...o, month: "short" })} ${x.getUTCDate()}`; };
       const item = (t, e) => `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
@@ -858,8 +961,8 @@
 
     // The tabs: On my list (the calendar or the list above), Seen, Dropped, Liked (data/all.json: archived titles too).
     const marked = document.getElementById("marked"), none = document.querySelector(".markedempty");
-    let all = null, tab = "list";
-    const idsOf = (k) => (k === "liked" ? [...likes] : Object.keys(marks).filter((id) => marks[id] === k));
+    let all = null, game = null, tab = "list";
+    const idsOf = (k) => (k === "liked" ? [...likes] : Object.keys(marks).filter((id) => marks[id] === k || (k === "dropped" && marks[id] === "no")));
     const counts = () => document.querySelectorAll("[data-tabn]").forEach((el) => {
       const n = el.dataset.tabn === "list" ? watch.size : idsOf(el.dataset.tabn).length; el.textContent = n ? String(n) : ""; });
     const drawMarked = async () => {
@@ -867,10 +970,14 @@
       if (tab === "list") return;
       const names = await (all ||= fetch("/data/all.json").then((r) => r.json()));
       const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      if (idsOf(tab).some((id) => !names[id])) {   // older titles, marked in the game: they have no page
+        const g = await (game ||= fetch("/data/library.json").then((r) => (r.ok ? r.json() : { t: [] })).catch(() => ({ t: [] })));
+        g.t.forEach(([id, title, , , pic]) => { names[id] ||= [title, "", `https://image.tmdb.org/t/p/w185${pic}`]; });
+      }
       const ids = idsOf(tab).filter((id) => names[id]).reverse();
       marked.innerHTML = ids.map((id) => { const [title, path, pic] = names[id];
-        return `<li class="row" data-id="${esc(id)}"><a href="${esc(path)}"><span class="pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>'}</span>`
-          + `<span class="txt"><span class="t">${esc(title)}</span><span class="sub">${id.startsWith("tv-") ? "Series" : "Film"}</span></span></a>`
+        return `<li class="row" data-id="${esc(id)}">${path ? `<a href="${esc(path)}">` : `<a role="button" tabindex="0" data-opentitle="${esc(id)}" data-title="${esc(title)}">`}<span class="pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>'}</span>`
+          + `<span class="txt"><span class="t">${esc(title)}</span><span class="sub">${id.startsWith("tv-") ? "Series" : "Film"}${marks[id] === "no" ? ` &middot; ${esc(W.no)}` : ""}${starsOf(id) ? ` <b class="stars5" role="img" aria-label="${esc(say2(W.of, { n: starsOf(id) }))}">${"&#9733;".repeat(starsOf(id))}</b>` : ""}</span></span></a>`
           + `<button type="button" class="unmark" data-unmark="${esc(id)}" aria-label="${esc(marked.dataset.remove)}: ${esc(title)}" title="${esc(marked.dataset.remove)}">&times;</button></li>`; }).join("");
       none.hidden = ids.length > 0;
     };
@@ -882,6 +989,10 @@
       drawMarked();
     };
     document.querySelectorAll("[data-mytab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.mytab)));
+    const openRow = (ev) => { const a = ev.target.closest("[data-opentitle]"); if (a) { ev.preventDefault(); openTitle(a.dataset.opentitle, a.dataset.title); } };
+    marked.addEventListener("click", openRow);
+    marked.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") openRow(ev); });
+    addEventListener("tiy-mark", () => drawMarked());
     marked.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-unmark]"); if (!b) return;
       const id = b.dataset.unmark;
@@ -919,11 +1030,19 @@
   // Save and load the list as a file. It stays a browser list: nothing goes to the server.
   const msg = (t) => document.querySelectorAll("[data-msg]").forEach((el) => { el.textContent = t; });
   document.querySelector("[data-export]")?.addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ app: "trackityourself", version: 1, saved: new Date().toISOString(), ids: [...watch], marks, likes: [...likes] }, null, 1)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "trackityourself", version: 1, saved: new Date().toISOString(), ids: [...watch], marks, likes: [...likes], track }, null, 1)], { type: "application/json" });
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `track-it-yourself-list-${today}.json` });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     msg(`Saved ${watch.size} ${watch.size === 1 ? "title" : "titles"}.`);
   });
+  // Stars and episodes from a file or a link: what is here stays. The server checks each one again, and drops nothing in silence.
+  const takeTrack = (o) => {
+    const num = /^\d{1,4}$/, st = (n) => Number.isInteger(n) && n >= 1 && n <= 5, map = (m, ok) => m && typeof m === "object" && Object.entries(m).every(([k, v]) => num.test(k) && ok(v));
+    const good = { a: (v) => /^\d{4}-\d\d-\d\d$/.test(v), r: st, s: (v) => map(v, st), e: (v) => map(v, (x) => /^[\d,-]{1,400}$/.test(x) && x.split(",").every((p) => /^\d{1,4}(-\d{1,4})?$/.test(p))), h: (v) => Array.isArray(v) && v.length <= 300 && v.every((x) => /^\d{1,4}\.\d{1,4}$/.test(x)) };
+    const ids = Object.entries(o && typeof o === "object" ? o : {}).filter(([id, t]) => /^(tv|movie)-\d{1,9}$/.test(id) && !track[id] && t && typeof t === "object" && Object.keys(t).length && Object.entries(t).every(([k, v]) => Object.hasOwn(good, k) && good[k](v)));
+    ids.forEach(([id, t]) => { track[id] = t; });
+    return ids.map(([id]) => id);
+  };
   document.querySelector("[data-import]")?.addEventListener("change", async (ev) => {
     const f = ev.target.files[0];
     if (!f) return;
@@ -932,16 +1051,17 @@
       if (!["trackityourself", "seeitcoming"].includes(d.app) || !Array.isArray(d.ids)) throw new Error("not a list");
       const okId = (x) => /^(tv|movie)-\d{1,9}$/.test(x);
       await synced;   // the account's list first, then the file's titles on top
-      const ids = d.ids.filter((x) => okId(x) && !watch.has(x) && !["seen", "dropped"].includes(marks[x]));   // a status here stays
+      const ids = d.ids.filter((x) => okId(x) && !watch.has(x) && !OFF.includes(marks[x]));   // a status here stays
       ids.forEach((x) => watch.add(x));
-      const more = Object.entries(d.marks || {}).filter(([x, v]) => okId(x) && !marks[x] && !watch.has(x) && ["seen", "dropped"].includes(v));
+      const more = Object.entries(d.marks || {}).filter(([x, v]) => okId(x) && !marks[x] && !watch.has(x) && OFF.includes(v));
       more.forEach(([x, v]) => { marks[x] = v; });
       Object.entries(d.marks || {}).forEach(([x, v]) => { if (v === "watching" && ids.includes(x)) marks[x] = v; });
       const hearts = (Array.isArray(d.likes) ? d.likes : []).filter((x) => okId(x) && !likes.has(x));
       hearts.forEach((x) => likes.add(x));
+      const tr = takeTrack(d.track);
       save();
       msg(`Added ${ids.length} ${ids.length === 1 ? "title" : "titles"} to your list.`);
-      await Promise.all([sendMarks([...new Set([...ids, ...more.map(([x]) => x), ...hearts])]), new Promise((f) => setTimeout(f, 900))]);
+      await Promise.all([sendMarks([...new Set([...ids, ...more.map(([x]) => x), ...hearts, ...tr])]), new Promise((f) => setTimeout(f, 900))]);
       location.reload();
     } catch { msg("This file is not a Track It Yourself list."); }
     ev.target.value = "";
@@ -954,7 +1074,7 @@
   const b64 = { enc: (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
     dec: (t) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))) };
   ml?.addEventListener("click", async () => {
-    const data = { v: 1, ids: [...watch].join("."), m: marks, l: [...likes].join("."), f: ls.get("sic-filters", {}), c: ls.get("sic-country", ""), view: ls.get("sic-view", ""), my: ls.get("sic-myview", "") };
+    const data = { v: 1, ids: [...watch].join("."), m: Object.fromEntries(Object.entries(marks).filter(([, v]) => v !== "skip")), t: track, l: [...likes].join("."), f: ls.get("sic-filters", {}), c: ls.get("sic-country", ""), view: ls.get("sic-view", ""), my: ls.get("sic-myview", "") };
     const url = `${location.origin}/my#take=${b64.enc(data)}`;
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
       try { await navigator.share({ title: document.title, url }); msg(ml.dataset.shared); return; }
@@ -974,7 +1094,7 @@
       const ok = (v, list) => (list.includes(v) ? v : "");
       const okId = (x) => /^(tv|movie)-\d{1,9}$/.test(x);
       d = { ids: String(raw.ids || "").split(".").filter(okId),
-        m: Object.fromEntries(Object.entries(raw.m || {}).filter(([k, v]) => okId(k) && ["watching", "seen", "dropped"].includes(v))),
+        m: Object.fromEntries(Object.entries(raw.m || {}).filter(([k, v]) => okId(k) && MARKED.includes(v))), t: raw.t,
         l: String(raw.l || "").split(".").filter(okId),
         f: Object.fromEntries(Object.entries(raw.f || {}).filter(([k, v]) => /^\/[\w\/-]*$/.test(k) && typeof v === "string" && v.length < 2000).slice(-40)),
         c: ok(raw.c, ["US", "GB", "CA", "AU", "IE"]), view: ok(raw.view, ["grid", "list"]), my: ok(raw.my, ["cal", "month", "list"]) };
@@ -987,7 +1107,7 @@
     takeBox.querySelector("[data-takeno]").addEventListener("click", () => { takeBox.hidden = true; done(); });
     takeBox.querySelector("[data-takeyes]").addEventListener("click", async () => {
       await synced;
-      const add = d.ids.filter((x) => !watch.has(x) && !["seen", "dropped"].includes(marks[x]));   // a status here stays
+      const add = d.ids.filter((x) => !watch.has(x) && !OFF.includes(marks[x]));   // a status here stays
       const news = new Set([...add, ...Object.keys(d.m).filter((x) => !marks[x]), ...d.l.filter((x) => !likes.has(x))]);
       add.forEach((x) => watch.add(x));
       Object.entries(d.m).forEach(([x, v]) => {   // a status this browser has already wins
@@ -995,6 +1115,7 @@
         marks[x] = v; v === "watching" ? watch.add(x) : watch.delete(x);
       });
       d.l.forEach((x) => likes.add(x));
+      takeTrack(d.t).forEach((x) => news.add(x));
       save();
       const was = ls.get("sic-filters", {});
       ls.set("sic-filters", d.f);
@@ -1122,4 +1243,6 @@
     paint(); if (filtering && (st.mine.size || moved.has("sic-genres"))) filter();
     if (acct && acct !== DEMO) document.querySelectorAll("[data-genkeep]").forEach((el) => { el.textContent = el.dataset.genkeep; });
   });
+  // For the game (site/game.js).
+  window.tiy = { ls, synced, status, starsOf, setMark, setStars, openTitle, st5, words: W, say: say2, html, banned, today, seen: () => Object.keys(marks).filter((id) => marks[id] === "seen").length, paint, countdown };
 })();

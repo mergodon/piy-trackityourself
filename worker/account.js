@@ -2,10 +2,11 @@
 // attached to one voter id. The list was always kept per voter (the watch table, for the counts and the calendar feed),
 // so a signed-in browser simply takes the account's voter id: every device then reads and writes the same rows.
 //
-//   POST /api/mark {"voter","id","status","liked"} -> {"id","count"}: a title's status (want, watching, seen, dropped or ""
-//        for none) and the heart. want and watching are on the list (the watch table: the calendar, the feed, the count);
-//        seen and dropped are not. One mark row per voter and title, only while it holds something.
-//        {"voter","many":[{"id","status","liked"}]}: up to 500 at once (a loaded file, a My link) -> {"ok"}
+//   POST /api/mark {"voter","id","status","liked","track"} -> {"id","count"}: a title's status (want, watching, seen, dropped, no =
+//        "Not for me", skip = did not see it, both from the game, or "" for none) and the heart. want and watching are on the
+//        list (the watch table: the calendar, the feed, the count); the others are not. One mark row per voter and title, only
+//        while it holds something. track: the stars and the episodes (trackOk below), null for none, left out: it stays as it is.
+//        {"voter","many":[{"id","status","liked","track"}]}: up to 500 at once (the game, a loaded file, a My link) -> {"ok"}
 //   POST /api/signin {"email","voter","news"} -> {"ok"}: emails a sign-in link (30 minutes, usable more than once in that
 //        time) and sets tiy_n, a nonce cookie of this browser. The same answer for every address; 502 when the email
 //        service refused it (then no link is kept).
@@ -17,7 +18,7 @@
 //        news: 1 turns the newsletter on (the link proves the address). A dead link: /account?in=0.
 // Every POST that acts on a session wants content-type application/json: a page of another site cannot send that without
 // a CORS preflight, which this Worker never answers.
-//   GET  /api/me          -> {"email","voter","news","ids","marks","likes","prefs"} or 401; prefs: the choices (PREFS below) that
+//   GET  /api/me          -> {"email","voter","news","ids","marks","likes","tracks","prefs"} or 401; prefs: the choices (PREFS below) that
 //        the account holds, null for the demo account (many people share it)
 //   POST /api/me/prefs {"voter", "set": {name: value}} -> {"ok","kept"}: one row per choice (the filters: one per page, "filters /browse"), the last
 //        write wins. kept: the names stored; a value that is not valid is not. 409 when voter is not this account's (the browser
@@ -46,13 +47,14 @@ export const SCHEMA = [
   "create table if not exists news (email text primary key, state text not null, token text not null unique, at text not null default (datetime('now')), on_at text, off_at text)",
   "create table if not exists prefs (email text not null, name text not null, value text not null, at text not null default (datetime('now')), primary key (email, name))",
   "create table if not exists sent (issue text not null, email text not null, at text not null default (datetime('now')), primary key (issue, email))",
+  "create table if not exists track (voter text not null, id text not null, data text not null, at text not null default (datetime('now')), primary key (voter, id))",
   "drop table if exists login",   // the first version's links (no nonce): replaced by signin
   "create table if not exists outbox (n integer primary key autoincrement, mail text not null, subject text not null, body text not null)",
 ];
 
 const FROM = { email: "hello@trackityourself.com", name: "Track It Yourself" };
 const REPLY = "contact@promptityourself.com";
-const STATUS = ["", "want", "watching", "seen", "dropped"];
+const MARKED = ["watching", "seen", "dropped", "no", "skip"], STATUS = ["", "want", ...MARKED];
 const EMAIL = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,190}\.[a-z]{2,24}$/i;
 const VOTER = /^[a-f0-9]{32}$/, ID = /^(tv|movie)-\d{1,9}$/;
 
@@ -67,6 +69,21 @@ const PREFS = {
   calview: (v) => ["week", "month"].includes(v),
   myview: (v) => ["cal", "month", "list"].includes(v),
 };
+// What a visitor gave a title: r its stars (1 to 5), s the stars of its seasons {"2": 4}, a "2026-12-23": every episode out on that
+// day is seen, e the episodes seen when it is not all of them {"1": "1-10", "2": "1-3,5"}, h the episodes with a heart ["1.9"].
+const by = (o, ok) => plain(o) && Object.keys(o).length <= 100 && Object.entries(o).every(([k, v]) => /^\d{1,4}$/.test(k) && ok(v));
+const star = (n) => Number.isInteger(n) && n >= 1 && n <= 5;
+const TRACK = {
+  a: (v) => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v), r: star, s: (v) => by(v, star),
+  e: (v) => by(v, (x) => typeof x === "string" && x.length <= 400 && /^\d{1,4}(-\d{1,4})?(,\d{1,4}(-\d{1,4})?)*$/.test(x)),
+  h: (v) => Array.isArray(v) && v.length <= 300 && v.every((x) => typeof x === "string" && /^\d{1,4}\.\d{1,4}$/.test(x)),
+};
+const trackOk = (t) => t === undefined || t === null || (plain(t) && Object.entries(t).every(([k, v]) => Object.hasOwn(TRACK, k) && TRACK[k](v)) && JSON.stringify(t).length < 9000);
+// The titles whose dates a visitor wants: the list, and a series they saw when a new season comes after what they saw (since).
+export const LISTED = `select id, null since from watch where voter = ?1 union all
+  select m.id, coalesce(t.data ->> 'a', date(m.at)) from mark m left join track t on t.voter = m.voter and t.id = m.id
+  where m.voter = ?1 and m.status = 'seen' and m.id like 'tv-%' and m.id not in (select id from watch where voter = ?1)`;
+export const wants = (rows) => { const on = new Map(rows.map((r) => [r.id, r.since])); return (t, ev) => on.has(t.id) && (on.get(t.id) === null || (ev.kind === "season" && ev.date > on.get(t.id))); };
 const filterOk = ([path, q]) => /^\/[\w\/-]{0,120}$/.test(path) && typeof q === "string" && q.length < 2000;   // "": cleared
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
@@ -141,15 +158,16 @@ const prefsOf = (rows) => {   // newest first: the filters of the 40 pages chang
   return { ...Object.fromEntries(own.filter(([k]) => !k.startsWith("filters "))), ...(f.length ? { filters: Object.fromEntries(f.map(([k, v]) => [k.slice(8), v])) } : {}) };
 };
 async function me(env, acc) {
-  const [w, m, n, c] = await env.DB.batch([
+  const [w, m, n, c, k] = await env.DB.batch([
     env.DB.prepare("select id from watch where voter = ?").bind(acc.voter),
     env.DB.prepare("select id, status, liked from mark where voter = ?").bind(acc.voter),
     env.DB.prepare("select state from news where email = ?").bind(acc.email),
     env.DB.prepare("select name, value from prefs where email = ? order by at desc").bind(acc.email),
+    env.DB.prepare("select id, data from track where voter = ?").bind(acc.voter),
   ]);
   return { email: acc.email, voter: acc.voter, news: n.results[0]?.state === "on", ids: w.results.map((r) => r.id),
     marks: Object.fromEntries(m.results.filter((r) => r.status).map((r) => [r.id, r.status])),
-    likes: m.results.filter((r) => r.liked).map((r) => r.id),
+    likes: m.results.filter((r) => r.liked).map((r) => r.id), tracks: Object.fromEntries(k.results.map((r) => [r.id, JSON.parse(r.data)])),
     prefs: acc.email === DEMO ? null : prefsOf(c.results) };
 }
 
@@ -161,11 +179,10 @@ async function newsOn(env, email) {
 // The reader's own dates in the issue's month: from the account's list and the site's list.json.
 async function mine(env, origin, voter, month) {
   if (!voter) return { html: "", text: "" };
-  const { results } = await env.DB.prepare("select id from watch where voter = ?").bind(voter).all();
-  const ids = new Set(results.map((r) => r.id));
-  if (!ids.size) return { html: "", text: "" };
+  const { results } = await env.DB.prepare(LISTED).bind(voter).all(), want = wants(results);
+  if (!results.length) return { html: "", text: "" };
   const list = await (await env.ASSETS.fetch(new Request(origin + "/data/list.json"))).json();
-  const rows = list.items.filter((t) => ids.has(t.id)).flatMap((t) => t.events.filter((ev) => ev.date.startsWith(month)).map((ev) => ({ t, ev })))
+  const rows = list.items.flatMap((t) => t.events.filter((ev) => ev.date.startsWith(month) && want(t, ev)).map((ev) => ({ t, ev })))
     .sort((a, b) => a.ev.date.localeCompare(b.ev.date));
   if (!rows.length) return { html: "", text: "" };
   const day = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
@@ -182,16 +199,20 @@ export async function route(req, env, url, body) {
   if (p === "/api/mark") {
     const b = await body(), many = b?.many === undefined ? [b] : b.many;
     if (!VOTER.test(b?.voter || "") || !Array.isArray(many) || !many.length || many.length > 500
-      || !many.every((x) => ID.test(x?.id || "") && STATUS.includes(x.status ?? ""))) return json({ error: "bad request" }, 400);
+      || !many.every((x) => ID.test(x?.id || "") && STATUS.includes(x.status ?? "") && trackOk(x.track))) return json({ error: "bad request" }, 400);
     const data = JSON.stringify(many.map((x) => ({ id: x.id, on: ["want", "watching"].includes(x.status) ? 1 : 0,
-      s: ["watching", "seen", "dropped"].includes(x.status) ? x.status : null, l: x.liked ? 1 : 0 })));
-    const rows = "(select value ->> 'id' id, value ->> 'on' yes, value ->> 's' s, value ->> 'l' l from json_each(?2))";
+      s: MARKED.includes(x.status) ? x.status : null, l: x.liked ? 1 : 0,
+      k: x.track === undefined ? 0 : 1, t: x.track && Object.keys(x.track).length ? JSON.stringify(x.track) : null })));
+    const rows = "(select value ->> 'id' id, value ->> 'on' yes, value ->> 's' s, value ->> 'l' l, value ->> 'k' k, value ->> 't' t from json_each(?2))";
     await env.DB.batch([
       env.DB.prepare(`insert or ignore into watch (voter, id) select ?1, id from ${rows} where yes = 1`).bind(b.voter, data),
       env.DB.prepare(`delete from watch where voter = ?1 and id in (select id from ${rows} where yes = 0)`).bind(b.voter, data),
       env.DB.prepare(`insert into mark (voter, id, status, liked) select ?1, id, s, l from ${rows} where s is not null or l = 1
         on conflict (voter, id) do update set status = excluded.status, liked = excluded.liked, at = datetime('now')`).bind(b.voter, data),
       env.DB.prepare(`delete from mark where voter = ?1 and id in (select id from ${rows} where s is null and l = 0)`).bind(b.voter, data),
+      env.DB.prepare(`insert into track (voter, id, data) select ?1, id, t from ${rows} where k = 1 and t is not null
+        on conflict (voter, id) do update set data = excluded.data, at = datetime('now')`).bind(b.voter, data),
+      env.DB.prepare(`delete from track where voter = ?1 and id in (select id from ${rows} where k = 1 and t is null)`).bind(b.voter, data),
     ]);
     if (b.many) return json({ ok: true });
     const r = await env.DB.prepare("select count(*) n from watch where id = ?").bind(b.id).first();
@@ -248,7 +269,8 @@ export async function route(req, env, url, body) {
     if (p === "/api/me/merge") {
       if (!VOTER.test(b?.from || "")) return json({ error: "bad request" }, 400);
       if (b.from !== acc.voter && !(await env.DB.prepare("select 1 from account where voter = ?").bind(b.from).first())) {
-        // The browser's own rows join the account's; on a clash the account's status stays, a heart of either stays. Its calendar
+        // The browser's own rows join the account's; on a clash the account's status stays, a heart of either stays; so do the
+        // account's own stars and episodes of a title. Its calendar
         // key follows. The marks first: they look at the account's own list, before the browser's list joins it.
         await env.DB.batch([
           env.DB.prepare(`insert into mark (voter, id, status, liked, at)
@@ -256,7 +278,9 @@ export async function route(req, env, url, body) {
             on conflict (voter, id) do update set status = coalesce(mark.status, excluded.status), liked = max(mark.liked, excluded.liked)`).bind(acc.voter, b.from),
           env.DB.prepare("delete from mark where voter = ? and status is null and liked = 0").bind(acc.voter),
           env.DB.prepare(`insert or ignore into watch (voter, id, at) select ?1, id, at from watch where voter = ?2
-            and id not in (select id from mark where voter = ?1 and status in ('seen', 'dropped'))`).bind(acc.voter, b.from),
+            and id not in (select id from mark where voter = ?1 and status is not null and status != 'watching')`).bind(acc.voter, b.from),
+          env.DB.prepare("insert or ignore into track (voter, id, data, at) select ?1, id, data, at from track where voter = ?2").bind(acc.voter, b.from),
+          env.DB.prepare("delete from track where voter = ?").bind(b.from),
           env.DB.prepare("delete from watch where voter = ?").bind(b.from),
           env.DB.prepare("delete from mark where voter = ?").bind(b.from),
           env.DB.prepare("update cal set voter = ? where voter = ?").bind(acc.voter, b.from),
@@ -281,6 +305,7 @@ export async function route(req, env, url, body) {
       await env.DB.batch([
         env.DB.prepare("delete from watch where voter = ?").bind(acc.voter),
         env.DB.prepare("delete from mark where voter = ?").bind(acc.voter),
+        env.DB.prepare("delete from track where voter = ?").bind(acc.voter),
         env.DB.prepare("delete from cal where voter = ?").bind(acc.voter),
         env.DB.prepare("delete from news where email = ?").bind(acc.email),
         env.DB.prepare("delete from sent where email = ?").bind(acc.email),
@@ -364,6 +389,8 @@ export async function route(req, env, url, body) {
     await env.DB.batch([
       env.DB.prepare("delete from watch where voter = ?").bind(voter),
       env.DB.prepare("delete from mark where voter = ?").bind(voter),
+      env.DB.prepare("delete from track where voter = ?").bind(voter),
+      ...seen.map((id, i) => env.DB.prepare("insert into track (voter, id, data) values (?, ?, ?)").bind(voter, id, JSON.stringify({ r: 5 - i, ...(id.startsWith("tv-") ? { a: today } : {}) }))),
       env.DB.prepare("delete from news where email = ?").bind(email),
       ...st.filter(([, s]) => s === "want" || s === "watching").map(([id]) => env.DB.prepare("insert or ignore into watch (voter, id) values (?, ?)").bind(voter, id)),
       ...st.filter(([id, s]) => s !== "want" || liked.has(id)).map(([id, s]) => env.DB.prepare("insert or replace into mark (voter, id, status, liked) values (?, ?, ?, ?)")

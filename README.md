@@ -80,6 +80,21 @@ JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on 
 
 ## Logo and brand
 
+**Scores** (mate, 2026-12-23): four, each answers one question, never mixed into one number. Trend (0 to 100, ours: how many people
+look at it now); the public score (0 to 10: TMDB for films, TVmaze for series and each episode); the visitor's own stars (1 to 5: a
+film, a series, a season; an episode has a heart, no stars); the match (what the visitor will like: only orders the game's titles and
+its "Coming soon, for you"). Seen is a fact, not a score.
+
+**Episodes**: one fact is kept, which episodes a visitor saw (`worker/account.js` TRACK, `site/app.js` drawEps); the status, "8 of 14" and
+"Next for you" come from it. "Seen it" on a series = every episode out that day; when a new season comes after that day, the series is back
+on My list, in the calendar feed and in the newsletter's own dates (`LISTED`). Specials do not count. Signed out, stars and episodes never
+leave the browser; a sign-in takes them into the account.
+
+**The game** (`/game`, `site/game.js`): marks what a visitor has seen, nine posters of a year at a time or one by one with stars. A swipe
+always goes to the next or the previous card. The next title is a guess from the visitor's own marks only (genre, years, film series),
+fame first. `tools/library.py` makes its list (the best known 25 films and 12 series of each year since 1980, TMDB) and the episodes of every
+series (TVmaze) into `var/data/library.json`, its own cache: each night only the series that changed are read again.
+
 **Share pictures** (`og:image`): every page has its own card, 1200 x 630 (mate's picks, 2026-12-23). The site: the orange seat
 (`tools/media/seat.mjs`). A title: its wide picture, name, date and our logo (`still.mjs`); with only a poster: `poster.mjs`. A
 topic: the wide picture of its best trending title. A card is a recipe; the same recipe gives the same address, so each one can

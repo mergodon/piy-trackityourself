@@ -454,3 +454,37 @@ button.setrow{border-width:0;background:none;font:inherit;cursor:pointer}.setbox
 @media (min-width:900px){.setrow.wideonly{display:flex}}
 @media (max-width:560px){.setrow:has(small){flex-wrap:wrap}.setrow:has(small)>div:first-child{flex:1 1 100%}.setrow:has(small) .ctl{max-width:none;justify-content:flex-start}}
 @media (max-width:700px){.has-back .gear{display:none}}
+
+/* The visitor's own stars (a title, a season) and episodes (app.js drawEps) */
+.mystars{display:flex;align-items:center;gap:10px;max-width:560px;margin:0 0 12px;font-weight:700;font-size:15px;min-height:44px}.mystars>span:first-child{white-space:nowrap}.mystars .later{display:none}.mystars [data-avg]{white-space:nowrap}.mystars [data-avg] b{color:var(--ink)}
+.mystars.wait .st5{display:none}.mystars.wait .later{display:block;font-weight:400}
+.st5{display:inline-flex}.st5 button{width:40px;height:44px;padding:0;border:0;background:none;color:#5d5d66;font-size:27px;line-height:1;cursor:pointer}.st5 button.on{color:var(--accent)}
+.track{padding-bottom:16px}.track h2{margin-bottom:4px}.prog{margin:0 0 8px}.prog span{color:var(--mute)}.progbar{height:6px;border-radius:3px;background:var(--card2);overflow:hidden;margin-bottom:10px}.progbar i{display:block;height:100%;background:var(--accent)}
+.season{border-top:1px solid var(--line)}.shead{display:flex;align-items:center;gap:10px}.shead [data-open]{flex:1;display:flex;align-items:center;gap:10px;min-height:50px;padding:0;border:0;background:none;color:var(--ink);font-weight:700;font-size:16px;text-align:left;cursor:pointer}
+.shead [data-open]:before{content:"\203A";width:12px;font-size:22px;line-height:1;color:var(--mute)}.shead [aria-expanded="true"]:before{transform:rotate(90deg)}
+.shead .all{min-height:36px;padding:4px 14px;border-radius:999px;border:1.5px solid var(--line);background:none;color:var(--ink);font-weight:700;font-size:14px;cursor:pointer}.shead .all[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#0b0b0c}
+.season .mystars{margin:0 0 4px 22px}.eps{list-style:none;margin:0 0 12px;padding:0}.eps li{display:flex;border-top:1px solid var(--line)}
+.ep{flex:1;min-width:0;display:grid;grid-template-columns:24px 2em minmax(0,1fr) auto;align-items:center;gap:8px;min-height:46px;padding:4px 0;border:0;background:none;color:var(--ink);font-size:15px;text-align:left;cursor:pointer}
+.ep:before{content:"";width:20px;height:20px;border-radius:50%;border:2px solid #6b6b74}.ep[aria-pressed="true"]:before{content:"\2713";display:grid;place-items:center;border-color:var(--accent);background:var(--accent);color:#0b0b0c;font-size:13px;font-weight:800}
+.ep b{color:var(--mute)}.ep small{white-space:nowrap}.ep small i{font-style:normal;color:var(--accent)}.ep:disabled{cursor:default;color:var(--mute)}.ep:disabled:before{border-style:dashed}
+.eh{flex:none;width:44px;border:0;background:none;color:#5d5d66;font-size:18px;cursor:pointer}.eh[aria-pressed="true"]{color:var(--accent)}.eh[hidden]{display:block;visibility:hidden}
+.titlebox h2{margin:0 0 8px;font-size:20px}.pills{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.pills button{min-height:42px;padding:6px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card2);color:var(--ink);font-weight:700;font-size:14.5px;cursor:pointer}.pills button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#0b0b0c}
+.stars5{color:var(--accent);letter-spacing:1px}[data-opentitle]{cursor:pointer}
+.gcard{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0;padding:12px 16px;border-radius:12px;background:var(--card);text-decoration:none}.gcard small{display:block}.gcard i{flex:none;font-style:normal;font-weight:800;padding:9px 18px;border-radius:10px;background:var(--accent);color:#0b0b0c}
+.yours{display:flex;flex-wrap:wrap;gap:8px}a.filterbtn{text-decoration:none}
+
+/* The game (game.js): one screen high, so a thumb reaches all of it; what comes for you is under it */
+.game{display:flex;flex-direction:column;gap:8px;max-width:480px;margin:0 auto;height:calc(100dvh - var(--sb) - var(--bar) - var(--bb));min-height:470px;max-height:860px;padding:10px 0 6px}
+.game h1{font-size:20px;margin:0}.ghead{display:flex;align-items:center;justify-content:space-between;gap:12px}.gcount{font-weight:700;font-size:14px;white-space:nowrap}.ghead .seg{flex:1}.ghead .seg button{flex:1;white-space:nowrap}
+.gbody{flex:1;min-height:0;display:flex;flex-direction:column}.gstage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.pane{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.pane.go{transition:transform .2s ease-out}.pane h2{margin:0 0 4px;font-size:22px;font-weight:800;line-height:1.1}
+.nine{flex:1;min-height:0;width:100%;display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));gap:7px;justify-items:center}.nine button{position:relative;height:100%;max-width:100%;aspect-ratio:2/3;padding:0;border:0;border-radius:9px;overflow:hidden;background:var(--card2);cursor:pointer}.nine img,.big1 img{display:block;width:100%;height:100%;object-fit:cover}
+.nine [aria-pressed="true"]:after{content:"";position:absolute;inset:0;border:4px solid var(--accent);border-radius:9px}.nine b{position:absolute;z-index:1;right:0;top:0;min-width:30px;padding:4px 8px;border-radius:0 9px 0 9px;background:var(--accent);color:#0b0b0c;font-size:15px;line-height:1.3}
+.big1{height:100%;max-width:100%;aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:var(--card2)}
+.gmeta{text-align:center;padding:8px 0 0}.gmeta b{display:block;font-size:19px;line-height:1.2;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gmeta span{display:block;color:var(--mute);font-size:14px}.gmeta small{display:block;color:var(--accent);font-weight:700}
+.st5.big{justify-content:center}.st5.big button{width:58px;height:52px;font-size:39px}
+.gacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.gacts button{min-height:46px;padding:4px;border:0;border-radius:11px;background:var(--card2);color:var(--ink);font-weight:700;font-size:14px;cursor:pointer}.gacts svg{width:19px;height:19px;margin-right:6px;vertical-align:-4px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.gacts [aria-pressed="true"]{background:var(--accent);color:#0b0b0c}
+.gmove{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;text-align:center;color:var(--mute);font-size:13.5px;line-height:1.25}.gmove>button{height:44px;border:0;background:none;color:var(--ink);font-size:30px;line-height:1;cursor:pointer}.gsay button{border:0;background:none;color:var(--ink);font-size:13.5px;text-decoration:underline;cursor:pointer;min-height:40px}
+.gyears{display:flex;align-items:flex-end;height:40px;padding-top:6px}.gyears button{flex:1;height:100%;display:flex;align-items:flex-end;padding:0 1px 0 0;border:0;background:none;cursor:pointer}.gyears i{display:block;width:100%;background:var(--line);border-radius:2px 2px 0 0}.gyears .has i{background:#a33a0c}.gyears .now i{background:var(--accent)}
+.gend{margin:auto;font-weight:700;font-size:18px;text-align:center}
+.p-game .foot .ask{display:none}

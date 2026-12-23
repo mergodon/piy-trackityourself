@@ -34,15 +34,17 @@ python3 -I tools/check.py "$NEW" $PREV
 mv "$NEW" "var/snapshots/$DAY.json"
 cp "var/snapshots/$DAY.json" var/data/releases.json
 python3 -I tools/archive.py var/data/releases.json var/data/archive.json   # released titles keep their page
+# the game's titles and the episodes: it is its own cache, so on a bad night yesterday's file stays
+python3 -I tools/library.py var/data/library.json var/data/releases.json var/data/archive.json || { [ -s var/data/library.json ] && echo "library: yesterday's stays"; }
 ls var/snapshots/*.json | sort | head -n -7 | xargs -r rm --   # keep the newest 7
 echo "3 signals ($SERP)"
 python3 -I tools/signals.py var/data/releases.json var/data/signals.json --serpapi "$SERP"
 echo "4 build"
 source <(grep -E '^export CLOUDFLARE_(API_TOKEN|ACCOUNT_ID)=' "$HOME/.secrets")   # systemd has no shell env: only these two
 # the share cards first: the build puts in the address of each card that exists
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --recipes var/data/cards.json
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --library var/data/library.json --recipes var/data/cards.json
 CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID node tools/media.mjs sync var/data/cards.json var/data/card-urls.json
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --lastmod var/data/lastmod.json --cards var/data/card-urls.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --library var/data/library.json --lastmod var/data/lastmod.json --cards var/data/card-urls.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
 python3 -I tools/brand_check.py   # our words against the PIY brand rules
 python3 -I tools/seo_check.py dist   # titles, descriptions, h1, canonical, JSON-LD, links, sitemap: a fault stops the release
 echo "5 test"

@@ -27,6 +27,7 @@ def fmt_day(d):
 
 TODAY = [None]   # the snapshot's day, set in main()
 SIG = {}   # the signals of every title (tools/signals.py); empty when the build runs without them
+LIB = {"titles": [], "episodes": {}}   # tools/library.py: the titles of the game, the episodes of every series
 CARDS = {}   # {page: the address of its share card, "*": the site's own}: tools/media.mjs sync
 TWINS = set()   # titles that a film and a series share ("Steps"): their pages name the kind, so no two pages are the same
 
@@ -209,6 +210,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name
     <button type="button" class="linkbtn" data-consent hidden>Cookie choice</button></p>
   <p class="small">A free, open source project. Not affiliated with or endorsed by TVmaze, TMDB, JustWatch or any studio. Titles and pictures belong to their owners.</p>
 </footer>
+{trackwords()}
 <script src="https://promptityourself.com/report.js" data-project="trackityourself" defer></script>
 <script src="/consent.js" defer></script>
 <script src="/app.js" defer></script>
@@ -408,7 +410,7 @@ def overview(items, today, origin, hubs):
     body = f"""<h1 class="sr">New series and films this week</h1>
 <section class="tops" data-tops aria-roledescription="carousel" aria-label="{GW["region"]}"><div class="slides" tabindex="0">{"".join(slides(items)[:TOPS])}</div>
 <p class="topnav" hidden><button type="button" data-pause data-play="{GW["play"]}" aria-label="{GW["pause"]}"></button><span data-dots></span></p></section>
-<p class="yours"><button type="button" class="filterbtn" data-opengenres>{GW["btn"]} <b data-gn></b></button></p>
+<p class="yours"><button type="button" class="filterbtn" data-opengenres>{GW["btn"]} <b data-gn></b></button> <a class="filterbtn" href="/game">{ICON["check"]}{e(GAME["h1"])}</a></p>
 <p class="nohit" data-nogenre hidden>{GW["none"]}</p>
 {genre_box(items)}
 {optin()}
@@ -860,6 +862,50 @@ def crumb_path(t, kev, hubs):
     return out + [(month["short"], month["path"]) if month else (f"{d:%B %-d}", f"/radar#d-{d}")]
 
 
+def trackwords():
+    """The words app.js needs to draw the stars and the episodes, once on each page."""
+    w = TRK | {k: ST[k] for k in ("watching", "seen", "dropped", "like")} | {"no": GAME["no"], "want": MYTABS["list"]}
+    return f'<div data-trackwords="{e(json.dumps(w, ensure_ascii=False))}" hidden></div>'
+
+
+def st5():
+    return "".join(f'<button type="button" data-star="{k}" aria-pressed="false" aria-label="{e(TRK["of"].format(n=k))}">&#9733;</button>' for k in range(1, 6))
+
+
+def mystars(t):
+    """The visitor's own stars (app.js setStars). Before a title is out: a line in their place."""
+    first = t["events"][0]
+    wait = f' data-from="{first["date"]}"' if first["kind"] in ("cinema", "series") else ""
+    return (f'<div class="mystars" data-stars="{t["id"]}"{wait} role="group" aria-label="{TRK["stars"]}"><span>{TRK["stars"]}</span><span class="st5">{st5()}</span>'
+            f'<small data-avg title="{TRK["avg"]}" hidden>&Oslash; <b></b></small><small class="later">{TRK["wait"]}</small></div>')
+
+
+def myeps(t):
+    """The visitor's own episodes: drawn by app.js from /data/tv/<id>.json (the page itself stays the same for everyone)."""
+    return f'<section class="story track" id="your-episodes" data-episodes="{t["id"]}" hidden></section>' if LIB["episodes"].get(t["id"], {}).get("seasons") else ""
+
+
+def game(origin):
+    """/game: the best known titles since 1980, nine at a time (a year on each card) or one by one (site/game.js)."""
+    w = "".join(f' data-{k.replace("_", "-")}="{e(v)}"' for k, v in GAME.items())
+    body = f"""<section class="game" data-game{w}><h1 class="h1 solo">{e(GAME["h1"])}</h1>
+<div class="ghead"><div class="seg" role="group" aria-label="{e(GAME["h1"])}"><button type="button" data-gmode="nine" aria-pressed="true">{e(GAME["nine"])}</button><button type="button" data-gmode="one" aria-pressed="false">{e(GAME["one"])}</button></div><a href="/my" class="gcount" data-gcount></a></div>
+<div data-gbody class="gbody"><noscript>{e(GAME["desc"])}</noscript></div></section>
+<section class="rail grid gsoon" data-gsoon hidden><h2>{e(GAME["soon"])}</h2><ul class="list"></ul></section>"""
+    return page(f'{GAME["h1"]} | {NAME}', GAME["desc"], "/game", body, origin, name=GAME["h1"], back="/my", cls="p-game").replace(
+        '<script src="/app.js" defer></script>', '<script src="/app.js" defer></script>\n<script src="/game.js" defer></script>')
+
+
+def write_library(out):
+    """What the browser reads of the library: the game's titles, and one small file of episodes for each series."""
+    ts = LIB["titles"]
+    gs = sorted({g for t in ts for g in t["genres"]})
+    write(f"{out}/data/library.json", json.dumps({"g": gs, "t": [[t["id"], t["title"], t["year"], [gs.index(g) for g in t["genres"]], t["pic"], t["votes"], t.get("set", 0)] for t in ts]},
+                                                 ensure_ascii=False, separators=(",", ":")))
+    for i, x in LIB["episodes"].items():
+        if x["seasons"]: write(f"{out}/data/tv/{i}.json", json.dumps({"u": x["url"], "s": x["seasons"]}, ensure_ascii=False, separators=(",", ":")))
+
+
 def actions(t):
     """The bar of a title (a phone: at the bottom, above the tabs): Add, Watching (series only), Seen it, Like, More; and
     the panel behind More with every status, the date as a calendar file and Share (app.js setMark, sheet)."""
@@ -936,6 +982,7 @@ def title_page(t, items, origin, hubs=()):
     <h1>{e(h1)}{f' <span class="yr">({first[:4]})</span>' if t["kind"] == "movie" else ""}</h1>
     <ul class="events">{evs}</ul>
     {scores(t)}
+    {mystars(t)}
     {actions(t)}
     <p class="count" data-count="{t['id']}"></p>
     <p class="summary">{e(t['summary']) or 'No summary yet.'}</p>
@@ -943,6 +990,7 @@ def title_page(t, items, origin, hubs=()):
     <p class="links">{''.join(links)}</p>
   </div>
 </article>
+{myeps(t)}
 {interest(t)}
 {story(t, key_event(t))}
 {prov}
@@ -992,8 +1040,17 @@ def title_page(t, items, origin, hubs=()):
 # My link (app.js: data-mylink, data-take): words from the PIY writer (#85).
 # The statuses and the account (worker/account.js): words checked by the PIY writer (README "Words").
 ST = {"group": "My status", "watching": "Watching", "seen": "Seen it", "dropped": "Dropped", "like": "Like"}
+# The stars, the episodes and the game (app.js, game.js): words checked by the PIY writer (#219).
+TRK = {"stars": "Your stars", "of": "{n} of 5 stars", "wait": "You can give stars when it is out.", "avg": "The average of your season stars",
+       "h2": "Your episodes", "n": "{n} of {total} episodes seen", "next": "Next for you: season {s}, episode {n}", "done": "You are up to date.",
+       "all": "All seen", "hint": "Tap an episode and the ones before it are marked too.", "season": "Season {n}", "ep": "Episode {n}", "credit": "Episodes and their scores from"}
+GAME = {"h1": "What have you seen?", "desc": "Mark the films and series you have seen, fast: tap nine at a time or give stars one by one. We guess the next title from your answers.",
+        "nine": "Nine at a time", "one": "One by one", "nine_hint": "Tap what you saw. Swipe for the next nine.", "one_hint": "Seen it? Tap the stars. If not, swipe on.",
+        "rate_hint": "You saw this one. How good was it?", "no": "Not for me", "why_set": "You saw another film in this series", "why_genre": "You saw a lot of {genre}",
+        "why_year": "You saw a lot from around {year}", "why_fame": "Well known", "far": "How far did you get?", "soon": "Coming soon, for you",
+        "end": "That was the last one. Nothing is left to mark.", "inv_h": "Have you seen a lot already?", "inv_p": "Mark them fast in a small game: one tap for each title.", "inv_b": "Play"}
 ACCT = {"h2": "Your list on every device",
-        "p": "An account is optional. Sign in with your email address. We send you a link: no password. Your list, your statuses, your hearts and your choices (genres, country, views and filters) are then the same on every device where you sign in.",
+        "p": "An account is optional. Sign in with your email address. We send you a link: no password. Your list, your statuses, your stars, your episodes and your choices (genres, country, views and filters) are then the same on every device where you sign in.",
         "news": "Also send me the monthly newsletter",
         "btn": "Email me a sign-in link",
         "sent": "Check your email. The link works for 30 minutes.",
@@ -1027,7 +1084,7 @@ APP = {"btn": "Add to home screen", "h2": "Track It Yourself on your home screen
        "close": "Close"}
 
 MYTABS = {"list": "On my list", "seen": "Seen", "dropped": "Dropped", "liked": "Liked",
-          "none": "Nothing here yet. Mark a title on its page: Seen it, Dropped or Like.", "remove": "Remove"}
+          "none": "Nothing here yet. Mark a title on its page, or play the game to mark many at once.", "remove": "Remove"}
 
 MYLINK = {"link_p": "Or share your list with a link to your other stuff. My link holds your list and your choices. Send it to your other phone or computer, or bookmark it: Chrome and iCloud copy bookmarks to your other devices.",
           "link_btn": "Share my link",
@@ -1070,7 +1127,7 @@ def my(origin, items):
     body = take + f"""<h1 class="sr">My list</h1><p class="msg" role="status" data-acctmsg {said}></p>""" + """
 <div class="myrow"><div class="seg mytabs" role="group" aria-label="Show">""" + tabs + """</div>
 <div class="seg myview" role="group" aria-label="View">""" + views + """</div></div>
-""" + optin() + """
+""" + optin() + f"""<a class="gcard" href="/game"><span><b>{e(GAME["inv_h"])}</b><small>{e(GAME["inv_p"])}</small></span><i>{e(GAME["inv_b"])}</i></a>""" + """
 <div data-listpart>
 <div class="week" data-week hidden></div>
 <div class="mycal rows" id="mycal" data-none=\"""" + e(UI["nomonth"]) + """\"></div><div id="mymonth" hidden></div>
@@ -1166,10 +1223,12 @@ def main():
     ap.add_argument("--signals", help="tools/signals.py output; without it there is no Trending row")
     ap.add_argument("--lastmod", help="a JSON file (var/data/lastmod.json): each sitemap URL's content hash and the day it last changed")
     ap.add_argument("--archive", help="tools/archive.py output: titles that left the calendar keep their page (not in the calendar)")
+    ap.add_argument("--library", required=True, help="tools/library.py output: the titles of the game and the episodes of every series")
     ap.add_argument("--recipes", help="write the share cards' recipes to this file and stop: nothing is built")
     ap.add_argument("--cards", help="tools/media.mjs sync output: the address of each page's share card")
     a = ap.parse_args()
     if a.cards and os.path.exists(a.cards): CARDS.update(json.load(open(a.cards)))
+    LIB.update(json.load(open(a.library)))
     d = json.load(open(a.data))
     items, today = d["items"], dt.date.fromisoformat(d["generated"][:10])   # the snapshot's day, never the clock
     TODAY[0] = today
@@ -1207,6 +1266,8 @@ def main():
         write(f"{a.out}{h['path']}.html", hub_page(h, hubs, today, a.origin))
     for n, text in zip(("my", "account"), my(a.origin, cal)): write(f"{a.out}/{n}.html", text)
     write(f"{a.out}/newsletter.html", newsletter(a.origin))
+    write(f"{a.out}/game.html", game(a.origin))
+    write_library(a.out)
     kinds = {}
     for t in items + old: kinds.setdefault(norm_title(t["title"]), set()).add(t["kind"])
     TWINS.update(n for n, k in kinds.items() if len(k) > 1)
@@ -1217,7 +1278,7 @@ def main():
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
     # My list's Seen, Dropped and Liked tabs: every title with a page, the archived ones too (they left list.json)
     write(f"{a.out}/data/all.json", json.dumps({t["id"]: [t["title"], t["path"], pic(t)] for t in items + old}, separators=(",", ":")))
-    urls = ["/", "/browse", "/radar", "/about", "/newsletter"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
+    urls = ["/", "/browse", "/radar", "/game", "/about", "/newsletter"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
     seen = json.load(open(a.lastmod)) if a.lastmod and os.path.exists(a.lastmod) else {}
     mod = {u: changed(seen, u, open(f"{a.out}{u if u != '/' else '/index'}.html").read(), today.isoformat()) for u in urls}
     if a.lastmod:
