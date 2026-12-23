@@ -27,6 +27,7 @@ def fmt_day(d):
 
 TODAY = [None]   # the snapshot's day, set in main()
 SIG = {}   # the signals of every title (tools/signals.py); empty when the build runs without them
+CARDS = {}   # {page: the address of its share card, "*": the site's own}: tools/media.mjs sync
 TWINS = set()   # titles that a film and a series share ("Steps"): their pages name the kind, so no two pages are the same
 
 
@@ -142,7 +143,10 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name
     tab = lambda url, ico, label, extra="": f'<a href="{url}" data-nav="{url}">{ICON[ico]}<span{extra}>{label}</span></a>'
     canon = origin.rstrip("/") + path
     alt = "".join(f'<link rel="alternate" hreflang="{h}" href="{e(origin.rstrip("/") + p)}">\n' for h, p in ALT.get(path, []) if index)
-    og_image = og_image or origin.rstrip("/") + "/img/og.jpg?v=2"   # v: up when the picture changes (the apps keep an old one). Our own cinema picture (tools/brand.mjs) where a page has no poster
+    # Our own card of the page (tools/media.mjs). None made: the page's plain picture, else the site's card.
+    if path in CARDS: og_image, tall = CARDS[path], False
+    og_image = og_image or CARDS.get("*") or origin.rstrip("/") + "/img/og.jpg?v=3"
+    size = '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">\n' if og_image in CARDS.values() else ""
     ld = "".join(f'<script type="application/ld+json">{json.dumps(x, separators=(",", ":")).replace("</", "<\\/")}</script>\n' for x in (ld or []))
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -158,7 +162,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name
 <meta property="og:type" content="website">
 <meta property="og:url" content="{e(canon)}">
 <meta property="og:image" content="{e(og_image)}">
-<meta name="twitter:card" content="{"summary" if tall else "summary_large_image"}">
+{size}<meta name="twitter:card" content="{"summary" if tall else "summary_large_image"}">
 <meta name="theme-color" content="#0b0b0c">
 <meta name="google-site-verification" content="S4rhztnXjRVZHqqsqb4aLuKfijOmZF_mHcfB30zl30U">
 <meta name="msvalidate.01" content="035204A22CECAF320CD0049CCE7EBAA3">
@@ -720,6 +724,11 @@ def browse(hubs, here=None):
     return f'<section class="browse"><h2>Browse releases</h2>{"".join(rows)}</section>'
 
 
+def wide_pic(ts):
+    """A topic's picture: the wide one of its best trending title, never a poster (cut at the neck)."""
+    return next((x["backdrop"] for x in sorted({t["id"]: t for t in ts}.values(), key=lambda x: (-(score(x) or -1), x["id"])) if x.get("backdrop")), "")
+
+
 def hub_page(h, hubs, today, origin):
     evs = h["evs"]
     titles = list(dict.fromkeys(t["id"] for t, _ in evs))
@@ -759,9 +768,7 @@ def hub_page(h, hubs, today, origin):
               {"@type": "ListItem", "position": 3 if up else 2, "name": h["h1"], "item": url}]}]
     names = ", ".join(by_id[i]["title"] for i in sorted(titles, key=lambda i: (-by_id[i]["rank"], i))[:3])   # the best known
     desc = f'{h["h1"]}{"" if h.get("cc") else " in the US"}: {names} and more. {len(titles)} titles with theater, streaming and premiere dates.'
-    # a share card is wide: the best trending title with a wide picture, never a poster (cut at the neck)
-    share = next((x["backdrop"] for x in sorted(by_id.values(), key=lambda x: (-(score(x) or -1), x["id"])) if x.get("backdrop")), "")
-    return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, share, ld=ld, name=h["short"], back=h.get("parent") or "/browse")
+    return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, wide_pic(by_id.values()), ld=ld, name=h["short"], back=h.get("parent") or "/browse")
 
 
 # How a season comes out (TVmaze episode lists, tools/fetch.py season_facts). Words: the PIY writer, request #74.
@@ -1123,8 +1130,25 @@ def write(path, text):
 
 # What changes every night without a change of the page's content: the trend (its section, chips, the Trend fact, the
 # sort key) and the JSON-LD. A moved date, new words, a new title in a list: a change.
-NOISE = re.compile(r'<section class="interest".*?</section>|<script type="application/ld\+json">.*?</script>|<b class="tr"[^>]*>.*?</b>'
+NOISE = re.compile(r'<meta property="og:image[^>]*>|<section class="interest".*?</section>|<script type="application/ld\+json">.*?</script>|<b class="tr"[^>]*>.*?</b>'
                    r'|data-score="[^"]*"|<a class="sc trend".*?</a>|<dt>Trend</dt><dd>.*?</dd>|<a class="tophero".*?</a>', re.S)
+
+
+def recipes(items, hubs):
+    """The share cards of the titles and the topics, for tools/media.mjs: a wide picture (still), else the poster, else none."""
+    credit = lambda u: "Picture: TVmaze" if "tvmaze.com" in u else "Picture: TMDB"
+    out = []
+    for t in items:
+        ev, back = key_event(t), t.get("backdrop")
+        art = back or (t["poster"] or "").replace("/medium_portrait/", "/original_untouched/").replace("/w342/", "/w500/")
+        if not art: continue
+        d = dt.date.fromisoformat(ev["date"])
+        out.append({"page": t["path"], "template": "still" if back else "poster", "pic": art,
+                    "fields": {"title": t["title"], "tag": ev["label"], "date": f"{d:%b} {d.day}, {d.year}", "credit": credit(art)}})
+    for h in hubs:
+        if art := wide_pic(t for t, _ in h["evs"]):
+            out.append({"page": h["path"], "template": "still", "pic": art, "fields": {"title": h["h1"], "credit": credit(art)}})
+    return out
 
 
 def changed(seen, url, html_text, today):
@@ -1142,13 +1166,28 @@ def main():
     ap.add_argument("--signals", help="tools/signals.py output; without it there is no Trending row")
     ap.add_argument("--lastmod", help="a JSON file (var/data/lastmod.json): each sitemap URL's content hash and the day it last changed")
     ap.add_argument("--archive", help="tools/archive.py output: titles that left the calendar keep their page (not in the calendar)")
+    ap.add_argument("--recipes", help="write the share cards' recipes to this file and stop: nothing is built")
+    ap.add_argument("--cards", help="tools/media.mjs sync output: the address of each page's share card")
     a = ap.parse_args()
+    if a.cards and os.path.exists(a.cards): CARDS.update(json.load(open(a.cards)))
     d = json.load(open(a.data))
     items, today = d["items"], dt.date.fromisoformat(d["generated"][:10])   # the snapshot's day, never the clock
     TODAY[0] = today
     if a.signals:
         SIG.update(json.load(open(a.signals)))
     # Empty dist/, never delete it: the dev server (wrangler dev) watches the folder and serves 404s for a new one.
+    now = {t["id"] for t in items}
+    old = [t for i, t in sorted(json.load(open(a.archive)).items()) if i not in now] if a.archive else []
+    used = {t["path"] for t in items}
+    for t in old:   # another title has this address now (two films called Hunger): the archived one takes its id
+        if t["path"] in used: t["path"] += "-" + t["id"].split("-")[1]
+        used.add(t["path"])
+    since = (today - dt.timedelta(RECENT)).isoformat()   # older dates: only in the Calendar and on the title pages
+    cal = [t | {"events": evs} for t in items if (evs := [ev for ev in t["events"] if ev["date"] >= since])]
+    hubs = hub_list(cal, today)
+    if a.recipes:
+        write(a.recipes, json.dumps(recipes(items + old, hubs)))
+        return
     os.makedirs(a.out, exist_ok=True)
     for n in os.listdir(a.out):
         x = os.path.join(a.out, n)
@@ -1158,9 +1197,6 @@ def main():
     body = lambda n: open(os.path.join(src, n)).read()
     write(f"{a.out}/about.html", page(f"About | {NAME}", "How Track It Yourself is made, its sources and what it keeps.", "/about", body("_about.html"), a.origin, name="About", back="/"))
     write(f"{a.out}/404.html", page(f"Not found | {NAME}", "This page is not on the calendar.", "/404", body("_404.html"), a.origin, index=False, name="Not found", back="/"))
-    since = (today - dt.timedelta(RECENT)).isoformat()   # older dates: only in the Calendar and on the title pages
-    cal = [t | {"events": evs} for t in items if (evs := [ev for ev in t["events"] if ev["date"] >= since])]
-    hubs = hub_list(cal, today)
     set_alternates(hubs)
     write(f"{a.out}/browse.html", discover(cal, today, a.origin, hubs))
     write(f"{a.out}/index.html", overview(cal, today, a.origin, hubs))
@@ -1171,12 +1207,6 @@ def main():
         write(f"{a.out}{h['path']}.html", hub_page(h, hubs, today, a.origin))
     for n, text in zip(("my", "account"), my(a.origin, cal)): write(f"{a.out}/{n}.html", text)
     write(f"{a.out}/newsletter.html", newsletter(a.origin))
-    now = {t["id"] for t in items}
-    old = [t for i, t in sorted(json.load(open(a.archive)).items()) if i not in now] if a.archive else []
-    used = {t["path"] for t in items}
-    for t in old:   # another title has this address now (two films called Hunger): the archived one takes its id
-        if t["path"] in used: t["path"] += "-" + t["id"].split("-")[1]
-        used.add(t["path"])
     kinds = {}
     for t in items + old: kinds.setdefault(norm_title(t["title"]), set()).add(t["kind"])
     TWINS.update(n for n, k in kinds.items() if len(k) > 1)

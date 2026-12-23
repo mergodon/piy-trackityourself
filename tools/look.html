@@ -62,10 +62,6 @@ iframe{border:0;background:#0b0b0c;box-shadow:0 0 0 10px #000,0 0 0 11px #333;bo
 const PAGES = /*PAGES*/null, TODAY = /*TODAY*/null;
 // Each group: key, title, options [value, label, note]. The first option is the live site; REC is Claude's pick.
 const GROUPS = [
-  ["logo", "Logo", [
-    ["smile", "T)Y, the smile on its side (now)", "The logo on the site today."],
-    ["face", "T|Y with the smile below", "Your first idea: the Prompt It Yourself face, our letters as the eyes."],
-    ["bottom", "T>Y with the smile below", "The version before today's: an arrow as the nose."]]],
   ["head", "Top bar on a phone", [
     ["a", "One row (now)", "Logo, four links and search in one row. Tight on small phones."],
     ["b", "Links at the bottom, like an app", "The name at the top; the four links and search at the bottom, under your thumb."],
@@ -89,7 +85,7 @@ const GROUPS = [
     ["a", "Small posters, no labels (now)", ""],
     ["b", "The same cards as Browse", "With the labels of the card you picked above."]]],
 ];
-const REC = { logo: "face", head: "b", card: "b", cols: "2", graph: "b", promo: "b", near: "b" };
+const REC = { head: "b", card: "b", cols: "2", graph: "b", promo: "b", near: "b" };
 const NOW = Object.fromEntries(GROUPS.map(([k, , o]) => [k, o[0][0]]));
 let pick = { ...NOW }, pg = "Browse", dev = "phone";
 
@@ -176,7 +172,6 @@ function paint() {
   const f = document.getElementById("f"), d = f.contentDocument;
   if (d?.documentElement) {
     d.documentElement.className = Object.entries(pick).map(([k, v]) => `${k}-${v}`).join(" ");
-    const img = d.querySelector(".brand img"); if (img) img.src = `logos/logo-${pick.logo}-dot.svg`;
   }
   document.querySelectorAll(".opt").forEach((b) => b.setAttribute("aria-pressed", String(pick[b.dataset.k] === b.dataset.v)));
   document.querySelectorAll("[data-pg]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pg === pg)));
@@ -190,7 +185,7 @@ function load() {
   f.srcdoc = PAGES[pg];
 }
 document.getElementById("groups").innerHTML = GROUPS.map(([k, title, opts]) => `<fieldset><legend>${title}</legend>` + opts.map(([v, label, note], i) =>
-  `<button class="opt" data-k="${k}" data-v="${v}">${k === "logo" ? `<img src="logos/logo-${v}-dot.svg" alt="">` : `<b>${String.fromCharCode(65 + i)}</b>`}`
+  `<button class="opt" data-k="${k}" data-v="${v}"><b>${String.fromCharCode(65 + i)}</b>`
   + `<span>${label}${REC[k] === v ? ' <span class="rec">(Claude\'s pick)</span>' : ""}<small>${note}</small></span></button>`).join("") + "</fieldset>").join("");
 document.getElementById("top").innerHTML = Object.keys(PAGES).map((p) => `<button class="btn" data-pg="${p}">${p}</button>`).join("")
   + '<span class="sep"></span><button class="btn" data-dev="phone">Phone</button><button class="btn" data-dev="desk">Desktop</button>';

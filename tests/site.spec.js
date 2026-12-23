@@ -565,20 +565,24 @@ test("home header: the real still of tonight's #1 trend, linked to its page", as
   await expect(page).toHaveURL(new RegExp(href.replace(/[/]/g, "\\/") + "$"));
 });
 
-test("brand: our share picture where a page has no poster; the app's manifest and start screens", async ({ page, request }) => {
+const CARD = /^https:\/\/media\.trackityourself\.com\/og\/[a-f0-9]{20}\.jpg$/;   // tools/media.mjs
+test("brand: the site's own share card on a page without one of its own; the app's manifest and start screens", async ({ page, request }) => {
   await page.goto("/radar", { waitUntil: "domcontentloaded" });
   const og = await page.locator('meta[property="og:image"]').getAttribute("content");
-  expect(og).toMatch(/\/img\/og\.jpg\?v=\d+$/);
-  expect((await request.get("/img/og.jpg")).status()).toBe(200);
+  expect(og).toMatch(CARD);
+  await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute("content", "1200");
+  const home = await (await request.get("/")).text();
+  expect(home).toContain(`og:image" content="${og}"`);   // the same one on every such page
+  expect((await request.get("/img/og.jpg")).status()).toBe(200);   // the same picture, for a build without the cards
   const m = await (await request.get(await page.locator('link[rel="manifest"]').getAttribute("href"))).json();
   expect(m.display).toBe("standalone");
   for (const i of m.icons) expect((await request.get(i.src)).status()).toBe(200);
   const starts = await page.locator('link[rel="apple-touch-startup-image"]').evaluateAll((l) => l.map((x) => x.getAttribute("href")));
   expect(starts.length).toBe(7);
   for (const s of starts) expect((await request.get(s)).status()).toBe(200);
-  // a title page keeps its own poster
+  // a title page has its own card
   await page.goto("/movie/avengers-doomsday", { waitUntil: "domcontentloaded" });
-  expect(await page.locator('meta[property="og:image"]').getAttribute("content")).toMatch(/image\.tmdb\.org/);
+  expect(await page.locator('meta[property="og:image"]').getAttribute("content")).toMatch(CARD);
 });
 
 test("series page: how the season comes out, from TVmaze's episode list", async ({ page, request }) => {
@@ -737,10 +741,10 @@ test("where to watch: the country opened last opens first on the next title page
   await expect(page.locator('#where details[data-cc="US"]')).not.toHaveAttribute("open", "");
 });
 
-test("design (mate's picks): the face logo, 2 posters a row on a phone, the date alone on the poster, the links at the bottom", async ({ page }, info) => {
+test("design (mate's picks): the t and the dot as the logo, 2 posters a row on a phone, the date alone on the poster, the links at the bottom", async ({ page }, info) => {
   await page.goto("/browse");
   await expect(page.locator(".brand img")).toHaveAttribute("src", "/img/icon.svg");
-  expect(await (await page.request.get("/img/icon.svg")).text()).toContain('d="M50.3 14V57"');   // PIY's bar between T and Y
+  expect(await (await page.request.get("/img/icon.svg")).text()).toMatch(/<circle [^>]*fill="#ff4d00"/);   // the orange dot beside the t
   const pic = page.locator("#by-trend li.row .pic").first();
   await expect(pic.locator(".dt")).toBeVisible();
   await expect(pic.locator(".badge, .cd")).toHaveCount(0);
@@ -972,10 +976,21 @@ test("my list: the open tab is there again at the next visit; tabs and view stan
   await noOverflow(page);
 });
 
-test("share pictures: a wide one on a topic page, a small card where a title has only a poster", async ({ request }) => {
+test("share pictures: a title and a topic each have their own card, and it opens", async ({ request }) => {
   const og = async (u) => { const h = await (await request.get(u)).text(); return [/og:image" content="([^"]+)/.exec(h)[1], /twitter:card" content="([^"]+)/.exec(h)[1]]; };
-  for (const u of ["/streaming/netflix", "/genre/drama", "/this-week"]) { const [img, card] = await og(u); expect(img).not.toMatch(/portrait|\/w342\/|\/w500\//); expect(card).toBe("summary_large_image"); }
-  const [home] = await og("/"); expect(home).toMatch(/\/img\/og\.jpg\?v=2$/);
+  const { items } = await (await request.get("/data/list.json")).json();
+  const seen = new Set();
+  // one title in 20 may have no card (its picture is gone: media.mjs sync), then it shares the plain picture
+  const titles = [];
+  for (const t of items.filter((t) => t.pic).slice(0, 10)) if (CARD.test((await og(t.path))[0])) titles.push(t.path);
+  expect(titles.length).toBeGreaterThan(7);
+  for (const u of ["/", "/genre/horror", "/this-week", ...titles.slice(0, 3)]) {
+    const [img, card] = await og(u);
+    expect(img, u).toMatch(CARD); expect(card).toBe("summary_large_image"); seen.add(img);
+    const r = await request.get(img);
+    expect(r.status(), img).toBe(200); expect(r.headers()["content-type"]).toBe("image/jpeg");
+  }
+  expect(seen.size).toBe(6);
 });
 
 test("calendar: Today is the visitor's own day, not UTC's (an evening in New York)", async ({ browser, request }) => {

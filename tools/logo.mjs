@@ -1,64 +1,26 @@
 #!/usr/bin/env node
-// The Track It Yourself logo: T|Y with the smile below, the Prompt It Yourself face with our letters as the eyes (mate, 2026-12-20, from the picker). `node tools/logo.mjs`, then commit site/img/ and
-// site/*.png|ico. `node tools/logo.mjs --preview <dir>` writes the other colour sets as SVG too, for a review.
+// The Track It Yourself logo: the t of our name and the orange dot that ends it (mate's pick, 1 of 10, 2026-12-23; before it: T|Y
+// with the smile). `node tools/logo.mjs`, then `node tools/brand.mjs` and `node tools/media.mjs draw site/img` (the start
+// screens and the site's share card show the logo), and commit site/.
 //
-// From PIY's own mark (mergodon/promptityourself-web src/data/logo-mark.ts, the one source of the mark): round corners
-// (17%), the face scaled .9, the eyes T and Y in PIY's font (Atkinson Hyperlegible Next ExtraBold, wght 800, outlined),
-// PIY's scale (0.050898 a font unit), baseline (y 53) and eye points (26.5 and 75), PIY's pen (9, round ends). Ours
-// ("face", mate's pick in tools/look.py, 2026-12-20): PIY's bar between the eyes and PIY's smile under them, the smile
-// orange. The other shapes stay for a preview: "smile" (T)Y, the smile on its side in the middle), "arrow", "bottom". The colours are ours ("Dot", site/style.css): black, white, the orange smile.
+// The t: Archivo ExtraBold (wght 800), the site's own font (site/fonts), as an outline, 62 of the tile's 100 high. The colours
+// are the site's ("Dot", site/style.css): the black tile, white, the orange dot.
 //
 // Writes: site/img/icon.svg (the tile), site/favicon.ico (16, 32, 48), site/apple-touch-icon.png (180, square: iOS
-// rounds it), site/img/icon-192.png, site/img/icon-512.png. The font (OFL) is fetched to var/fonts/, never into git.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+// rounds it), site/img/icon-192.png, site/img/icon-512.png.
+import { writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as fontkit from "fontkit";
 import { chromium } from "@playwright/test";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext%5Bwght%5D.ttf";
-const FONT = join(ROOT, "var", "fonts", "AtkinsonHyperlegibleNext.ttf");
-const NAME = "Track It Yourself";
-const RADIUS = 17, K = 0.050898, BASE = 53, EYES = [["T", 26.5], ["Y", 75]], PEN = 9;
-const NOSES = { smile: ["M46.6 14Q61 35.5 46.6 57", false], arrow: ["M47.6 14L55.6 35.5L47.6 57", false], bottom: ["M47.6 14L55.6 35.5L47.6 57", true],
-  face: ["M50.3 14V57", true] };
-// face: the site's (PIY's own bar and smile, the first S|C idea); smile: ")" the logo until 2026-12-20; arrow: ">" alone; bottom: ">" and the smile under it. [path, the smile under it]
-// The colour sets: the first is the site's. tile, eyes and nose, smile.
-const SETS = { dot: ["#0b0b0c", "#ffffff", "#ff4d00"], orange: ["#ff4d00", "#0b0b0c", "#ffffff"], white: ["#ffffff", "#0b0b0c", "#ff4d00"] };
-
-if (!existsSync(FONT)) {
-  mkdirSync(dirname(FONT), { recursive: true });
-  const r = await fetch(FONT_URL);
-  if (!r.ok) throw new Error(`font: HTTP ${r.status}`);
-  writeFileSync(FONT, Buffer.from(await r.arrayBuffer()));
-}
-const font = fontkit.openSync(FONT).getVariation({ wght: 800 });
-const n = (v) => Math.round(v * 1000) / 1000;
-const glyphs = EYES.map(([ch, cx]) => {
-  const g = font.glyphForCodePoint(ch.codePointAt(0)), b = g.bbox;
-  return [n(cx - ((b.minX + b.maxX) / 2) * K), g.path.toSVG()];
-});
-const tile = ({ square = false, set = "dot", nose = "face" } = {}) => {
-  const [bg, ink, smile] = SETS[set], [d, under] = NOSES[nose];
-  const dy = under ? 5 : 18;   // without the smile under it, the row of three goes to the middle of the tile
-  const edge = bg === "#ffffff" ? ` stroke="#e5e5e5" stroke-width="1"` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="${NAME}"><title>${NAME}</title>` +
-    `<rect width="100" height="100" rx="${square ? 0 : RADIUS}" fill="${bg}"${edge}/><g transform="translate(5 ${dy}) scale(.9)">` +
-    glyphs.map(([tx, d]) => `<path fill="${ink}" transform="translate(${tx} ${BASE}) scale(${K} -${K})" d="${d}"/>`).join("") +
-    `<path fill="none" stroke="${under ? ink : smile}" stroke-width="${PEN}" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>` +
-    (under ? `<path fill="${smile}" stroke="${smile}" stroke-width="${PEN}" stroke-linejoin="round" d="M25 67Q50 90 75 67Q50 90 25 67Z"/>` : "") +
-    `</g></svg>\n`;
-};
-
-const pv = process.argv.indexOf("--preview");
-if (pv > 0) {
-  const dir = process.argv[pv + 1];
-  mkdirSync(dir, { recursive: true });
-  for (const nose of Object.keys(NOSES)) for (const set of Object.keys(SETS)) writeFileSync(join(dir, `logo-${nose}-${set}.svg`), tile({ set, nose }));
-  console.log(`logo: ${Object.keys(NOSES).length} shapes x ${Object.keys(SETS).length} colour sets in ${dir}`);
-  process.exit(0);
-}
+const NAME = "Track It Yourself", HIGH = 62, BESIDE = 22;   // BESIDE: the dot and its gap
+const g = fontkit.openSync(join(ROOT, "site/fonts/archivo-latin.woff2")).getVariation({ wght: 800 }).glyphForCodePoint("t".codePointAt(0)), b = g.bbox;
+const n = (v) => Math.round(v * 1e4) / 1e4, k = HIGH / (b.maxY - b.minY), half = ((b.maxX - b.minX) * k + BESIDE) / 2;
+const tile = ({ square = false } = {}) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="${NAME}"><title>${NAME}</title>`
+  + `<rect width="100" height="100" rx="${square ? 0 : 20}" fill="#0b0b0c"/><path fill="#fff" transform="translate(${n(50 - half - b.minX * k)} 80) scale(${n(k)} ${-n(k)})" d="${g.path.toSVG()}"/>`
+  + `<circle cx="${n(50 + half - 9)}" cy="71" r="9.5" fill="#ff4d00"/></svg>\n`;
 writeFileSync(join(ROOT, "site", "img", "icon.svg"), tile());
 
 // PNGs through Chromium (the tests' browser): transparent round corners, or square for iOS.

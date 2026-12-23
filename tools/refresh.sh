@@ -3,7 +3,7 @@
 #   1 fetch     TVmaze + TMDB -> var/snapshots/<day>.json (the last 7 kept: the diff and a rollback; TMDB allows 6 months)
 #   2 check     tools/check.py against the snapshot before it
 #   3 signals   tools/signals.py --serpapi weekly (2 SerpApi credits a day, news and TikTok once a week)
-#   4 build     tools/build.py -> dist/, for https://trackityourself.com (the dev server serves it too: http://192.168.172.11:11013/)
+#   4 build     tools/media.mjs (the new share cards, to R2), then tools/build.py -> dist/, for https://trackityourself.com (the dev server serves it too: http://192.168.172.11:11013/)
 #   5 test      Playwright on the dev server, laptop + iPhone + Android (the server restarts first: a rebuilt dist/ 404s until then)
 #   6 deploy    wrangler deploy: the live site
 #   7 live      the live site serves today's data, its pages and the API (a fault fails the run: ciu alerts)
@@ -38,7 +38,11 @@ ls var/snapshots/*.json | sort | head -n -7 | xargs -r rm --   # keep the newest
 echo "3 signals ($SERP)"
 python3 -I tools/signals.py var/data/releases.json var/data/signals.json --serpapi "$SERP"
 echo "4 build"
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --lastmod var/data/lastmod.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
+source <(grep -E '^export CLOUDFLARE_(API_TOKEN|ACCOUNT_ID)=' "$HOME/.secrets")   # systemd has no shell env: only these two
+# the share cards first: the build puts in the address of each card that exists
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --recipes var/data/cards.json
+CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID node tools/media.mjs sync var/data/cards.json var/data/card-urls.json
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --lastmod var/data/lastmod.json --cards var/data/card-urls.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
 python3 -I tools/brand_check.py   # our words against the PIY brand rules
 python3 -I tools/seo_check.py dist   # titles, descriptions, h1, canonical, JSON-LD, links, sitemap: a fault stops the release
 echo "5 test"
@@ -46,7 +50,6 @@ systemctl --user restart trackityourself-web
 for i in $(seq 30); do curl -fso /dev/null http://192.168.172.11:11013/data/list.json && break; sleep 2; done
 npx playwright test --reporter=line
 echo "6 deploy"
-source <(grep -E '^export CLOUDFLARE_(API_TOKEN|ACCOUNT_ID)=' "$HOME/.secrets")   # systemd has no shell env: only these two
 WRANGLER_HIDE_BANNER=true npx wrangler deploy
 echo "7 live"
 LIVE=https://trackityourself.com

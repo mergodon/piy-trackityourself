@@ -80,15 +80,17 @@ JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on 
 
 ## Logo and brand
 
-`node tools/media.mjs sync`: our share pictures, from recipes (`tools/media/cards.json`, templates `tools/media/<name>@<version>.mjs`) to the
-R2 bucket `trackityourself-media`, public at https://media.trackityourself.com (`og/` the cards, `art/` our own pictures they are made
-from). The same recipe gives the same address, so each card can be drawn again. The site does not use it yet: mate picks the new
-logo and cards first (work.l/mer-piy-trackityourself/2026-12-23_logo-og).
+**Share pictures** (`og:image`): every page has its own card, 1200 x 630 (mate's picks, 2026-12-23). The site: the orange seat
+(`tools/media/seat.mjs`). A title: its wide picture, name, date and our logo (`still.mjs`); with only a poster: `poster.mjs`. A
+topic: the wide picture of its best trending title. A card is a recipe; the same recipe gives the same address, so each one can
+be drawn again. `tools/build.py --recipes` writes tonight's, `node tools/media.mjs sync` draws the new ones into the R2 bucket
+`trackityourself-media` (https://media.trackityourself.com), `tools/build.py --cards` puts the addresses in the pages. A
+card that cannot be made: the page shares the plain picture. `node tools/media.mjs draw <folder>` only draws. The pictures of
+studios are in the bucket, never in git; each card names its source (TMDB, TVmaze) and none is kept longer than TMDB's 6 months.
 
-`node tools/logo.mjs` draws the logo: T|Y with the smile below, the Prompt It Yourself face, with PIY's own geometry
-(promptityourself-web `src/data/logo-mark.ts`): the eyes T and Y in PIY's font, scale, baseline and eye points; PIY's
-bar between them and the smile below, orange. Our colours ("Dot", `site/style.css`): a black tile, white, orange.
-It writes `site/img/icon.svg`, `site/favicon.ico`, `site/apple-touch-icon.png`, `site/img/icon-192|512.png`.
+`node tools/logo.mjs` draws the logo: the t of our name and the orange dot that ends it (mate's pick, 2026-12-23), from the site's
+own font. It writes `site/img/icon.svg`, `site/favicon.ico`, `site/apple-touch-icon.png`, `site/img/icon-192|512.png`; then
+`node tools/brand.mjs` (the start screens) and `node tools/media.mjs draw site/img` (`og.jpg`).
 `tools/brand_check.py` checks our words against brand.json `words.never` (no em or en dash, no "safe", the name in full);
 the nightly run stops on a fault.
 

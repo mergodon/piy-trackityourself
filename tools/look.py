@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The design picker for mate: real pages of the last build, each design choice a switch, a phone or a desktop frame.
 
-    python3 -I tools/look.py <out dir>      # after `npm run build`; writes <out>/report.html, its logos, fonts and pictures
+    python3 -I tools/look.py <out dir>      # after `npm run build`; writes <out>/report.html, its fonts and pictures
 
 mate (2026-12-20): "work on a consistent design, create me a template editor to help you select the correct setup". The page
 shows Browse, Home and one title page as they are built tonight (no script of the site, no visit counted), and
 changes them with CSS and a little script in the page itself. Nothing here goes to the site: mate picks, copies his
 choice, and the picked variant is built into the site for real; the others are dropped.
 """
-import datetime as dt, json, os, re, shutil, subprocess, sys
+import datetime as dt, json, os, re, shutil, sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -52,7 +52,6 @@ def main():
     for sub in ("fonts", "img"):
         shutil.copytree(os.path.join(ROOT, "site", sub), os.path.join(out, sub), dirs_exist_ok=True)
     shutil.copy(os.path.join(ROOT, "tools/brand-src/hall-tall.jpg"), os.path.join(out, "img"))   # the "film" poster of Prompt It Yourself
-    subprocess.run(["node", os.path.join(ROOT, "tools/logo.mjs"), "--preview", os.path.join(out, "logos")], check=True)
     page = open(os.path.join(ROOT, "tools/look.html")).read()
     page = page.replace("/*PAGES*/null", json.dumps(pages).replace("</", "<\\/")).replace("/*TODAY*/null", json.dumps(d["generated"][:10]))
     open(os.path.join(out, "report.html"), "w").write(page)
