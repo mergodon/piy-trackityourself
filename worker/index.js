@@ -10,13 +10,14 @@
 //   /api/mark, /api/signin, /api/me*, /api/signout, /api/news*, /api/admin/send: the statuses, the accounts and the newsletter
 //        (worker/account.js, its head)
 // The PoC numbers (README "Burn") come from these two tables: tools/stats.sh reads them.
-// No IP and no user agent is stored. FORM_LIMIT is a burst brake per IP and endpoint, held only by Cloudflare.
-import { SCHEMA as MORE, LISTED, route, wants } from "./account.js";
+// Our own visits are not counted: OWN_IP, below. No IP and no user agent is stored. FORM_LIMIT is a burst brake per IP and endpoint, held only by Cloudflare.
+import { SCHEMA as MORE, LISTED, THEIRS, route, wants } from "./account.js";
 
 const SCHEMA = [
   "create table if not exists watch (voter text not null, id text not null, at text not null default (datetime('now')), primary key (voter, id))",
   "create table if not exists hit (day text not null, path text not null, views integer not null default 0, back integer not null default 0, primary key (day, path))",
   "create table if not exists cal (key text primary key, voter text not null, at text not null default (datetime('now')))",
+  "create table if not exists own (voter text primary key)",   // our own browsers and tests: not in the counts
   ...MORE,
 ];
 const VOTER = /^[a-f0-9]{32}$/, ID = /^(tv|movie)-\d{1,9}$/, PATH = /^\/[a-z0-9\-\/]{0,120}$/;
@@ -61,7 +62,7 @@ async function feed(env, req, voter) {
 }
 
 async function count(env, id) {
-  const r = await env.DB.prepare("select count(*) n from watch where id = ?").bind(id).first();
+  const r = await env.DB.prepare(`select count(*) n from watch where id = ? and ${THEIRS}`).bind(id).first();
   return r ? r.n : 0;
 }
 
@@ -86,7 +87,7 @@ export default {
     if (url.pathname === "/api/watch" && req.method === "GET") {
       const ids = (url.searchParams.get("ids") || "").split(",").filter((x) => ID.test(x)).slice(0, 50);
       if (!ids.length) return json({ counts: {} });
-      const { results } = await env.DB.prepare(`select id, count(*) n from watch where id in (${ids.map(() => "?").join(",")}) group by id`)
+      const { results } = await env.DB.prepare(`select id, count(*) n from watch where id in (${ids.map(() => "?").join(",")}) and ${THEIRS} group by id`)
         .bind(...ids).all();
       return json({ counts: Object.fromEntries(results.map((r) => [r.id, r.n])) });
     }
@@ -96,6 +97,12 @@ export default {
       const from = env.TEST_MAIL ? (await req.clone().json().catch(() => null))?.voter : req.headers.get("cf-connecting-ip");
       const { success } = await env.FORM_LIMIT.limit({ key: `${from || "local"} ${url.pathname}` });
       if (!success) return json({ error: "too many requests" }, 429);
+    }
+    // Our own address (the secret OWN_IP, never in git; tools/own_ip.sh keeps it right): no page view, and its stars do not count.
+    if (req.method === "POST" && env.OWN_IP && req.headers.get("cf-connecting-ip") === env.OWN_IP) {
+      if (url.pathname === "/api/hit") return json({ own: true });
+      const v = ["/api/mark", "/api/watch"].includes(url.pathname) && (await req.clone().json().catch(() => null))?.voter;
+      if (VOTER.test(v || "")) await env.DB.prepare("insert or ignore into own (voter) values (?)").bind(v).run();
     }
     const body = () => req.json().catch(() => null);
     const out = await route(req, env, url, body);

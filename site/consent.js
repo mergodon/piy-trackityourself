@@ -9,7 +9,7 @@
   const on = /(^|\.)trackityourself\.com$/.test(location.hostname) || get("tiy-analytics-test") === "1";
   let loaded = false;
   const load = () => {
-    if (loaded) return; loaded = true;
+    if (loaded || get("tiy-own")) return; loaded = true;   // tiy-own: our own browser (app.js), not a visitor
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () { window.dataLayer.push(arguments); };
     // Consent mode: statistics yes (the visitor said so), everything for ads no (the site has no ads).

@@ -52,6 +52,7 @@ systemctl --user restart trackityourself-web
 for i in $(seq 30); do curl -fso /dev/null http://192.168.172.11:11013/data/list.json && break; sleep 2; done
 npx playwright test --reporter=line
 echo "6 deploy"
+CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID tools/own_ip.sh || echo "own address: not updated"
 WRANGLER_HIDE_BANNER=true npx wrangler deploy
 echo "7 live"
 LIVE=https://trackityourself.com

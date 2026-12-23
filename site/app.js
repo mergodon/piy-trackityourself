@@ -148,7 +148,8 @@
     : Promise.resolve();
 
   // One count per page view: the path, and whether this browser came on an earlier day. Nothing that names a person.
-  post("/api/hit", { path: location.pathname, returning: first < today });
+  // tiy-own: this browser came from our own address once; it is never counted again, wherever it is (consent.js: nor by Google).
+  if (!ls.get("tiy-own", 0)) post("/api/hit", { path: location.pathname, returning: first < today }).then((r) => { if (r?.own) ls.set("tiy-own", 1); });
 
   // Prompt It Yourself strip above the bar; it stays at the top while the page scrolls (style.css --sb). One tap closes it for a day.
   const closed = Number(ls.get("piy-strip-closed", 0)) || 0;

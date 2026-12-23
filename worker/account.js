@@ -193,6 +193,7 @@ async function mine(env, origin, voter, month) {
   };
 }
 
+export const THEIRS = "voter not in (select voter from own)";   // the public count: without our own browsers and tests
 export async function route(req, env, url, body) {
   const p = url.pathname, origin = url.origin;
 
@@ -215,7 +216,7 @@ export async function route(req, env, url, body) {
       env.DB.prepare(`delete from track where voter = ?1 and id in (select id from ${rows} where k = 1 and t is null)`).bind(b.voter, data),
     ]);
     if (b.many) return json({ ok: true });
-    const r = await env.DB.prepare("select count(*) n from watch where id = ?").bind(b.id).first();
+    const r = await env.DB.prepare(`select count(*) n from watch where id = ? and ${THEIRS}`).bind(b.id).first();
     return json({ id: b.id, count: r?.n || 0 });
   }
 

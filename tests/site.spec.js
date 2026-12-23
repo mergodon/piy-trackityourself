@@ -119,7 +119,8 @@ test("star a title: on the list after a reload, counted on its page", async ({ p
   await expect(page.locator(`#mine li[data-id="${id}"]`)).toBeVisible();
   await page.click(`#mine li[data-id="${id}"] a`);
   await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(`[data-count="${id}"]`)).toHaveText(/1 person waits for this|\d+ people wait for this/);
+  // the live site does not count our own address
+  if (!process.env.SIC_URL) await expect(page.locator(`[data-count="${id}"]`)).toHaveText(/1 person waits for this|\d+ people wait for this/);
   await page.click(".watchbtn");
   await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "false");
   await page.goto("/my", { waitUntil: "domcontentloaded" });   // not "load": every remote poster
@@ -1012,4 +1013,13 @@ test("calendar: the days keep their right names when the last build is a day old
   if (await now.count()) { await expect(now).toHaveText(/^Today /); await expect(page.locator(".radar .now")).toHaveAttribute("data-day", next); }
   await expect(page.locator(".radar .now")).toHaveCount(1);
   await expect(page.locator(`.week [aria-current]`)).toHaveAttribute("data-to", await page.locator(".radar .now").getAttribute("data-day"));
+});
+
+test("our own browser: once the service says so, its page views are not sent again", async ({ page }) => {
+  let hits = 0;
+  await page.route("**/api/hit", (r) => { hits++; return r.fulfill({ json: { own: true } }); });
+  await page.goto("/about");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("tiy-own"))).toBe("1");
+  await page.goto("/browse"); await page.waitForLoadState("networkidle");
+  expect(hits).toBe(1);
 });

@@ -167,6 +167,11 @@ What the Worker counts (no IP, no cookie, nothing that names a person; /about "P
 - `hit`: views per day and path, and `back`: views from a browser first seen on an earlier day.
 - `watch`: one row per browser and starred title.
 
+Our own visits and tests are not in these numbers (mate, 2026-12-23): the Worker knows our address from the secret `OWN_IP` (never in git;
+`tools/own_ip.sh` sets it, each night before the deploy), sends no page view of it to `hit`, and keeps its browsers in `own`, which the public
+"people wait for this" leaves out. A browser seen there once keeps `tiy-own` and is not counted anywhere else either, nor by Google.
+`hit` before 2026-12-23 is mostly our tests.
+
 `tools/stats.sh [--remote]` prints them. Read them after 4 to 6 weeks live: returning views and stars per browser
 say more than views.
 
