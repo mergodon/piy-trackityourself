@@ -80,6 +80,11 @@ JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on 
 
 ## Logo and brand
 
+`node tools/media.mjs sync`: our share pictures, from recipes (`tools/media/cards.json`, templates `tools/media/<name>@<version>.mjs`) to the
+R2 bucket `trackityourself-media`, public at https://media.trackityourself.com (`og/` the cards, `art/` our own pictures they are made
+from). The same recipe gives the same address, so each card can be drawn again. The site does not use it yet: mate picks the new
+logo and cards first (work.l/mer-piy-trackityourself/2026-12-23_logo-og).
+
 `node tools/logo.mjs` draws the logo: T|Y with the smile below, the Prompt It Yourself face, with PIY's own geometry
 (promptityourself-web `src/data/logo-mark.ts`): the eyes T and Y in PIY's font, scale, baseline and eye points; PIY's
 bar between them and the smile below, orange. Our colours ("Dot", `site/style.css`): a black tile, white, orange.
