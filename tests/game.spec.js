@@ -8,10 +8,13 @@ const outOf = (d) => Object.values(d.s).flat().filter((x) => x[2] && x[2] < toda
 // A series with a page, two or more whole seasons out and no episode dated today (the visitor's day and ours can differ)
 const aSeries = async (request, ok = () => true) => {
   const { items } = await json(request, "/data/list.json");
-  for (const t of items.filter((x) => x.kind === "tv")) {
-    const r = await request.get(`/data/tv/${t.id}.json`); if (!r.ok()) continue;
-    const d = await r.json(), ss = Object.keys(d.s).filter((s) => d.s[s].length > 2 && d.s[s].every((x) => x[2] && x[2] < today()));
-    if (ss.length > 1 && !Object.values(d.s).flat().some((x) => Math.abs(new Date(x[2]) - Date.now()) < 2 * 864e5) && ok(t, d)) return { t, d, ss: ss.map(Number).sort((a, b) => a - b) };
+  const tv = items.filter((x) => x.kind === "tv" && ok(x));
+  for (let i = 0; i < tv.length; i += 12) {   // twelve at once: one by one is too slow over the internet
+    const got = await Promise.all(tv.slice(i, i + 12).map(async (t) => { const r = await request.get(`/data/tv/${t.id}.json`); return r.ok() ? { t, d: await r.json() } : null; }));
+    for (const { t, d } of got.filter(Boolean)) {
+      const ss = Object.keys(d.s).filter((s) => d.s[s].length > 2 && d.s[s].every((x) => x[2] && x[2] < today()));
+      if (ss.length > 1 && !Object.values(d.s).flat().some((x) => Math.abs(new Date(x[2]) - Date.now()) < 2 * 864e5)) return { t, d, ss: ss.map(Number).sort((a, b) => a - b) };
+    }
   }
   throw new Error("no such series tonight");
 };
