@@ -78,7 +78,7 @@ Country pages (`/uk`, `/ca`, `/au`, `/ie`, and `/<country>/streaming/<service>`;
 to its topic pages. `tools/seo_check.py dist` checks every page (title <= 60, description 50-160, one h1, canonical,
 JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on a fault. /my, /account and /404 are noindex.
 
-## Logo and brand
+## Scores, episodes, the game
 
 **Scores** (mate, 2026-12-23): four, each answers one question, never mixed into one number. Trend (0 to 100, ours: how many people
 look at it now); the public score (0 to 10: TMDB for films, TVmaze for series and each episode); the visitor's own stars (1 to 5: a
@@ -99,6 +99,8 @@ quick tap off. The last answer lives until the page is left. The next nine: thre
 three at random, shuffled. After a page with an answer, the others on it count as not seen. `tools/library.py` makes its list (the best known 25 films and 12 series of each year since 1980, TMDB) and the episodes of every
 series (TVmaze) into `var/data/library.json`, its own cache: each night only the series that changed are read again.
 
+## Logo and brand
+
 **Share pictures** (`og:image`): every page has its own card, 1200 x 630 (mate's picks, 2026-12-23). The site: the orange seat
 (`tools/media/seat.mjs`). A title: its wide picture, name, date and our logo (`still.mjs`); with only a poster: `poster.mjs`. A
 topic: the wide picture of its best trending title. A card is a recipe; the same recipe gives the same address, so each one can
@@ -115,8 +117,8 @@ the nightly run stops on a fault.
 
 ## Nightly release
 
-`tools/refresh.sh` (deploy/trackityourself-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept; `.new` until the check passes)
--> `tools/check.py` against the last one (stops on 30% of titles gone) -> archive -> signals -> build -> tests -> deploy -> a check of the live site. The build is deterministic: same snapshot + signals + code = same `dist/` ("today" is the snapshot's
+`tools/refresh.sh` (deploy/trackityourself-refresh.timer, 05:30 UTC): its header lists the steps; a step that fails stops the run before
+the deploy. The build is deterministic: same snapshot + signals + code = same `dist/` ("today" is the snapshot's
 day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `refresh`, with its exit code and log tail
 (keys: `td-sops/apps/piy-trackityourself.enc.env`). Log of the last run: `var/refresh.log`.
 
@@ -150,8 +152,8 @@ Ionic. Keep that open: a rule about data (dates, scores, what is on a service) b
 npm ci && npx playwright install chromium webkit
 TMDB_API_KEY=$(sops -d --extract '["TMDB_API_KEY"]' ~/projects/td-sops/apps/viskyfamily-mediatracker.enc.env) \
   python3 -I tools/fetch.py var/data/releases.json      # about 2 minutes
-tools/refresh.sh                                         # or all of it at once: fetch, check, signals, build, tests
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --origin http://192.168.172.11:11013
+tools/refresh.sh                                         # the whole nightly run: it DEPLOYS to the live site (its header)
+npm run build                                            # dist/, which the dev server serves
 npm test
 SIC_URL=https://trackityourself.com \
   DEMO_KEY=$(sops -d --extract '["TIY_DEMO_KEY"]' ~/projects/td-sops/apps/piy-trackityourself.enc.env) npm test   # live; email tests skip
@@ -182,14 +184,14 @@ the same way as coachityourself.com; only on trackityourself.com, never on the d
 localStorage `tiy-analytics`; "Cookie choice" in the footer asks again; /about#privacy says it. Every page's static head
 has the Google and Bing site verification tags. Search Console (`sc-domain:trackityourself.com`): `tools/gsc.py`, read only, with piy-social's key (its header). The links to Prompt It Yourself carry `utm_source=trackityourself`
 (the strip: `utm_content=home-tile`; the list card: `list`; the footer: `footer`), as brand.json's
-`words.link` asks (one word, no ".com"). Our own visits are not left out (coachityourself.com has `/api/internal` for that; we do not, yet).
+`words.link` asks (one word, no ".com"). Our own visits: "Burn".
 
 ## Statuses, accounts, newsletter (mate, 2026-12-21)
 
 The statuses follow the trackers people know (Simkl, Trakt, Letterboxd), kept small: want (the star), Watching (series only),
-Seen it, Dropped, and a heart apart from them. Want and Watching are on the list (the calendar, the feed, the public count);
+Seen it, Dropped, Not for me, Did not see (the game), and a heart apart from them. Want and Watching are on the list (the calendar, the feed, the public count);
 Seen and Dropped take a title off it. My list has the tabs On my list, Seen, Dropped, Liked (`data/all.json`: archived titles too).
-Not built on purpose: ratings, a dated diary, a collection, free tags, episode tracking.
+Not built on purpose: a dated diary, a collection, free tags.
 
 An account is an email address attached to a voter id made by the server (`worker/account.js`, its head is the API). Sign-in is a
 link by email (30 minutes, no password), as piy-learn-web does it; one cookie `tiy` (HttpOnly). The list was always kept per
