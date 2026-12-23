@@ -13,6 +13,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const T = lib.t.map(([id, title, y, g, pic, votes, set]) => ({ id, title, y, g: g.map((i) => lib.g[i]), pic, votes, set, tv: id.startsWith("tv-") })).filter((t) => !tiy.banned(t.g.map(slug).join(" ")));
   const by = Object.fromEntries(T.map((t) => [t.id, t])), img = (t, n) => `https://image.tmdb.org/t/p/w${n}${t.pic}`;
 
+  const THUMB = '<path d="M17 4v10M17 4H8.500a2 2 0 0 0-2 1.500l-1.900 6.500A2 2 0 0 0 6.500 14.500H11l-.7 3.700a1.900 1.900 0 0 0 3.500 1.200L17 14h3V4z"/>', PLUS = '<path d="M12 5v14M5 12h14"/>';
+
   // ---- the guess
   const sig = (x) => 1 / (1 + Math.exp(-x)), logs = T.map((t) => Math.log(t.votes)), mid = logs.reduce((a, b) => a + b, 0) / T.length, sd = Math.sqrt(logs.reduce((a, b) => a + (b - mid) ** 2, 0) / T.length) || 1;
   const feats = (t) => t.f ||= (() => { const f = [[t.tv ? "tv" : "film", .5]]; t.g.forEach((g) => f.push([`g:${g}`, 1 / Math.sqrt(t.g.length)]));
@@ -52,22 +54,32 @@ document.addEventListener("DOMContentLoaded", async () => {
   const nine = () => {
     const all = [...new Set(T.map((t) => t.y))].sort((a, b) => b - a), of = {}; all.forEach((y) => { of[y] = T.filter((t) => t.y === y); });
     const years = all.filter((y) => of[y].length > 3), P = [[years[0], 0]], shown = {};   // a page: [year, which nine of it]
-    const set = ([y, k]) => (shown[`${y}.${k}`] ||= (() => { const used = new Set(Object.entries(shown).filter(([n]) => n.startsWith(`${y}.`)).flatMap(([, l]) => l.map((t) => t.id))); return of[y].filter((t) => !used.has(t.id)).map((t) => [t, pSeen(t) + (tiy.status(t.id) ? 1 : 0)]).sort((a, b) => b[1] - a[1]).slice(0, 9).map((x) => x[0]); })());
+    const set = ([y, k]) => (shown[`${y}.${k}`] ||= (() => { const used = new Set(Object.entries(shown).filter(([n]) => n.startsWith(`${y}.`)).flatMap(([, l]) => l.map((t) => t.id))); return of[y].filter((t) => !used.has(t.id)).map((t) => [t, pSeen(t) + (tiy.status(t.id) === "skip" ? -1 : tiy.status(t.id) ? 1 : 0)]).sort((a, b) => b[1] - a[1]).slice(0, 9).map((x) => x[0]); })());
     const seen = (t) => ["seen", "watching", "dropped"].includes(tiy.status(t.id));
     const follow = ([y, k]) => (set([y, k]).filter(seen).length > 2 && of[y].length > (k + 1) * 9 ? [y, k + 1] : years[years.indexOf(y) + 1] ? [years[years.indexOf(y) + 1], 0] : null);   // three or more seen: more of that year
-    body.innerHTML = `<div class="gstage"></div><div class="gyears">${[...years].reverse().map((y) => `<button type="button" data-y="${y}" aria-label="${y}"><i></i></button>`).join("")}</div>${arrows(html(w.nineHint))}`;
-    // Not seen: the whole poster is one button. Seen: its top half adds a star, its bottom half takes one away.
-    const arrow = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d > 0 ? "M5 15l7-7 7 7" : "M5 9l7 7 7-7"}"/></svg>`;
-    const face = (t) => { const r = tiy.starsOf(t.id), name = html(t.title); return !seen(t) ? `<button type="button" data-d="1" aria-label="${name}"></button>`
-      : `<button type="button" data-d="1" aria-label="${name}: ${html(w.up)}"${r === 5 ? ' aria-disabled="true"' : ""}>${arrow(1)}</button><span class="rate" role="img" aria-label="${html(r ? say(tiy.words.of, { n: r }) : tiy.words.seen)}">${r ? [1, 2, 3, 4, 5].map((k) => `<i${k <= r ? ' class="on"' : ""}>&#9733;</i>`).join("") : "&#10003;"}</span><button type="button" data-d="-1" aria-label="${name}: ${html(w.down)}">${arrow(-1)}</button>`; };
-    const cell = (t) => `<div class="cell${seen(t) ? " on" : ""}" data-t="${t.id}"><img src="${img(t, 342)}" alt="" draggable="false"><div class="face">${face(t)}</div></div>`;
+    body.innerHTML = `<div class="gstage"></div><div class="gyears">${[...years].reverse().map((y) => `<button type="button" data-y="${y}" aria-label="${y}"><i></i></button>`).join("")}</div>${arrows(`<b data-gyear></b>${html(w.nineHint)}`)}`;
+    // Not seen: a tap on the poster = seen, 3 stars; under it Not for me and On my list. Seen: a star more, the stars, a star fewer.
+    const arrow = (d) => `<path d="${d > 0 ? "M5 15l7-7 7 7" : "M5 9l7 7 7-7"}"/>`, tap = (a, ico, label, more = "") => `<button type="button" data-a="${a}" aria-label="${label}"${more}>${ico && `<svg viewBox="0 0 24 24" aria-hidden="true">${ico}</svg>`}</button>`;
+    const face = (t) => { const r = tiy.starsOf(t.id), st = tiy.status(t.id), name = html(t.title), on = (s) => ` aria-pressed="${st === s}"`;
+      return !seen(t) ? `${tap("up", "", name)}<div class="two">${tap("no", THUMB, `${name}: ${html(w.no)}`, on("no"))}${tap("want", PLUS, `${name}: ${html(tiy.words.want)}`, on("want"))}</div>`
+        : `${tap("up", arrow(1), `${name}: ${html(w.up)}`, r === 5 ? ' aria-disabled="true"' : "")}<div class="rate">${[1, 2, 3, 4, 5].map((k) => `<button type="button" data-a="${k}" class="${k <= r ? "on" : ""}" aria-pressed="${k === r}" aria-label="${name}: ${html(say(tiy.words.of, { n: k }))}">&#9733;</button>`).join("")}</div>${tap("down", arrow(-1), `${name}: ${html(w.down)}`)}`; };
+    const look = (t) => (seen(t) ? "on" : tiy.status(t.id) === "no" ? "no" : "");
+    const cell = (t) => `<div class="cell ${look(t)}" data-t="${t.id}"><img src="${img(t, 342)}" alt="" draggable="false"><div class="face">${face(t)}</div></div>`;
     const bars = (y) => { const n = Object.fromEntries(years.map((x) => [x, of[x].filter(seen).length])), top = Math.max(5, ...Object.values(n)); body.querySelectorAll("[data-y]").forEach((b) => { const k = +b.dataset.y; b.className = k === y ? "now" : n[k] ? "has" : ""; b.firstChild.style.height = `${16 + 84 * n[k] / top}%`; }); };
+    const answered = new Set(); let gone = 0;
     const has = (n) => { if (n < 0) return false; if (n < P.length) return true; const f = follow(P[P.length - 1]); if (!f || n > P.length) return false; P.push(f); return true; };
-    const d = deck(body.querySelector(".gstage"), { has, card: (n) => `<h2>${P[n][0]}</h2><div class="nine">${set(P[n]).map(cell).join("")}</div>`, moved: (i) => { bars(P[i][0]); count(); },
-      pass: (i) => { if (i === P.length - 2) { P.pop(); has(i + 1); } } });   // what was marked here can change the next page
-    body.querySelector(".gstage").addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (!b) return; const c = b.closest("[data-t]"), t = by[c.dataset.t], d1 = b.dataset.d;
-      tiy.nudge(t.id, +d1); learn(); c.classList.toggle("on", seen(t)); c.querySelector(".face").innerHTML = face(t);
-      (c.querySelector(`[data-d="${d1}"]`) || c.querySelector("[data-d]")).focus({ preventScroll: true }); bars(P[d.at()][0]); count(); });
+    const d = deck(body.querySelector(".gstage"), { has, card: (n) => `<div class="nine">${set(P[n]).map(cell).join("")}</div>`, moved: (i) => { bars(P[i][0]); body.querySelector("[data-gyear]").textContent = P[i][0]; count(); },
+      // On from a page with an answer on it: the others on it were not seen (as a swipe in "One by one"); back can change it.
+      pass: (i) => { const l = set(P[i]), left = l.filter((t) => !tiy.status(t.id)); if (l.some((t) => answered.has(t.id)) && left.length) { left.forEach((t) => tiy.setMark(t.id, "skip", undefined, undefined, true)); learn(); }
+        if (i === P.length - 2) { P.pop(); has(i + 1); } } });   // what was marked here can change the next page
+    body.querySelector(".gstage").addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (!b) return; const c = b.closest("[data-t]"), t = by[c.dataset.t], a = b.dataset.a, was = seen(t);
+      if (a === "no" || a === "want") { if (Date.now() - gone < 600) return;   // one tap too many on "a star fewer" is not an answer
+        tiy.setMark(t.id, tiy.status(t.id) === a ? "" : a, undefined, undefined, true); }
+      else if (a === "up" || a === "down") tiy.nudge(t.id, a === "up" ? 1 : -1);
+      else if (tiy.starsOf(t.id) !== +a) tiy.setStars(t.id, +a, undefined, true);
+      if (was && !seen(t)) gone = Date.now();
+      answered.add(t.id); learn(); c.className = `cell ${look(t)}${!was && seen(t) ? " fresh" : ""}`; c.querySelector(".face").innerHTML = face(t);
+      (c.querySelector(`[data-a="${a}"]`) || c.querySelector("[data-a]")).focus({ preventScroll: true }); bars(P[d.at()][0]); count(); });
     body.querySelectorAll("[data-y]").forEach((b) => { b.onclick = () => { P.splice(d.at() + 1); P.push([+b.dataset.y, 0]); d.jump(P.length - 1); }; });
   };
 
@@ -79,7 +91,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const again = (i) => { D.splice(i + 1).forEach((t) => used.delete(t.id)); has(i + 1); };
     if (!has(0)) { body.innerHTML = `<p class="gend">${html(w.end)}</p>`; step = () => {}; return; }
     const btn = (s, ico, t) => `<button type="button" data-a="${s}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true">${ico}</svg>${html(t)}</button>`;
-    body.innerHTML = `<div class="gstage"></div><div class="gmeta"></div><div class="st5 big" data-gstars>${tiy.st5(tiy.words.of)}</div><div class="gacts">${btn("no", '<path d="M17 4v10M17 4H8.500a2 2 0 0 0-2 1.500l-1.900 6.500A2 2 0 0 0 6.500 14.500H11l-.7 3.700a1.900 1.900 0 0 0 3.500 1.200L17 14h3V4z"/>', w.no)}${btn("seen", '<path d="M5 12.500l4.500 4.500L19 7"/>', tiy.words.seen)}${btn("want", '<path d="M12 5v14M5 12h14"/>', tiy.words.want)}</div>${arrows("")}`;
+    body.innerHTML = `<div class="gstage"></div><div class="gmeta"></div><div class="st5 big" data-gstars>${tiy.st5(tiy.words.of)}</div><div class="gacts">${btn("no", THUMB, w.no)}${btn("seen", '<path d="M5 12.500l4.500 4.500L19 7"/>', tiy.words.seen)}${btn("want", PLUS, tiy.words.want)}</div>${arrows("")}`;
     const card = (n) => `<div class="big1"><img src="${img(D[n], 500)}" alt="${html(D[n].title)}" draggable="false"></div>`;
     const moved = (i) => { const t = D[i], st = tiy.status(t.id), r = tiy.starsOf(t.id), rate = st === "seen" && !r;
       body.querySelector(".gmeta").innerHTML = `<b>${html(t.title)}</b><span>${t.y} &middot; ${t.tv ? "Series" : "Film"} &middot; ${html(t.g.slice(0, 2).join(", "))}</span><small>${html(rate ? w.rateHint : why(t))}</small>`;

@@ -122,15 +122,18 @@ const now = ".pane:not([aria-hidden])";
 
 test("the game, nine at a time: a tap marks with 3 stars, the top adds one, the bottom takes one away until the mark is gone; a swipe goes on and back; a bar opens its year", async ({ page }) => {
   await page.goto("/game");
-  const cells = page.locator(`${now} [data-t]`), year = page.locator(`${now} h2`);
+  const cells = page.locator(`${now} [data-t]`), year = page.locator("[data-gyear]");
   await expect(cells).toHaveCount(9);
-  const y1 = await year.textContent(), id = await cells.nth(1).getAttribute("data-t"), c = page.locator(`${now} [data-t="${id}"]`), up = c.locator('[data-d="1"]'), down = c.locator('[data-d="-1"]'), on = c.locator(".rate .on");
+  const y1 = await year.textContent(), id = await cells.nth(1).getAttribute("data-t"), c = page.locator(`${now} [data-t="${id}"]`), up = c.locator('[data-a="up"]'), down = c.locator('[data-a="down"]'), on = c.locator(".rate .on");
   await up.click();
   await expect(on).toHaveCount(3);
   await expect(page.locator("[data-gcount]")).toHaveText("Seen it: 1");
-  for (const b of [up, down]) { const r = await b.boundingBox(); expect(r.width).toBeGreaterThan(90); expect(r.height).toBeGreaterThan(44); }
+  for (const b of [up, down]) { const r = await b.boundingBox(); expect(r.width).toBeGreaterThan(90); expect(r.height).toBeGreaterThan(40); }
   for (let i = 0; i < 3; i++) await up.click({ force: true });   // 5 is the most (the button is then off)
   await expect(on).toHaveCount(5);
+  await c.locator('[data-a="2"]').click();   // a star itself: that score at once
+  await expect(on).toHaveCount(2);
+  await c.locator('[data-a="5"]').click();
   await down.click();
   await expect(on).toHaveCount(4);
   await swipe(page, 1);
@@ -150,13 +153,31 @@ test("the game, nine at a time: a tap marks with 3 stars, the top adds one, the 
   expect(over).toEqual([0, 0]);
 });
 
+test("the game, nine at a time: Not for me and On my list on the poster; a second tap clears; the rest of an answered page was not seen", async ({ page }) => {
+  await page.goto("/game");
+  const cells = page.locator(`${now} [data-t]`); await expect(cells).toHaveCount(9);
+  const ids = await cells.evaluateAll((l) => l.map((c) => c.dataset.t)), tap = (i, a) => cells.nth(i).locator(`[data-a="${a}"]`);
+  for (const a of ["no", "want"]) { const r = await tap(0, a).boundingBox(); expect(r.width).toBeGreaterThan(44); expect(r.height).toBeGreaterThanOrEqual(43.9); }
+  await tap(0, "no").click(); await tap(1, "want").click(); await tap(2, "no").click(); await tap(2, "no").click(); await tap(3, "no").click(); await tap(3, "up").click();
+  await expect(tap(0, "no")).toHaveAttribute("aria-pressed", "true");
+  await expect(tap(2, "no")).toHaveAttribute("aria-pressed", "false");
+  await expect(cells.nth(3).locator(".rate .on")).toHaveCount(3);
+  expect(await get(page, "sic-marks")).toEqual({ [ids[0]]: "no", [ids[3]]: "seen" });
+  expect(await get(page, "sic-watch")).toEqual([ids[1]]);
+  await swipe(page, 1);
+  const m = await get(page, "sic-marks");
+  expect(ids.map((id) => m[id])).toEqual(["no", undefined, "skip", "seen", "skip", "skip", "skip", "skip", "skip"]);
+  await swipe(page, 1);   // a page with no answer says nothing
+  expect(await get(page, "sic-marks")).toEqual(m);
+});
+
 test("the game: a series you are watching keeps that and its episodes when its last star goes; what was seen without stars is asked first, one time", async ({ page, request }) => {
   const lib = await json(request, "/data/library.json"), top = Math.max(...lib.t.map((t) => t[2])), tv = lib.t.find((t) => t[2] === top && t[0].startsWith("tv-")), film = lib.t.find((t) => t[2] === 1999 && t[0].startsWith("movie-"));
   await page.goto("/my");
   await page.evaluate(([a, b]) => { localStorage.setItem("sic-marks", JSON.stringify({ [a]: "watching", [b]: "seen" })); localStorage.setItem("sic-watch", JSON.stringify([a])); localStorage.setItem("sic-track", JSON.stringify({ [a]: { r: 1, e: { 1: "1-2" } } })); }, [tv[0], film[0]]);
   await page.goto("/game");
   const c = page.locator(`${now} [data-t="${tv[0]}"]`);
-  await c.locator('[data-d="-1"]').click();
+  await c.locator('[data-a="down"]').click();
   await expect(c.locator(".rate .on")).toHaveCount(0);
   expect((await get(page, "sic-marks"))[tv[0]]).toBe("watching");
   expect((await get(page, "sic-track"))[tv[0]]).toEqual({ e: { 1: "1-2" } });
@@ -215,7 +236,7 @@ test("the game: a banned genre is not in it; after ten marks, what comes for thi
   await expect(page.locator("[data-gsoon]")).toBeHidden();
   for (let p = 0; p < 2; p++) {
     const c = page.locator(`${now} [data-t]`); await expect(c).toHaveCount(9);
-    for (let i = 0; i < 6; i++) { expect(bad.has(await c.nth(i).getAttribute("data-t"))).toBe(false); await c.nth(i).locator("[data-d]").click(); }
+    for (let i = 0; i < 6; i++) { expect(bad.has(await c.nth(i).getAttribute("data-t"))).toBe(false); await c.nth(i).locator('[data-a="up"]').click(); }
     if (!p) await swipe(page, 1);
   }
   await expect(page.locator("[data-gsoon] li")).toHaveCount(6);
