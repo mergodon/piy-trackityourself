@@ -889,8 +889,8 @@ def game(origin):
     """/game: the best known titles since 1980, nine at a time (a year on each card) or one by one (site/game.js)."""
     w = "".join(f' data-{k.replace("_", "-")}="{e(v)}"' for k, v in GAME.items())
     body = f"""<section class="game" data-game{w}><h1 class="h1 solo">{e(GAME["h1"])}</h1>
-<div class="ghead"><div class="seg" role="group" aria-label="{e(GAME["h1"])}"><button type="button" data-gmode="nine" aria-pressed="true">{e(GAME["nine"])}</button><button type="button" data-gmode="one" aria-pressed="false">{e(GAME["one"])}</button></div><a href="/my" class="gcount" data-gcount></a></div>
-<div data-gbody class="gbody"><noscript>{e(GAME["desc"])}</noscript></div></section>
+<div data-gbody class="gbody"><noscript>{e(GAME["desc"])}</noscript></div>
+<div class="ghead"><div class="seg" role="group" aria-label="{e(GAME["h1"])}"><button type="button" data-gmode="nine" aria-pressed="true">{e(GAME["nine"])}</button><button type="button" data-gmode="one" aria-pressed="false">{e(GAME["one"])}</button></div><a href="/my" class="gcount" data-gcount></a></div></section>
 <section class="rail grid gsoon" data-gsoon hidden><h2>{e(GAME["soon"])}</h2><ul class="list"></ul></section>"""
     return page(f'{GAME["h1"]} | {NAME}', GAME["desc"], "/game", body, origin, name=GAME["h1"], back="/my", cls="p-game").replace(
         '<script src="/app.js" defer></script>', '<script src="/app.js" defer></script>\n<script src="/game.js" defer></script>')
@@ -1044,8 +1044,8 @@ ST = {"group": "My status", "watching": "Watching", "seen": "Seen it", "dropped"
 TRK = {"stars": "Your stars", "of": "{n} of 5 stars", "wait": "You can give stars when it is out.", "avg": "The average of your season stars",
        "h2": "Your episodes", "n": "{n} of {total} episodes seen", "next": "Next for you: season {s}, episode {n}", "done": "You are up to date.",
        "all": "All seen", "hint": "Tap an episode and the ones before it are marked too.", "season": "Season {n}", "ep": "Episode {n}", "credit": "Episodes and their scores from"}
-GAME = {"h1": "What have you seen?", "desc": "Mark the films and series you have seen, fast: give stars to nine at a time or one by one. We guess the next title from your answers.",
-        "nine": "Nine at a time", "one": "One by one", "nine_hint": "Seen it? Tap the poster.", "up": "Add a star", "down": "Take a star away", "one_hint": "Seen it? Tap the stars. If not, swipe on.",
+GAME = {"h1": "What have you seen?", "desc": "Mark the films and series you have seen, fast: rate one, then give the next the same answer with one tap. We guess the next titles from your answers.",
+        "nine": "Nine at a time", "one": "One by one", "nine_hint": "Tap what you have seen.", "tap": "One tap gives", "open": "Open large", "clear": "Clear", "close": "Close", "one_hint": "Seen it? Tap the stars. If not, swipe on.",
         "rate_hint": "You saw this one. How good was it?", "no": "Not for me", "why_set": "You saw another film in this series", "why_genre": "You saw a lot of {genre}",
         "why_year": "You saw a lot from around {year}", "why_fame": "Well known", "far": "How far did you get?", "eps": "Episodes", "in_season": "In which season?", "soon": "Coming soon, for you",
         "end": "That was the last one. Nothing is left to mark.", "inv_h": "Have you seen a lot already?", "inv_p": "Mark them fast in a small game: one tap for each title.", "inv_b": "Play"}

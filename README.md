@@ -90,9 +90,13 @@ its "Coming soon, for you"). Seen is a fact, not a score.
 on My list, in the calendar feed and in the newsletter's own dates (`LISTED`). Specials do not count. Signed out, stars and episodes never
 leave the browser; a sign-in takes them into the account.
 
-**The game** (`/game`, `site/game.js`): marks what a visitor has seen, nine posters of a year at a time or one by one with stars. A swipe
+**The game** (`/game`, `site/game.js`): marks what a visitor has seen, nine posters at a time or one by one with stars. A swipe
 always goes to the next or the previous card. The next title is a guess from the visitor's own marks only (genre, years, film series),
-fame first. On the nine, the first tap is 3 stars; then the top adds one, the bottom takes one away and a star sets that score. Not for me and On my list are on each poster. The next nine: three close to what was just marked, three of its year, three at random, shuffled. A marked series asks how far: all, dropped in a season, or the episodes. After a page with an answer, the others on it count as not seen. `tools/library.py` makes its list (the best known 25 films and 12 series of each year since 1980, TMDB) and the episodes of every
+fame first. On the nine (mate, 2026-12-23) the posters are clean, with one row under them. The first tap opens a poster large: the stars,
+Not for me, On my list, and for a series how far (all, dropped in a season, the episodes). After that, one tap gives the last answer
+again; a tap on a poster that has an answer opens it, and what is chosen there is the new last answer. "Open large" in the row turns the
+quick tap off. The last answer lives until the page is left. The next nine: three close to what was just marked, three of its year,
+three at random, shuffled. After a page with an answer, the others on it count as not seen. `tools/library.py` makes its list (the best known 25 films and 12 series of each year since 1980, TMDB) and the episodes of every
 series (TVmaze) into `var/data/library.json`, its own cache: each night only the series that changed are read again.
 
 **Share pictures** (`og:image`): every page has its own card, 1200 x 630 (mate's picks, 2026-12-23). The site: the orange seat

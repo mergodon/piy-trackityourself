@@ -116,74 +116,106 @@ test("signed out, the stars and episodes stay in the browser; a sign-in takes th
   await c2.close();
 });
 
-const swipe = async (page, d) => { const r = await page.locator(".gstage").boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+const swipe = async (page, d) => { await page.evaluate(() => scrollTo(0, 0));   // a click of the test tool can scroll the page
+  const r = await page.locator(".gstage").boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
   await page.mouse.move(x + d * 60, y); await page.mouse.down(); await page.mouse.move(x - d * 60, y, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(350); };
 const now = ".pane:not([aria-hidden])";
-const cellsFilm = (page) => page.locator(`${now} [data-t^="movie-"] [data-a="up"]`).first();
+const cellsOf = (page) => page.locator(`${now} [data-t]`), marked = (page) => page.locator("[data-gcount]"), big = (page) => page.locator(".gbig");
+const idsOf = (page) => cellsOf(page).evaluateAll((l) => l.map((c) => c.dataset.t));
+// on to the next page, and wait until the slide is over (a busy box can be slow): then its nine posters
+const nextNine = async (page) => { const was = (await idsOf(page)).join(); await swipe(page, 1); await expect.poll(async () => (await idsOf(page)).join()).not.toBe(was); return idsOf(page); };
+// the first answer: the poster opens large
+const rate = async (page, c, n) => { await c.click(); await big(page).locator(`[data-star="${n}"]`).click(); };
+// the game with only these titles in it
+const only = (page, lib, rows) => page.route("**/data/library.json", (r) => r.fulfill({ json: { ...lib, t: rows } }));
 
-test("the game, nine at a time: a tap marks with 3 stars, the top adds one, the bottom takes one away until the mark is gone; a swipe goes on and back; a bar opens its year", async ({ page }) => {
+test("the game, nine at a time: clean posters; the first tap opens one large; then one tap gives the last answer again; a tap on an answer opens it", async ({ page }) => {
   await page.goto("/game");
-  const cells = page.locator(`${now} [data-t]`), year = page.locator("[data-gyear]");
+  const cells = cellsOf(page), box = big(page), badge = (i) => cells.nth(i).locator("b"), quick = page.locator('[data-quick="1"]'), openIt = page.locator('[data-quick=""]');
   await expect(cells).toHaveCount(9);
-  const id = await cells.nth(1).getAttribute("data-t"), c = page.locator(`${now} [data-t="${id}"]`), up = c.locator('[data-a="up"]'), down = c.locator('[data-a="down"]'), on = c.locator(".rate .on");
-  await up.click();
-  await expect(on).toHaveCount(3);
-  await expect(page.locator("[data-gcount]")).toHaveText("Seen it: 1");
-  for (const b of [up, down]) { const r = await b.boundingBox(); expect(r.width).toBeGreaterThan(90); expect(r.height).toBeGreaterThan(40); }
-  for (let i = 0; i < 3; i++) await up.click({ force: true });   // 5 is the most (the button is then off)
-  await expect(on).toHaveCount(5);
-  await c.locator('[data-a="2"]').click();   // a star itself: that score at once
-  await expect(on).toHaveCount(2);
-  await c.locator('[data-a="5"]').click();
-  await down.click();
-  await expect(on).toHaveCount(4);
+  const lib = await page.evaluate(async () => (await (await fetch("/data/library.json")).json()).t.map((t) => t[0])), ids = await idsOf(page), film = ids.map((x, i) => (x.startsWith("movie-") ? i : -1)).filter((i) => i >= 0);
+  expect(lib).toContain(ids[0]); expect(film.length).toBeGreaterThan(3);
+  const [a, b, c, e] = film;
+  await expect(cells.nth(a).locator("b,small,svg,div")).toHaveCount(0);
+  await expect(quick).toHaveCount(0);
+  await cells.nth(a).dblclick();   // it opens, and the second tap chooses nothing
+  await expect(box.locator("button.on,[data-clear]")).toHaveCount(0);
+  await expect(box).toBeVisible(); await page.waitForTimeout(300);   // it has grown to its full size
+  for (const s of ['[data-star="1"]', '[data-star="5"]', '[data-a="no"]', '[data-a="want"]', "[data-shut]"]) { const r = await box.locator(s).boundingBox(); expect(r.width, s).toBeGreaterThanOrEqual(43.9); expect(r.height, s).toBeGreaterThanOrEqual(43.9); }
+  await box.locator('[data-star="4"]').click();
+  await expect(box).toBeHidden();
+  await expect(badge(a)).toHaveText("4★");
+  await expect(quick).toHaveAttribute("aria-label", "One tap gives 4 of 5 stars");
+  await cells.nth(b).dblclick();   // a double tap is one tap
+  await expect(badge(b)).toHaveText("4★");
+  await expect(box).toBeHidden();
+  await page.waitForTimeout(400);
+  await cells.nth(b).click();   // it has an answer: open, change it; that is the last answer now
+  await expect(box.locator("button.on")).toHaveCount(4);
+  await box.locator('[data-star="2"]').click();
+  await expect(box).toBeHidden();
+  await expect(badge(b)).toHaveText("2★");
+  await cells.nth(c).click();
+  await expect(badge(c)).toHaveText("2★");
+  await openIt.click();   // every tap opens
+  await cells.nth(e).click();
+  await expect(box).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(box).toBeHidden();
+  await expect(cells.nth(e)).toBeFocused();
+  await expect(badge(e)).toHaveCount(0);
+  await cells.nth(c).click(); await box.locator("[data-clear]").click();
+  await expect(badge(c)).toHaveCount(0);
+  await expect(marked(page)).toHaveText("Seen it: 2");
   await swipe(page, 1);
-  await expect(c).toHaveCount(0);
-  await expect(cells).toHaveCount(9);
+  await expect(page.locator(`${now} [data-t="${ids[a]}"]`)).toHaveCount(0);
   await swipe(page, -1);
-  await expect(c).toHaveCount(1);
-  await expect(on).toHaveCount(4);
-  expect((await get(page, "sic-marks"))[id]).toBe("seen");
-  expect((await get(page, "sic-track"))[id].r).toBe(4);
-  for (let i = 0; i < 4; i++) await down.click();
-  await expect(page.locator("[data-gcount]")).toHaveText("Seen it: 0");
-  await expect(down).toHaveCount(0);
-  expect((await get(page, "sic-track"))[id]).toBeUndefined();
-  await page.locator('[data-y="1999"]').click();
-  await expect(year).toHaveText("1999");
-  const over = await page.evaluate(() => { const g = document.querySelector(".game").getBoundingClientRect(); return [document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll(".game button")].filter((b) => !b.closest("[aria-hidden]") && b.getBoundingClientRect().bottom > g.bottom + 1).length]; });
-  expect(over).toEqual([0, 0]);
+  await expect(page.locator(`${now} [data-t="${ids[a]}"] b`)).toHaveText("4★");
+  const m = await get(page, "sic-marks"), t = await get(page, "sic-track");
+  expect([m[ids[a]], m[ids[b]], m[ids[c]]]).toEqual(["seen", "seen", "skip"]);
+  expect([t[ids[a]].r, t[ids[b]].r, t[ids[c]]]).toEqual([4, 2, undefined]);
 });
 
-test("the game, nine at a time: Not for me and On my list on the poster; a second tap clears; the rest of an answered page was not seen", async ({ page }) => {
+test("the game, nine at a time: one screen, one row under the posters, nothing cut off, with the large poster too", async ({ page }) => {
   await page.goto("/game");
-  const cells = page.locator(`${now} [data-t]`); await expect(cells).toHaveCount(9);
-  const ids = await cells.evaluateAll((l) => l.map((c) => c.dataset.t)), tap = (i, a) => cells.nth(i).locator(`[data-a="${a}"]`);
-  for (const a of ["no", "want"]) { const r = await tap(0, a).boundingBox(); expect(r.width).toBeGreaterThan(44); expect(r.height).toBeGreaterThanOrEqual(43.9); }
-  await tap(0, "no").click(); await tap(1, "want").click(); await tap(2, "no").click(); await tap(2, "no").click(); await tap(3, "no").click(); await tap(3, "up").click();
-  await expect(tap(0, "no")).toHaveAttribute("aria-pressed", "true");
-  await expect(tap(2, "no")).toHaveAttribute("aria-pressed", "false");
-  await expect(cells.nth(3).locator(".rate .on")).toHaveCount(3);
-  expect(await get(page, "sic-marks")).toEqual({ [ids[0]]: "no", [ids[3]]: "seen" });
-  expect(await get(page, "sic-watch")).toEqual([ids[1]]);
-  await swipe(page, 1);
+  await expect(cellsOf(page)).toHaveCount(9);
+  const fits = () => page.evaluate(() => { const nav = [...document.querySelectorAll("[data-nav]")].map((a) => a.getBoundingClientRect()).find((r) => r.top > innerHeight / 2), end = Math.min(innerHeight, nav ? nav.top : innerHeight), row = document.querySelector(".gmove").getBoundingClientRect(), stage = document.querySelector(".gwrap").getBoundingClientRect();
+    return { wide: document.documentElement.scrollWidth <= innerWidth, row: row.bottom <= end + 1, one: row.top - stage.bottom < 12 && row.height < 70, inside: [...document.querySelectorAll(".gbig button")].every((b) => { const r = b.getBoundingClientRect(); return r.top >= stage.top - 1 && r.bottom <= stage.bottom + 1 && r.left >= stage.left - 1 && r.right <= stage.right + 1; }) }; });
+  const ok = { wide: true, row: true, one: true, inside: true };
+  expect(await fits()).toEqual(ok);
+  await cellsOf(page).first().click(); await page.waitForTimeout(300);
+  expect(await fits()).toEqual(ok);
+  await big(page).locator('[data-star="3"]').click(); await expect(page.locator("[data-quick]")).toHaveCount(2);
+  expect(await fits()).toEqual(ok);
+});
+
+test("the game, nine at a time: Not for me and On my list repeat with one tap too; the rest of an answered page was not seen", async ({ page }) => {
+  await page.goto("/game");
+  const cells = cellsOf(page), box = big(page); await expect(cells).toHaveCount(9);
+  const ids = await idsOf(page);
+  await cells.nth(0).click(); await box.locator('[data-a="no"]').click(); await expect(box).toBeHidden();
+  await cells.nth(1).click();
+  await expect(cells.nth(1)).toHaveClass(/\bno\b/);
+  await cells.nth(2).click(); await page.waitForTimeout(400); await cells.nth(2).click(); await box.locator('[data-a="want"]').click(); await expect(box).toBeHidden();
+  await cells.nth(3).click();
+  await expect(cells.nth(3)).toHaveClass(/\bwant\b/);
+  await page.waitForTimeout(400); await cells.nth(3).click(); await box.locator('[data-star="5"]').click();   // seen after all: off the list
+  if (await box.isVisible() && ids[3].startsWith("tv-")) await box.locator("[data-shut]").click();
+  await expect(box).toBeHidden();
+  expect(await get(page, "sic-marks")).toEqual({ [ids[0]]: "no", [ids[1]]: "no", [ids[3]]: "seen" });
+  expect(await get(page, "sic-watch")).toEqual([ids[2]]);
+  await nextNine(page);
   const m = await get(page, "sic-marks");
-  expect(ids.map((id) => m[id])).toEqual(["no", undefined, "skip", "seen", "skip", "skip", "skip", "skip", "skip"]);
-  await swipe(page, 1);   // a page with no answer says nothing
+  expect(ids.map((id) => m[id])).toEqual(["no", "no", undefined, "seen", "skip", "skip", "skip", "skip", "skip"]);
+  await nextNine(page);   // a page with no answer says nothing
   expect(await get(page, "sic-marks")).toEqual(m);
 });
 
-test("the game: a series you are watching keeps that and its episodes when its last star goes; what was seen without stars is asked first, one time", async ({ page, request }) => {
-  const lib = await json(request, "/data/library.json"), top = Math.max(...lib.t.map((t) => t[2])), tv = lib.t.find((t) => t[2] === top && t[0].startsWith("tv-")), film = lib.t.find((t) => t[2] === 1999 && t[0].startsWith("movie-"));
+test("the game, one by one: what was seen without stars is asked first, one time", async ({ page, request }) => {
+  const lib = await json(request, "/data/library.json"), film = lib.t.find((t) => t[2] === 1999 && t[0].startsWith("movie-"));
   await page.goto("/my");
-  await page.evaluate(([a, b]) => { localStorage.setItem("sic-marks", JSON.stringify({ [a]: "watching", [b]: "seen" })); localStorage.setItem("sic-watch", JSON.stringify([a])); localStorage.setItem("sic-track", JSON.stringify({ [a]: { r: 1, e: { 1: "1-2" } } })); }, [tv[0], film[0]]);
+  await page.evaluate((b) => localStorage.setItem("sic-marks", JSON.stringify({ [b]: "seen" })), film[0]);
   await page.goto("/game");
-  await page.locator(`[data-y="${top}"]`).click();   // the marked ones of a year come first
-  const c = page.locator(`${now} [data-t="${tv[0]}"]`);
-  await c.locator('[data-a="down"]').click();
-  await expect(c.locator(".rate .on")).toHaveCount(0);
-  expect((await get(page, "sic-marks"))[tv[0]]).toBe("watching");
-  expect((await get(page, "sic-track"))[tv[0]]).toEqual({ e: { 1: "1-2" } });
   await page.click('[data-gmode="one"]');
   await expect(page.locator(".gmeta b")).toHaveText(film[1]);
   await expect(page.locator(".gmeta small")).toHaveText("You saw this one. How good was it?");
@@ -195,56 +227,53 @@ test("the game: a series you are watching keeps that and its episodes when its l
   await expect(page.locator(".gmeta b")).not.toHaveText(film[1]);
 });
 
-test("the game, the next nine: three close to what was marked, three of its year, three at random; nothing answered or shown comes again", async ({ page, request }) => {
+test("the game, the next nine: three of the year of what was marked; nothing answered or shown comes again", async ({ page, request }) => {
   const lib = await json(request, "/data/library.json"), row = Object.fromEntries(lib.t.map((t) => [t[0], t]));
   await page.goto("/game");
-  const cells = page.locator(`${now} [data-t]`), ids = () => cells.evaluateAll((l) => l.map((c) => c.dataset.t)), all = [];
-  // on to the next page, and wait until the slide is over (a busy box can be slow): then its nine posters
-  const next = async () => { const was = (await ids()).join(); await swipe(page, 1); await expect.poll(async () => (await ids()).join()).not.toBe(was); return ids(); };
+  const cells = cellsOf(page), all = [];
   await expect(cells).toHaveCount(9);
-  await page.locator('[data-y="1994"]').click();
-  await expect(page.locator("[data-gyear]")).toHaveText("1994");
-  for (let i = 0; i < 9; i++) expect(row[(await ids())[i]][2]).toBe(1994);
-  all.push(...await ids());
-  await cells.nth(0).locator('[data-a="up"]').click(); await cells.nth(1).locator('[data-a="up"]').click();
-  const n = await next(); expect(n.length).toBe(9);
-  expect(n.filter((id) => row[id][2] === 1994).length).toBeGreaterThanOrEqual(3);   // all marked ones are of 1994
+  const first = await idsOf(page), i = first.findIndex((x) => x.startsWith("movie-")), y = row[first[i]][2]; all.push(...first);
+  await rate(page, cells.nth(i), 4); await expect(big(page)).toBeHidden();
+  const n = await nextNine(page); expect(n.length).toBe(9);
+  expect(n.filter((id) => row[id][2] === y).length).toBeGreaterThanOrEqual(3);   // the only marked one is of this year
   expect(n.some((id) => all.includes(id))).toBe(false); all.push(...n);
-  for (let p = 0; p < 3; p++) { await cells.nth(0).locator('[data-a="up"]').click(); await page.waitForTimeout(p ? 0 : 900); const x = await next(); expect(x.length).toBe(9); expect(x.some((id) => all.includes(id))).toBe(false); all.push(...x); }
+  for (let p = 0; p < 3; p++) { await cells.nth(0).click(); await expect(cells.nth(0).locator("b")).toHaveText("4★"); await page.waitForTimeout(p ? 0 : 900); const x = await nextNine(page); expect(x.length).toBe(9); expect(x.some((id) => all.includes(id))).toBe(false); all.push(...x); }
   expect(new Set(all).size).toBe(45);
 });
 
 test("the game, a series: how far did you get? All seen, dropped in a season, or the episodes", async ({ page, request }) => {
   const lib = await json(request, "/data/library.json"), s = lib.t.find((t) => t[1] === "Breaking Bad" && t[0].startsWith("tv-")), d = await json(request, `/data/tv/${s[0]}.json`);
+  await only(page, lib, [s, ...lib.t.filter((t) => t[0].startsWith("movie-")).slice(0, 8)]);
   await page.goto("/game");
-  await page.evaluate((id) => localStorage.setItem("sic-marks", JSON.stringify({ [id]: "seen" })), s[0]);
-  await page.reload();
-  await page.locator(`[data-y="${s[2]}"]`).click();
-  const c = page.locator(`${now} [data-t="${s[0]}"]`), far = (x) => page.locator(`.gsay [data-far="${x}"]`), size = await c.boundingBox();
-  await c.locator('[data-a="4"]').click();
-  await expect(page.locator(".gline")).toHaveText("Breaking Bad How far did you get?");
+  const c = page.locator(`${now} [data-t="${s[0]}"]`), box = big(page), far = (x) => box.locator(`[data-far="${x}"]`), at = async () => (await box.locator('[data-star="4"]').boundingBox()).y;
+  await c.click(); await page.waitForTimeout(250); const y = await at();
+  await box.locator('[data-star="4"]').click();
+  await expect(box.locator("p")).toHaveText("How far did you get?");
   await expect(far("all")).toHaveAttribute("aria-pressed", "true");
-  expect(Math.abs((await c.boundingBox()).height - size.height)).toBeLessThan(1);   // nothing moves under the thumb
+  expect(Math.abs(await at() - y)).toBeLessThan(1);   // nothing moves under the thumb
   await far("drop").click();
-  await expect(page.locator(".gline")).toContainText("In which season?");
+  await expect(box.locator("p")).toHaveText("In which season?");
   await far("3").click();
-  await expect(far("drop")).toHaveAttribute("aria-pressed", "true");
-  const t = (await get(page, "sic-track"))[s[0]];
-  expect(t).toEqual({ r: 4, e: { 1: `1-${d.s[1].length}`, 2: `1-${d.s[2].length}` } });
+  await expect(box).toBeHidden();
+  await expect(c.locator("small")).toHaveText("Dropped");
+  expect((await get(page, "sic-track"))[s[0]]).toEqual({ r: 4, e: { 1: `1-${d.s[1].length}`, 2: `1-${d.s[2].length}` } });
   expect((await get(page, "sic-marks"))[s[0]]).toBe("dropped");
+  await c.click();
   await far("eps").click();
-  const box = page.locator(".titlebox");
-  await box.locator('[data-ep="3.2"]').click();   // season 3 is open; more detail keeps it dropped
-  await expect(box.locator(".prog")).toContainText(`${d.s[1].length + d.s[2].length + 2} of`);
-  await expect(box.locator('[data-st="dropped"]')).toHaveAttribute("aria-pressed", "true");
-  await page.goBack().catch(() => {}); await page.goto("/game");
-  await page.locator(`[data-y="${s[2]}"]`).click();
-  await c.locator('[data-a="5"]').click();
-  await far("all").click();
+  const panel = page.locator(".titlebox");
+  await panel.locator('[data-ep="3.2"]').click();   // season 3 is open; more detail keeps it dropped
+  await expect(panel.locator(".prog")).toContainText(`${d.s[1].length + d.s[2].length + 2} of`);
+  await expect(panel.locator('[data-st="dropped"]')).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/my"); await page.evaluate(() => { localStorage.setItem("sic-marks", "{}"); localStorage.setItem("sic-track", "{}"); });
+  // one tap on a series: the last answer, all seen; a tap on it asks how far
+  await page.goto("/game");
+  await rate(page, page.locator(`${now} [data-t^="movie-"]`).first(), 5); await expect(box).toBeHidden();
+  await c.click();
+  await expect(c.locator("b")).toHaveText("5★"); await expect(c.locator("small")).toHaveText("All seen");
+  await page.waitForTimeout(400); await c.click();
   await expect(far("all")).toHaveAttribute("aria-pressed", "true");
-  expect((await get(page, "sic-marks"))[s[0]]).toBe("seen");
-  await cellsFilm(page).click();
-  await expect(page.locator(".gline")).toBeHidden();
+  await far("all").click();
+  await expect(box).toBeHidden();
   // the same question in "One by one", after its stars
   await page.evaluate((id) => { localStorage.setItem("sic-marks", JSON.stringify({ [id]: "seen" })); localStorage.setItem("sic-track", "{}"); }, s[0]);
   await page.reload();
@@ -252,7 +281,9 @@ test("the game, a series: how far did you get? All seen, dropped in a season, or
   await expect(page.locator(".gmeta b")).toHaveText("Breaking Bad");
   await page.click('[data-gstars] [data-star="5"]');
   await expect(page.locator(".gline")).toHaveText("Breaking Bad How far did you get?");
-  await expect(far("all")).toBeVisible();
+  await expect(page.locator('.gsay [data-far="all"]')).toBeVisible();
+  await page.locator('.gsay [data-far="drop"]').click(); await page.locator('.gsay [data-far="2"]').click();
+  await expect(page.locator('.gsay [data-far="drop"]')).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the game, one by one: stars mark it seen, a swipe means not seen, Not for me and Want it; back; it never asks twice", async ({ page }) => {
@@ -298,9 +329,10 @@ test("the game: a banned genre is not in it; after ten marks, what comes for thi
   await page.goto("/game");
   await expect(page.locator("[data-gsoon]")).toBeHidden();
   for (let p = 0; p < 2; p++) {
-    const c = page.locator(`${now} [data-t]`); await expect(c).toHaveCount(9);
-    for (let i = 0; i < 6; i++) { expect(bad.has(await c.nth(i).getAttribute("data-t"))).toBe(false); await c.nth(i).locator('[data-a="up"]').click(); }
-    if (!p) await swipe(page, 1);
+    const c = cellsOf(page); await expect(c).toHaveCount(9);
+    for (const id of await idsOf(page)) expect(bad.has(id)).toBe(false);
+    for (let i = 0; i < 6; i++) { if (p || i) await c.nth(i).click(); else { await rate(page, c.first(), 4); if ((await c.first().getAttribute("data-t")).startsWith("tv-")) await big(page).locator("[data-shut]").click(); await expect(big(page)).toBeHidden(); } }
+    if (!p) await nextNine(page);
   }
   await expect(page.locator("[data-gsoon] li")).toHaveCount(6);
 });
