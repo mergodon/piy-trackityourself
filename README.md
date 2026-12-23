@@ -52,12 +52,12 @@ Four tabs (a phone: at the bottom; a laptop: in the bar). A title page keeps the
 - **Browse**, `/browse`: every title of the last week and the next four months. Order: Top (one list, the
   best trending first; the default), Trend (the date groups, the best trending first inside each) or Date. Filters: kind, my
   list, release, service, genre; posters or rows. Topic pages have the same filters. Without a script: the same titles by date.
-- **My list**, `/my`; **Settings**, `/account` (the gear): the sign-in, the genres, how pages open, the calendar link, the copy of the list, privacy. The browser also keeps the last view of each page, the filters per page, the open tab of My list and the country (head of `site/app.js`).
+- **My list**, `/my`; **Settings**, `/account` (the gear): the sign-in, the genres, how pages open, the calendar link, the copy of the list, privacy. Signed in, the account keeps the genres, country, views and filters too (D1 table `prefs`, `POST /api/me/prefs`; the account wins at a sign-in, and gets what it does not have from the browser). An account is optional: a note on Home and My list says so to a visitor with a list or genres, until "No thanks". The browser also keeps the last view of each page, the filters per page, the open tab of My list and the country (head of `site/app.js`).
 - The search popup (the bar's search button, or "/"): every title, as you type, a typo or two forgiven (each word: its
   start, inside a word, or 1 edit, 2 for long words). `/?q=` opens it; the old `/search` and `/overview` are a 301 to `/`; an old filter link on `/` goes to `/browse` (app.js).
 
 **Your genres** (mate, 2026-12-22): the visitor chooses the genres Home shows (none = all) and bans genres. A banned title is hidden on
-every page and in the search, but not on My list, its own page or its genre's page. Set on Home or in the Settings; kept in this browser only (`sic-genres`), not in the
+every page and in the search, but not on My list, its own page or its genre's page. Set on Home or in the Settings; kept in this browser (`sic-genres`) and, signed in, in the
 account. The rule is `build.py` GENRE_JS (CSS, before the first paint); Home refills its rows from `/data/home.json`.
 
 A title page has one score row (Trend out of 100, the TMDB or TVmaze score out of 10) and an action bar (`build.py actions`).
@@ -89,7 +89,7 @@ the nightly run stops on a fault.
 
 ## Nightly release
 
-`tools/refresh.sh` (deploy/trackityourself-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept)
+`tools/refresh.sh` (deploy/trackityourself-refresh.timer, 05:30 UTC): fetch -> snapshot `var/snapshots/<day>.json` (7 kept; `.new` until the check passes)
 -> `tools/check.py` against the last one (stops on 30% of titles gone) -> archive -> signals -> build -> tests -> deploy -> a check of the live site. The build is deterministic: same snapshot + signals + code = same `dist/` ("today" is the snapshot's
 day). Every run pings ciu.mergodon.com, project `piy-trackityourself`, check `refresh`, with its exit code and log tail
 (keys: `td-sops/apps/piy-trackityourself.enc.env`). Log of the last run: `var/refresh.log`.

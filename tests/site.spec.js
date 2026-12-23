@@ -978,6 +978,16 @@ test("share pictures: a wide one on a topic page, a small card where a title has
   const [home] = await og("/"); expect(home).toMatch(/\/img\/og\.jpg\?v=2$/);
 });
 
+test("calendar: Today is the visitor's own day, not UTC's (an evening in New York)", async ({ browser, request }) => {
+  const built = (await (await request.get("/data/list.json")).json()).generated.slice(0, 10);
+  const c = await browser.newContext({ timezoneId: "America/New_York" }), page = await c.newPage();
+  await page.clock.setFixedTime(new Date(`${new Date(Date.parse(built) + 864e5).toISOString().slice(0, 10)}T01:30:00Z`));   // 8:30 pm on the day of the build
+  await page.goto("/radar");
+  await expect(page.locator(".radar .now")).toHaveAttribute("data-day", built);
+  await expect(page.locator(".radar .now h2")).toContainText("Today");
+  await c.close();
+});
+
 test("calendar: the days keep their right names when the last build is a day old", async ({ page, request }) => {
   const built = (await (await request.get("/data/list.json")).json()).generated.slice(0, 10), next = new Date(Date.parse(built) + 864e5).toISOString().slice(0, 10);
   await page.clock.setFixedTime(new Date(next + "T10:00:00Z"));

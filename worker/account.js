@@ -5,8 +5,10 @@
 //   POST /api/mark {"voter","id","status","liked"} -> {"id","count"}: a title's status (want, watching, seen, dropped or ""
 //        for none) and the heart. want and watching are on the list (the watch table: the calendar, the feed, the count);
 //        seen and dropped are not. One mark row per voter and title, only while it holds something.
+//        {"voter","many":[{"id","status","liked"}]}: up to 500 at once (a loaded file, a My link) -> {"ok"}
 //   POST /api/signin {"email","voter","news"} -> {"ok"}: emails a sign-in link (30 minutes, usable more than once in that
-//        time) and sets tiy_n, a nonce cookie of this browser. The same answer for every address.
+//        time) and sets tiy_n, a nonce cookie of this browser. The same answer for every address; 502 when the email
+//        service refused it (then no link is kept).
 //   GET  /api/signin?t=   -> in the browser that asked (tiy_n matches): 303 /my?in=1 with the session cookie (tiy, HttpOnly,
 //        a year). In any other browser (another device, a mail scanner, a link someone sent you): 303 /account?confirm=<t>, where
 //        the page names the account and asks first (POST /api/signin/confirm {"t"}; GET /api/signin/who?t= -> {"email"}).
@@ -15,10 +17,14 @@
 //        news: 1 turns the newsletter on (the link proves the address). A dead link: /account?in=0.
 // Every POST that acts on a session wants content-type application/json: a page of another site cannot send that without
 // a CORS preflight, which this Worker never answers.
-//   GET  /api/me          -> {"email","voter","news","ids","marks","likes"} or 401
+//   GET  /api/me          -> {"email","voter","news","ids","marks","likes","prefs"} or 401; prefs: the choices (PREFS below) that
+//        the account holds, null for the demo account (many people share it)
+//   POST /api/me/prefs {"voter", "set": {name: value}} -> {"ok","kept"}: one row per choice (the filters: one per page, "filters /browse"), the last
+//        write wins. kept: the names stored; a value that is not valid is not. 409 when voter is not this account's (the browser
+//        still holds another account's choices)
 //   POST /api/me/merge {"from"} -> the same: the rows of the browser's own voter id move to the account's
 //   POST /api/me/news {"on"}    -> {"news"}
-//   POST /api/me/delete         -> {"ok"}: the account, its sessions, its newsletter row, its list, statuses and calendar key
+//   POST /api/me/delete         -> {"ok"}: the account, its sessions, its newsletter row, its list, statuses, choices and calendar key
 //   POST /api/signout           -> {"ok"}: this session only
 //   POST /api/news {"email"}    -> {"ok"}: a confirm email; on only after its link (GET /api/news/confirm?t= -> 303 /newsletter?news=on)
 //   POST /api/news/off?t=       -> 200: unsubscribed (the email's one-click List-Unsubscribe; the page's button posts the same)
@@ -38,6 +44,7 @@ export const SCHEMA = [
   "create table if not exists signin (hash text primary key, email text not null, nonce text not null, news integer not null default 0, until text not null)",
   "create table if not exists session (hash text primary key, email text not null, until text not null)",
   "create table if not exists news (email text primary key, state text not null, token text not null unique, at text not null default (datetime('now')), on_at text, off_at text)",
+  "create table if not exists prefs (email text not null, name text not null, value text not null, at text not null default (datetime('now')), primary key (email, name))",
   "create table if not exists sent (issue text not null, email text not null, at text not null default (datetime('now')), primary key (issue, email))",
   "drop table if exists login",   // the first version's links (no nonce): replaced by signin
   "create table if not exists outbox (n integer primary key autoincrement, mail text not null, subject text not null, body text not null)",
@@ -48,6 +55,19 @@ const REPLY = "contact@promptityourself.com";
 const STATUS = ["", "want", "watching", "seen", "dropped"];
 const EMAIL = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,190}\.[a-z]{2,24}$/i;
 const VOTER = /^[a-f0-9]{32}$/, ID = /^(tv|movie)-\d{1,9}$/;
+
+const DEMO = "demo@trackityourself.com";
+// The choices an account keeps (app.js: sic-<name> in the browser), each with what a valid value is.
+const plain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const slugs = (l) => Array.isArray(l) && l.length <= 60 && l.every((x) => typeof x === "string" && /^[a-z0-9-]{1,40}$/.test(x));
+const PREFS = {
+  genres: (v) => plain(v) && Object.keys(v).length === 2 && slugs(v.like) && slugs(v.ban),
+  country: (v) => ["", "US", "GB", "CA", "AU", "IE"].includes(v),
+  view: (v) => ["grid", "list"].includes(v),
+  calview: (v) => ["week", "month"].includes(v),
+  myview: (v) => ["cal", "month", "list"].includes(v),
+};
+const filterOk = ([path, q]) => /^\/[\w\/-]{0,120}$/.test(path) && typeof q === "string" && q.length < 2000;   // "": cleared
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
@@ -81,6 +101,7 @@ ${w.lines.map((l) => `<p style="font-size:16px;line-height:1.5;margin:0 0 14px">
 
 async function send(env, to, m, headers) {
   if (env.TEST_MAIL) {
+    if (to.startsWith("refused")) return false;   // the tests of an email that does not go out
     await env.DB.prepare("insert into outbox (mail, subject, body) values (?, ?, ?)").bind(to, m.subject, m.text).run();
     return true;
   }
@@ -115,15 +136,21 @@ async function who(env, req) {
     .bind(await sha(t)).first();
 }
 
+const prefsOf = (rows) => {   // newest first: the filters of the 40 pages changed last
+  const own = rows.map((r) => [r.name, JSON.parse(r.value)]), f = own.filter(([k]) => k.startsWith("filters ")).slice(0, 40).reverse();
+  return { ...Object.fromEntries(own.filter(([k]) => !k.startsWith("filters "))), ...(f.length ? { filters: Object.fromEntries(f.map(([k, v]) => [k.slice(8), v])) } : {}) };
+};
 async function me(env, acc) {
-  const [w, m, n] = await env.DB.batch([
+  const [w, m, n, c] = await env.DB.batch([
     env.DB.prepare("select id from watch where voter = ?").bind(acc.voter),
     env.DB.prepare("select id, status, liked from mark where voter = ?").bind(acc.voter),
     env.DB.prepare("select state from news where email = ?").bind(acc.email),
+    env.DB.prepare("select name, value from prefs where email = ? order by at desc").bind(acc.email),
   ]);
   return { email: acc.email, voter: acc.voter, news: n.results[0]?.state === "on", ids: w.results.map((r) => r.id),
     marks: Object.fromEntries(m.results.filter((r) => r.status).map((r) => [r.id, r.status])),
-    likes: m.results.filter((r) => r.liked).map((r) => r.id) };
+    likes: m.results.filter((r) => r.liked).map((r) => r.id),
+    prefs: acc.email === DEMO ? null : prefsOf(c.results) };
 }
 
 async function newsOn(env, email) {
@@ -153,15 +180,20 @@ export async function route(req, env, url, body) {
   const p = url.pathname, origin = url.origin;
 
   if (p === "/api/mark") {
-    const b = await body();
-    if (!b || !VOTER.test(b.voter || "") || !ID.test(b.id || "") || !STATUS.includes(b.status ?? "")) return json({ error: "bad request" }, 400);
-    const s = b.status || "", liked = b.liked ? 1 : 0, keep = ["watching", "seen", "dropped"].includes(s) ? s : null;
+    const b = await body(), many = b?.many === undefined ? [b] : b.many;
+    if (!VOTER.test(b?.voter || "") || !Array.isArray(many) || !many.length || many.length > 500
+      || !many.every((x) => ID.test(x?.id || "") && STATUS.includes(x.status ?? ""))) return json({ error: "bad request" }, 400);
+    const data = JSON.stringify(many.map((x) => ({ id: x.id, on: ["want", "watching"].includes(x.status) ? 1 : 0,
+      s: ["watching", "seen", "dropped"].includes(x.status) ? x.status : null, l: x.liked ? 1 : 0 })));
+    const rows = "(select value ->> 'id' id, value ->> 'on' yes, value ->> 's' s, value ->> 'l' l from json_each(?2))";
     await env.DB.batch([
-      env.DB.prepare(s === "want" || s === "watching" ? "insert or ignore into watch (voter, id) values (?, ?)" : "delete from watch where voter = ? and id = ?").bind(b.voter, b.id),
-      keep || liked
-        ? env.DB.prepare("insert into mark (voter, id, status, liked) values (?, ?, ?, ?) on conflict (voter, id) do update set status = excluded.status, liked = excluded.liked, at = datetime('now')").bind(b.voter, b.id, keep, liked)
-        : env.DB.prepare("delete from mark where voter = ? and id = ?").bind(b.voter, b.id),
+      env.DB.prepare(`insert or ignore into watch (voter, id) select ?1, id from ${rows} where yes = 1`).bind(b.voter, data),
+      env.DB.prepare(`delete from watch where voter = ?1 and id in (select id from ${rows} where yes = 0)`).bind(b.voter, data),
+      env.DB.prepare(`insert into mark (voter, id, status, liked) select ?1, id, s, l from ${rows} where s is not null or l = 1
+        on conflict (voter, id) do update set status = excluded.status, liked = excluded.liked, at = datetime('now')`).bind(b.voter, data),
+      env.DB.prepare(`delete from mark where voter = ?1 and id in (select id from ${rows} where s is null and l = 0)`).bind(b.voter, data),
     ]);
+    if (b.many) return json({ ok: true });
     const r = await env.DB.prepare("select count(*) n from watch where id = ?").bind(b.id).first();
     return json({ id: b.id, count: r?.n || 0 });
   }
@@ -177,7 +209,10 @@ export async function route(req, env, url, body) {
     const t = rnd(), nonce = nonceOf(req) || rnd();
     await env.DB.prepare("insert into signin (hash, email, nonce, news, until) values (?, ?, ?, ?, datetime('now', '+30 minutes'))")
       .bind(await sha(t), email, await sha(nonce), b.news ? 1 : 0).run();
-    await send(env, email, letter(MAIL.signin, `${origin}/api/signin?t=${t}`));
+    if (!(await send(env, email, letter(MAIL.signin, `${origin}/api/signin?t=${t}`)))) {   // no email, so no link: it must not count as one of the three
+      await env.DB.prepare("delete from signin where hash = ?").bind(await sha(t)).run();
+      return json({ error: "email not sent" }, 502);
+    }
     return json({ ok: true }, 200, { "set-cookie": setCookie(url, nonce, 1800, "tiy_n", "/api/signin") });
   }
   if (p === "/api/signin" && req.method === "GET") {
@@ -213,16 +248,29 @@ export async function route(req, env, url, body) {
     if (p === "/api/me/merge") {
       if (!VOTER.test(b?.from || "")) return json({ error: "bad request" }, 400);
       if (b.from !== acc.voter && !(await env.DB.prepare("select 1 from account where voter = ?").bind(b.from).first())) {
-        // The browser's own rows join the account's; on a clash the account's status stays. Its calendar key follows.
+        // The browser's own rows join the account's; on a clash the account's status stays, a heart of either stays. Its calendar
+        // key follows. The marks first: they look at the account's own list, before the browser's list joins it.
         await env.DB.batch([
-          env.DB.prepare("insert or ignore into watch (voter, id, at) select ?, id, at from watch where voter = ?").bind(acc.voter, b.from),
+          env.DB.prepare(`insert into mark (voter, id, status, liked, at)
+            select ?1, m.id, case when exists (select 1 from watch w where w.voter = ?1 and w.id = m.id) then null else m.status end, m.liked, m.at from mark m where m.voter = ?2
+            on conflict (voter, id) do update set status = coalesce(mark.status, excluded.status), liked = max(mark.liked, excluded.liked)`).bind(acc.voter, b.from),
+          env.DB.prepare("delete from mark where voter = ? and status is null and liked = 0").bind(acc.voter),
+          env.DB.prepare(`insert or ignore into watch (voter, id, at) select ?1, id, at from watch where voter = ?2
+            and id not in (select id from mark where voter = ?1 and status in ('seen', 'dropped'))`).bind(acc.voter, b.from),
           env.DB.prepare("delete from watch where voter = ?").bind(b.from),
-          env.DB.prepare("insert or ignore into mark (voter, id, status, liked, at) select ?, id, status, liked, at from mark where voter = ?").bind(acc.voter, b.from),
           env.DB.prepare("delete from mark where voter = ?").bind(b.from),
           env.DB.prepare("update cal set voter = ? where voter = ?").bind(acc.voter, b.from),
         ]);
       }
       return json(await me(env, acc));
+    }
+    if (p === "/api/me/prefs") {
+      if (b?.voter !== acc.voter) return json({ error: "another account" }, 409);
+      const all = plain(b.set) ? b.set : {}, pages = plain(all.filters) ? Object.entries(all.filters).slice(0, 80).filter(filterOk) : [];
+      const set = [...Object.entries(all).filter(([k, v]) => Object.hasOwn(PREFS, k) && PREFS[k](v)), ...pages.map(([k, q]) => [`filters ${k}`, q])];
+      if (set.length && acc.email !== DEMO) await env.DB.batch(set.map(([k, v]) => env.DB.prepare(
+        "insert into prefs (email, name, value) values (?, ?, ?) on conflict (email, name) do update set value = excluded.value, at = datetime('now')").bind(acc.email, k, JSON.stringify(v))));
+      return json({ ok: true, kept: set.map(([k]) => k) });
     }
     if (p === "/api/me/news") {
       if (b?.on) await newsOn(env, acc.email);
@@ -236,6 +284,7 @@ export async function route(req, env, url, body) {
         env.DB.prepare("delete from cal where voter = ?").bind(acc.voter),
         env.DB.prepare("delete from news where email = ?").bind(acc.email),
         env.DB.prepare("delete from sent where email = ?").bind(acc.email),
+        env.DB.prepare("delete from prefs where email = ?").bind(acc.email),
         env.DB.prepare("delete from session where email = ?").bind(acc.email),
         env.DB.prepare("delete from signin where email = ?").bind(acc.email),
         env.DB.prepare("delete from account where email = ?").bind(acc.email),
@@ -255,7 +304,10 @@ export async function route(req, env, url, body) {
     const token = r?.token || rnd();
     await env.DB.prepare("insert into news (email, state, token) values (?, 'pending', ?) on conflict (email) do update set state = 'pending', at = datetime('now')")
       .bind(email, token).run();
-    await send(env, email, letter(MAIL.news, `${origin}/api/news/confirm?t=${token}`));
+    if (!(await send(env, email, letter(MAIL.news, `${origin}/api/news/confirm?t=${token}`)))) {
+      await env.DB.prepare("update news set at = datetime('now', '-1 hour') where email = ? and state = 'pending'").bind(email).run();   // the next try sends again
+      return json({ error: "email not sent" }, 502);
+    }
     return json({ ok: true });
   }
   if (p === "/api/news/confirm" && req.method === "GET") {
@@ -286,7 +338,7 @@ export async function route(req, env, url, body) {
       const acc = await env.DB.prepare("select voter from account where email = ?").bind(r.email).first();
       const m = await mine(env, origin, acc?.voter, b.issue);
       const unsub = `${origin}/api/news/off?t=${r.token}`;
-      const fill = (s) => s.replaceAll("{{mine}}", m.html).replaceAll("{{mine_text}}", m.text).replaceAll("{{unsub}}", unsub);
+      const fill = (s) => s.replaceAll("{{mine}}", () => m.html).replaceAll("{{mine_text}}", () => m.text).replaceAll("{{unsub}}", unsub);
       const ok = await send(env, r.email, { subject: b.subject, html: fill(b.html), text: fill(b.text) },
         { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
       if (ok && !only) await env.DB.prepare("insert or ignore into sent (issue, email) values (?, ?)").bind(b.issue, r.email).run();
@@ -298,7 +350,7 @@ export async function route(req, env, url, body) {
 
   if (p === "/api/demo" && req.method === "GET") {
     if (!env.DEMO_KEY || url.searchParams.get("k") !== env.DEMO_KEY) return json({ error: "no" }, 403);
-    const email = "demo@trackityourself.com";
+    const email = DEMO;
     await env.DB.prepare("insert or ignore into account (email, voter) values (?, ?)").bind(email, rnd().slice(0, 32)).run();
     const { voter } = await env.DB.prepare("select voter from account where email = ?").bind(email).first();
     const list = await (await env.ASSETS.fetch(new Request(origin + "/data/list.json"))).json();

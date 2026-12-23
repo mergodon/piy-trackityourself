@@ -3,14 +3,16 @@
 // localStorage: sic-watch (the ids on the list: status want or watching), sic-marks ({id: watching|seen|dropped}), sic-likes
 // (the hearts), sic-account (the signed-in email: then the server's list is the truth, read at each page view), sic-voter (a random id, so one browser counts
 // once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-mytab (My list: the open tab), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-genres (the genres Home shows, and the ones shown nowhere), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
+// Signed in, the account keeps the choices too (genres, country, views, filters: CHOICES). sic-dirty and sic-unsent: the choices and the titles not sent yet; sic-nosignin: "No thanks" to the note.
 // sessionStorage: tiy-tab (the tab a title page was opened from: it stays lit there).
 // The Worker API (worker/index.js, worker/account.js): POST /api/mark, GET /api/watch?ids=, POST /api/hit, /api/me, /api/signin, /api/news.
 (() => {
   const ls = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: nothing kept */ } },
+    del(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
   };
-  const today = new Date().toISOString().slice(0, 10);
+  const clock = new Date(), today = new Date(clock - clock.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);   // the visitor's own day, not UTC's: in the US the evening is still today
   let voter = ls.get("sic-voter", "");
   if (!/^[a-f0-9]{32}$/.test(voter)) {
     voter = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -37,21 +39,100 @@
   // The page can go before the answer comes: sic-pending keeps the step for the next page view.
   if (signedIn === "1" || signedIn === "2") ls.set("sic-pending", signedIn);
   const pending = ls.get("sic-pending", "");
+  // What this browser changed and the account does not have yet: sic-dirty (choices) and sic-unsent (titles). A page that closes too
+  // early, a slow answer or no network then loses nothing: the next page view sends them, and they win over what the account says.
+  // A choice has a name: "sic-view"; the filters have one per page: "sic-filters /browse" ("" = cleared).
+  const DEMO = "demo@trackityourself.com";   // many people share it: it keeps no choices
+  const CHOICES = ["sic-genres", "sic-country", "sic-view", "sic-calview", "sic-myview"], FILTERS = "sic-filters ";
+  const val = (n) => (n.startsWith(FILTERS) ? ls.get("sic-filters", {})[n.slice(FILTERS.length)] || "" : ls.get(n, null));
+  const raw = (n) => JSON.stringify(val(n));
+  const touched = new Set(), tapped = new Set(), moved = new Set();   // on this page view: choices and titles the visitor changed; choices the account changed
+  let sendSoon = 0;
+  const sendChoices = async () => {   // true: the account has them all
+    clearTimeout(sendSoon);
+    const names = ls.get("sic-dirty", []); if (!acct || !names.length) return true;
+    const sent = Object.fromEntries(names.map((n) => [n, raw(n)])), set = {};
+    names.forEach((n) => { if (n.startsWith(FILTERS)) (set.filters ||= {})[n.slice(FILTERS.length)] = val(n); else set[n.slice(4)] = val(n); });
+    const r = await post("/api/me/prefs", { voter, set });
+    if (r) ls.set("sic-dirty", ls.get("sic-dirty", []).filter((n) => !r.kept.includes(n.slice(4)) || raw(n) !== sent[n]));   // changed again meanwhile: still to send
+    return !!r;
+  };
+  const changed = (n) => {
+    touched.add(n);
+    if (!acct || acct === DEMO) return;
+    ls.set("sic-dirty", [...new Set([...ls.get("sic-dirty", []), n])]);
+    clearTimeout(sendSoon); sendSoon = setTimeout(sendChoices, 500);
+  };
+  const choose = (k, v) => { const same = raw(k) === JSON.stringify(v); ls.set(k, v); if (!same) changed(k); };
+  addEventListener("pagehide", sendChoices);
+  // Titles to the server, 500 at a time. One title: the answer has its count.
+  const state = (id) => ({ id, status: status(id), liked: likes.has(id) });
+  const sendMarks = async (ids) => {
+    if (acct || pending) ls.set("sic-unsent", [...new Set([...ls.get("sic-unsent", []), ...ids])]);
+    let r = null;
+    for (let i = 0; i < ids.length; i += 500) {
+      const part = ids.slice(i, i + 500).map(state);
+      r = await post("/api/mark", part.length === 1 ? { voter, ...part[0] } : { voter, many: part });
+      if (!r) continue;
+      const same = new Set(part.filter((x) => JSON.stringify(x) === JSON.stringify(state(x.id))).map((x) => x.id));
+      ls.set("sic-unsent", ls.get("sic-unsent", []).filter((id) => !same.has(id)));
+    }
+    return r;
+  };
+  const put = (id, s, liked) => {
+    s === "want" || s === "watching" ? watch.add(id) : watch.delete(id);
+    if (["watching", "seen", "dropped"].includes(s)) marks[id] = s; else delete marks[id];
+    liked ? likes.add(id) : likes.delete(id);
+  };
+  // The account's choice wins; one it does not have yet comes from this browser.
+  const adoptChoices = (prefs) => {
+    if (!prefs) return;   // the demo account
+    const dirty = new Set([...ls.get("sic-dirty", []), ...touched]);
+    CHOICES.forEach((k) => {
+      const v = prefs[k.slice(4)];
+      if (dirty.has(k)) return;
+      if (v === undefined) { if (val(k) !== null) dirty.add(k); }
+      else if (raw(k) !== JSON.stringify(v)) { ls.set(k, v); moved.add(k); }
+    });
+    const theirs = prefs.filters || {}, here = Object.entries(ls.get("sic-filters", {})), isDirty = ([p]) => dirty.has(FILTERS + p);
+    Object.entries(theirs).forEach(([p, q]) => { if (!isDirty([p]) && val(FILTERS + p) !== q) moved.add(FILTERS + p); });
+    const all = Object.fromEntries([...here.filter((x) => !isDirty(x)), ...Object.entries(theirs).filter((x) => !isDirty(x)), ...here.filter(isDirty)]
+      .reduce((m, [p, q]) => { m.delete(p); return m.set(p, q); }, new Map()));
+    const kept40 = Object.entries(all).filter(([, q]) => q).slice(-40);
+    ls.set("sic-filters", Object.fromEntries(kept40));
+    kept40.forEach(([p]) => { if (!(p in theirs)) dirty.add(FILTERS + p); });
+    ls.set("sic-dirty", [...dirty]); sendChoices();
+  };
+  const clearChoices = () => { [...CHOICES, "sic-filters", "sic-dirty"].forEach(ls.del); touched.clear(); };
   const adopt = (m) => {
+    if (acct && m.email !== acct) {   // another account than this browser had: nothing of the first goes into the second
+      if (acct !== DEMO) { clearChoices(); CHOICES.forEach((k) => moved.add(k)); }
+      ls.del("sic-unsent"); tapped.clear();
+    }
+    const own = [...new Set([...ls.get("sic-unsent", []), ...tapped])].map(state);
     voter = m.voter; acct = m.email;
     ls.set("sic-voter", voter); ls.set("sic-account", acct);
     watch.clear(); m.ids.forEach((x) => watch.add(x));
     marks = m.marks; likes.clear(); m.likes.forEach((x) => likes.add(x));
-    save();
+    own.forEach((x) => put(x.id, x.status, x.liked));
+    save(); if (own.length) sendMarks(own.map((x) => x.id));
+    adoptChoices(m.prefs);
   };
-  const forget = () => {   // signed out here: a new random id, an empty list (the list stays in the account)
+  const forget = () => {   // signed out here: a new random id, an empty list, no choices (all of it stays in the account)
+    if (acct !== DEMO) clearChoices();   // the demo account keeps no choices: these are the visitor's own
+    ls.del("sic-unsent"); tapped.clear();
     voter = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     acct = ""; marks = {}; watch.clear(); likes.clear();
     ls.set("sic-voter", voter); ls.set("sic-account", ""); save();
   };
+  // Back to a page the browser kept in memory: if the list, the account or a choice changed since, load it again.
+  const stamp = () => ["sic-voter", "sic-account", "sic-watch", "sic-marks", "sic-likes", "sic-filters", ...CHOICES].map((k) => localStorage.getItem(k)).join();
+  let left = "";
+  addEventListener("pagehide", () => { try { left = stamp(); } catch { /* private mode */ } });
+  addEventListener("pageshow", (ev) => { try { if (ev.persisted && left !== stamp()) location.reload(); } catch { /* private mode */ } });
   const synced = (acct || pending)   // pending 2: the demo link (no merge: the demo list stays as made)
-    ? fetch("/api/me", { cache: "no-store" }).then(async (r) => {
-      if (r.status === 401) { ls.set("sic-pending", ""); if (acct) { acct = ""; ls.set("sic-account", ""); } return; }
+    ? sendChoices().then(() => fetch("/api/me", { cache: "no-store" })).then(async (r) => {
+      if (r.status === 401) { ls.set("sic-pending", ""); ls.del("sic-dirty"); ls.del("sic-unsent"); if (acct) { acct = ""; ls.set("sic-account", ""); } return; }
       if (!r.ok) return;
       let m = await r.json();
       if (pending === "1" && m.voter !== voter) m = await post("/api/me/merge", { from: voter }) || m;
@@ -92,6 +173,7 @@
   // Stars and the Watch button.
   // The visitor's genres (sic-genres; the rule is build.py GENRE_JS): like = what Home shows, ban = shown nowhere.
   let genres = window.tiyGenres?.() || { like: [], ban: [] };
+  synced.then(() => { if (moved.has("sic-genres")) genres = window.tiyGenres(); });
   const banned = (gen) => gen.split(" ").some((x) => genres.ban.includes(x));
   const paint = () => {
     const my = document.querySelector("[data-my]");
@@ -120,12 +202,10 @@
   // A title's status: want or watching put it on the list (the calendar, the feed, the count); seen and dropped take it off.
   // A tap on the status it has already clears it. The heart is apart from the status.
   const setMark = async (id, s, liked = likes.has(id)) => {
-    s === "want" || s === "watching" ? watch.add(id) : watch.delete(id);
-    if (["watching", "seen", "dropped"].includes(s)) marks[id] = s; else delete marks[id];
-    liked ? likes.add(id) : likes.delete(id);
+    put(id, s, liked); tapped.add(id);
     save(); paint();
     if (filtering && st.mine.size) filter();
-    const r = await post("/api/mark", { id, voter, status: s, liked });
+    const r = await sendMarks([id]);
     if (r) showCount(id, r.count);
   };
   document.addEventListener("click", (ev) => {
@@ -150,12 +230,16 @@
 
   // Where to watch (title pages): the country the visitor last opened (sic-country), else the browser's language (en-GB: the UK), else the US.
   const CCS = ["US", "GB", "CA", "AU", "IE"];
-  const saved = ls.get("sic-country", "");
-  const cc = CCS.includes(saved) ? saved : (navigator.languages || [navigator.language]).map((l) => (String(l).split("-")[1] || "").toUpperCase()).find((c) => CCS.includes(c) && c !== "US");
-  if (cc) document.querySelectorAll("#where details.cty").forEach((d) => { d.open = d.dataset.cc === cc; });
+  let saved = "";
+  const openCountry = () => {
+    saved = ls.get("sic-country", "");
+    const cc = CCS.includes(saved) ? saved : (navigator.languages || [navigator.language]).map((l) => (String(l).split("-")[1] || "").toUpperCase()).find((c) => CCS.includes(c) && c !== "US");
+    if (cc) document.querySelectorAll("#where details.cty").forEach((d) => { d.open = d.dataset.cc === cc; });
+  };
+  openCountry(); synced.then(() => { if (moved.has("sic-country")) openCountry(); });
   // A tap that opens a country keeps it: the next title page opens there too.
   document.querySelectorAll("#where details.cty > summary").forEach((sm) => sm.addEventListener("click", () => {
-    const d = sm.parentElement; setTimeout(() => { if (d.open) ls.set("sic-country", d.dataset.cc); });
+    const d = sm.parentElement; setTimeout(() => { if (d.open) choose("sic-country", d.dataset.cc); });
   }));
 
   // The Filter button opens the filters; "Show", a jump or Escape closes them.
@@ -234,11 +318,11 @@
   const view = (v) => {
     cal.classList.toggle("grid", v === "grid");
     document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
-    ls.set("sic-view", v);
   };
   if (cal && !cal.classList.contains("radar")) {   // the Calendar is always rows
-    document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => view(b.dataset.view)));
-    view(ls.get("sic-view", "grid") === "list" ? "list" : "grid");
+    document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { view(b.dataset.view); choose("sic-view", b.dataset.view); }));
+    const kept = () => view(ls.get("sic-view", "grid") === "list" ? "list" : "grid");
+    kept(); synced.then(() => { if (moved.has("sic-view")) kept(); });
   }
   document.querySelectorAll("[data-showall]").forEach((b) => b.addEventListener("click", () => b.closest("section").classList.add("open", "opened")));
 
@@ -316,11 +400,17 @@
   try { localStorage.removeItem("sic-filter"); } catch { /* an old key */ }
   const kept = ls.get("sic-filters", {});
   if (kept["/"]) { kept["/browse"] ??= kept["/"]; delete kept["/"]; ls.set("sic-filters", kept); }   // Browse was at / until 2026-12-22
+  let lastKept = null;   // null: the page fills itself, that is not a choice of the visitor
   const keepFilters = (query) => {
+    if (query === lastKept) return;   // a redraw, not a new choice
+    const own = lastKept !== null;
+    lastKept = query;
     const all = ls.get("sic-filters", {});
+    if ((all[location.pathname] || "") === query) return;
     delete all[location.pathname];
     if (query) all[location.pathname] = query;
-    ls.set("sic-filters", Object.fromEntries(Object.entries(all).slice(-40)));   // the 40 pages used last
+    ls.set("sic-filters", Object.fromEntries(Object.entries(all).slice(-40)));   // the 40 pages changed last
+    if (own) changed(FILTERS + location.pathname);
   };
   const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
   // st.sort: one of the page's orders (data-sort on .cal is its default). The rest are sets: several values at once,
@@ -472,7 +562,7 @@
       document.body.classList.toggle("monthly", calview === "month");
       grid.hidden = calview !== "month";
       document.querySelectorAll("[data-calview]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.calview === calview)));
-      if (keepIt) ls.set("sic-calview", calview);
+      if (keepIt) choose("sic-calview", calview);
       if (calview === "month") { drawMonth(); scrollTo(0, 0); } else strip.draw();
     };
     redraw = () => { strip.draw(); if (calview === "month") drawMonth(); };
@@ -485,6 +575,7 @@
     addEventListener("resize", () => { if (calview === "month" && !wideScreen()) { setCal("week"); strip.to(today); } });
     home = () => { if (calview === "week") strip.to(today); };
     setCal(ls.get("sic-calview", "week"));
+    synced.then(() => { if (!moved.has("sic-calview")) return; setCal(ls.get("sic-calview", "week")); if (!document.getElementById(location.hash.slice(1))) home(); });
     if (!document.getElementById(location.hash.slice(1))) requestAnimationFrame(home);
     toToday?.addEventListener("click", (ev) => { ev.preventDefault(); if (calview === "month") { month = today.slice(0, 7); drawMonth(); } else strip.to(today); });
     const mark = () => { const b = now.getBoundingClientRect(); toToday?.classList.toggle("show", calview === "week" && (b.bottom < 0 || b.top > innerHeight)); };
@@ -496,11 +587,14 @@
   const filtering = !!(cal && document.querySelector("[data-done]"));
   if (filtering) {
     // No filter in the address: the ones this page had last time, in this browser.
-    const given = new URLSearchParams(location.search);
-    if (kept[location.pathname] && !["sort", ...MULTI].some((k) => given.has(k))) {
-      new URLSearchParams(kept[location.pathname]).forEach((v, k) => given.set(k, v));
-      history.replaceState(null, "", location.pathname + "?" + given.toString().replace(/%2C/g, ",") + location.hash);
-    }
+    const bare = !["sort", ...MULTI].some((k) => new URLSearchParams(location.search).has(k));
+    const fill = () => {
+      const u = new URLSearchParams(location.search); ["sort", ...MULTI].forEach((k) => u.delete(k));
+      new URLSearchParams(val(FILTERS + location.pathname)).forEach((v, k) => u.set(k, v));
+      const q = u.toString().replace(/%2C/g, ",");
+      history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+    };
+    if (bare && kept[location.pathname]) fill();
     const read = () => {
       const u = new URLSearchParams(location.search), sort = u.get("sort") || "";
       st.sort = known.sort?.has(sort) ? sort : "";
@@ -518,6 +612,10 @@
     });
     addEventListener("popstate", () => { read(); apply(false); });
     apply(false);
+    synced.then(() => {   // the account has other filters for this page
+      const n = FILTERS + location.pathname;
+      if (bare && moved.has(n) && !touched.has(n)) keep(() => { fill(); read(); lastKept = null; apply(false); });
+    });
   }
 
   // Home's changing picture: the 10 best trending titles, one at a time. It moves by itself every 6 seconds, until the visitor
@@ -581,7 +679,7 @@
       document.querySelector("[data-nogenre]").hidden = some;
       countdown(document.querySelector("main")); paint(); startTops();
     };
-    const save = () => { ls.set("sic-genres", genres); genres = window.tiyGenres(); draw(); };
+    const save = () => { choose("sic-genres", genres); genres = window.tiyGenres(); draw(); };
     document.querySelectorAll("[data-opengenres]").forEach((b) => b.addEventListener("click", async () => {
       await sheet(gbox, gbox.querySelector("h2").textContent, () => b.focus({ preventScroll: true }));
       if (b.dataset.opengenres === "ban") gbox.querySelector('[data-gh="ban"]').scrollIntoView({ block: "start" });
@@ -596,16 +694,17 @@
       genres[other] = genres[other].filter((x) => x !== v);   // one group at a time
       save();
     });
-    draw();
+    draw(); synced.then(() => { if (moved.has("sic-genres")) draw(); });
   }
 
   // Settings (/account): how pages open. The same keys the pages themselves write when a visitor changes a view.
   const setBtns = document.querySelectorAll("[data-set]"), unset = { "sic-view": "grid", "sic-calview": "week", "sic-myview": "cal" };
   const drawSet = () => setBtns.forEach((b) => b.setAttribute("aria-pressed", String(ls.get(b.dataset.set, unset[b.dataset.set]) === b.dataset.v)));
-  setBtns.forEach((b) => b.addEventListener("click", () => { ls.set(b.dataset.set, b.dataset.v); drawSet(); }));
-  if (setBtns.length) { drawSet(); addEventListener("pageshow", drawSet); }
+  setBtns.forEach((b) => b.addEventListener("click", () => { choose(b.dataset.set, b.dataset.v); drawSet(); }));
+  if (setBtns.length) { drawSet(); addEventListener("pageshow", drawSet); synced.then(drawSet); }
   const setCc = document.querySelector("[data-setcountry]");
-  if (setCc) { setCc.value = CCS.includes(saved) ? saved : ""; setCc.addEventListener("change", () => ls.set("sic-country", setCc.value)); }
+  if (setCc) { setCc.value = CCS.includes(saved) ? saved : ""; setCc.addEventListener("change", () => choose("sic-country", setCc.value));
+    synced.then(() => { if (moved.has("sic-country")) setCc.value = ls.get("sic-country", ""); }); }
   const cr = document.querySelector("[data-consent-row]"); if (cr) cr.hidden = window.tiyConsent?.state === "off";
 
   // The search popup: every title (the Calendar's too), found as you type, a typo or two forgiven.
@@ -751,10 +850,11 @@
       document.getElementById("mycal").hidden = now !== "cal"; host.hidden = now !== "cal" || !host.dataset.ready;
       document.getElementById("mymonth").hidden = now !== "month"; mine.hidden = now !== "list";
       document.querySelectorAll("[data-myview]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.myview === now)));
-      if (keepIt) ls.set("sic-myview", now);
+      if (keepIt) choose("sic-myview", now);
     };
     document.querySelectorAll("[data-myview]").forEach((b) => b.addEventListener("click", () => myview(b.dataset.myview, true)));
     myview(ls.get("sic-myview", "cal"));
+    synced.then(() => { if (moved.has("sic-myview")) myview(ls.get("sic-myview", "cal")); });
 
     // The tabs: On my list (the calendar or the list above), Seen, Dropped, Liked (data/all.json: archived titles too).
     const marked = document.getElementById("marked"), none = document.querySelector(".markedempty");
@@ -831,7 +931,8 @@
       const d = JSON.parse(await f.text());
       if (!["trackityourself", "seeitcoming"].includes(d.app) || !Array.isArray(d.ids)) throw new Error("not a list");
       const okId = (x) => /^(tv|movie)-\d{1,9}$/.test(x);
-      const ids = d.ids.filter((x) => okId(x) && !watch.has(x));
+      await synced;   // the account's list first, then the file's titles on top
+      const ids = d.ids.filter((x) => okId(x) && !watch.has(x) && !["seen", "dropped"].includes(marks[x]));   // a status here stays
       ids.forEach((x) => watch.add(x));
       const more = Object.entries(d.marks || {}).filter(([x, v]) => okId(x) && !marks[x] && !watch.has(x) && ["seen", "dropped"].includes(v));
       more.forEach(([x, v]) => { marks[x] = v; });
@@ -840,8 +941,8 @@
       hearts.forEach((x) => likes.add(x));
       save();
       msg(`Added ${ids.length} ${ids.length === 1 ? "title" : "titles"} to your list.`);
-      new Set([...ids, ...more.map(([x]) => x), ...hearts]).forEach((id) => post("/api/mark", { id, voter, status: status(id), liked: likes.has(id) }));
-      setTimeout(() => location.reload(), 900);
+      await Promise.all([sendMarks([...new Set([...ids, ...more.map(([x]) => x), ...hearts])]), new Promise((f) => setTimeout(f, 900))]);
+      location.reload();
     } catch { msg("This file is not a Track It Yourself list."); }
     ev.target.value = "";
   });
@@ -875,7 +976,7 @@
       d = { ids: String(raw.ids || "").split(".").filter(okId),
         m: Object.fromEntries(Object.entries(raw.m || {}).filter(([k, v]) => okId(k) && ["watching", "seen", "dropped"].includes(v))),
         l: String(raw.l || "").split(".").filter(okId),
-        f: Object.fromEntries(Object.entries(raw.f || {}).filter(([k, v]) => /^\/[\w\/-]*$/.test(k) && typeof v === "string" && v.length < 400).slice(-40)),
+        f: Object.fromEntries(Object.entries(raw.f || {}).filter(([k, v]) => /^\/[\w\/-]*$/.test(k) && typeof v === "string" && v.length < 2000).slice(-40)),
         c: ok(raw.c, ["US", "GB", "CA", "AU", "IE"]), view: ok(raw.view, ["grid", "list"]), my: ok(raw.my, ["cal", "month", "list"]) };
     } catch { d = null; }
     takeBox.hidden = false;
@@ -884,9 +985,10 @@
     else p.textContent = n(p.dataset.taketext, d.ids.length);
     const done = () => history.replaceState(null, "", location.pathname);
     takeBox.querySelector("[data-takeno]").addEventListener("click", () => { takeBox.hidden = true; done(); });
-    takeBox.querySelector("[data-takeyes]").addEventListener("click", () => {
-      const add = d.ids.filter((x) => !watch.has(x));
-      const touched = new Set([...add, ...Object.keys(d.m).filter((x) => !marks[x]), ...d.l.filter((x) => !likes.has(x))]);
+    takeBox.querySelector("[data-takeyes]").addEventListener("click", async () => {
+      await synced;
+      const add = d.ids.filter((x) => !watch.has(x) && !["seen", "dropped"].includes(marks[x]));   // a status here stays
+      const news = new Set([...add, ...Object.keys(d.m).filter((x) => !marks[x]), ...d.l.filter((x) => !likes.has(x))]);
       add.forEach((x) => watch.add(x));
       Object.entries(d.m).forEach(([x, v]) => {   // a status this browser has already wins
         if (marks[x] || (watch.has(x) && !add.includes(x))) return;
@@ -894,14 +996,16 @@
       });
       d.l.forEach((x) => likes.add(x));
       save();
+      const was = ls.get("sic-filters", {});
       ls.set("sic-filters", d.f);
-      if (d.c) ls.set("sic-country", d.c);
-      if (d.view) ls.set("sic-view", d.view);
-      if (d.my) ls.set("sic-myview", d.my);
-      touched.forEach((id) => post("/api/mark", { id, voter, status: status(id), liked: likes.has(id) }));
+      Object.keys({ ...was, ...d.f }).forEach((p) => { if ((was[p] || "") !== (d.f[p] || "")) changed(FILTERS + p); });
+      if (d.c) choose("sic-country", d.c);
+      if (d.view) choose("sic-view", d.view);
+      if (d.my) choose("sic-myview", d.my);
       takeBox.querySelector("[data-takemsg]").textContent = n(takeBox.dataset.taken, add.length);
       done();
-      setTimeout(() => location.reload(), 900);
+      await Promise.all([sendMarks([...news]), new Promise((f) => setTimeout(f, 900))]);
+      location.reload();
     });
   }
 
@@ -913,7 +1017,9 @@
     else location.href = `mailto:contact@promptityourself.com?subject=${encodeURIComponent("Track It Yourself: feature request")}&body=${encodeURIComponent(ASK)}`;
   });
 
-  // The account box (My list) and the newsletter page.
+  // The account box (Settings) and the newsletter page. A bad address (400) and an email that did not go out are not the same.
+  const ask = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.status, () => 0);
+  const mailSaid = (m, code) => { m.textContent = code === 200 ? m.dataset.sent : code === 400 ? "This email address does not work. Check it and try again." : m.dataset.fail; };
   const box = document.querySelector("section.acct"), said = document.querySelector("[data-acctmsg]");
   if (signedIn && said) synced.then(() => {   // back from the emailed link: /my?in=1, a dead link: /account?in=0
     said.textContent = signedIn !== "0" && acct ? said.dataset.welcome : said.dataset.old;
@@ -946,8 +1052,7 @@
     box.querySelector("[data-signin]").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const f = ev.target, m = box.querySelector("[data-signmsg]");
-      const r = await post("/api/signin", { email: f.email.value, voter, news: f.news.checked });
-      m.textContent = r?.ok ? m.dataset.sent : "This email address does not work. Check it and try again.";
+      mailSaid(m, await ask("/api/signin", { email: f.email.value, voter, news: f.news.checked }));
     });
     box.querySelector("[data-newsme]").addEventListener("change", (ev) => post("/api/me/news", { on: ev.target.checked }));
     box.querySelector("[data-mydata]").addEventListener("click", async () => {
@@ -956,7 +1061,10 @@
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `track-it-yourself-my-data-${today}.json` });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
-    box.querySelector("[data-signout]").addEventListener("click", async () => { await post("/api/signout", {}); forget(); location.reload(); });
+    box.querySelector("[data-signout]").addEventListener("click", async () => {
+      if (!(await sendChoices()) || !(await post("/api/signout", {}))?.ok) { amsg.textContent = amsg.dataset.outfail; return; }   // still signed in: keep everything
+      forget(); location.reload();
+    });
     box.querySelector("[data-delete]").addEventListener("click", async (ev) => {
       if (!confirm(ev.target.dataset.q)) return;
       const r = await post("/api/me/delete", {});
@@ -978,8 +1086,7 @@
     if (q.get("news") || off) history.replaceState(null, "", location.pathname);
     nl.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const r = await post("/api/news", { email: ev.target.email.value });
-      m.textContent = r?.ok ? m.dataset.sent : "This email address does not work. Check it and try again.";
+      mailSaid(m, await ask("/api/news", { email: ev.target.email.value }));
     });
   }
 
@@ -1003,5 +1110,16 @@
   appDlg?.addEventListener("click", (ev) => { if (ev.target === appDlg) appDlg.close(); });
 
   countdown(document); paint();
-  synced.then(() => { paint(); if (filtering && st.mine.size) filter(); });
+  // The note that an account exists, and is optional: only with something to keep (a list, a status, a heart, genres), until "No thanks".
+  const optin = document.querySelector("[data-optin]");
+  if (optin) {
+    const show = () => { optin.hidden = !!acct || ls.get("sic-nosignin", false) || !(watch.size || likes.size || Object.keys(marks).length || genres.like.length || genres.ban.length); };
+    if (!pending) show();
+    synced.then(show);
+    optin.querySelector("[data-optno]").addEventListener("click", () => { ls.set("sic-nosignin", true); show(); });
+  }
+  synced.then(() => {
+    paint(); if (filtering && (st.mine.size || moved.has("sic-genres"))) filter();
+    if (acct && acct !== DEMO) document.querySelectorAll("[data-genkeep]").forEach((el) => { el.textContent = el.dataset.genkeep; });
+  });
 })();

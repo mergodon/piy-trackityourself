@@ -13,6 +13,17 @@ const linkFor = async (request, baseURL, to) => {
   const { body } = await r.json();
   return body.match(/https?:\/\/\S+/)[0].replace(/^https?:\/\/[^/]+/, baseURL);
 };
+const get = (p, k) => p.evaluate((x) => JSON.parse(localStorage.getItem(x)), k);
+const me = async (p) => (await p.request.get("/api/me")).json();
+const prefs = async (p) => (await me(p)).prefs;
+const signIn = async (p, request, baseURL, to) => {
+  await p.goto("/account");
+  await p.fill("[data-signin] input[type=email]", to);
+  await p.click("[data-signin] button");
+  await expect(p.locator("[data-signmsg]")).toContainText("Check your email");
+  await p.goto(await linkFor(request, baseURL, to));
+  await expect(p.locator("[data-acctmsg]")).toContainText("You are signed in");
+};
 const ids = async (request) => (await (await request.get("/data/list.json")).json()).items;
 
 const live = !!process.env.SIC_URL;
@@ -127,6 +138,187 @@ test("sign in by email: the list joins the account, a second device gets it, sig
   expect((await one.request.get("/api/me")).status()).toBe(401);
 });
 
+test("signed in, the genres, country, views and filters follow to another device; signing out takes them off this one", async ({ browser, request, baseURL }) => {
+  outbox();
+  const to = mail();
+  // One: choices made before there is an account go into the new account.
+  const one = await (await browser.newContext()).newPage();
+  await one.goto("/account");
+  await one.click('[data-set="sic-view"][data-v="list"]');
+  await one.selectOption("[data-setcountry]", "AU");
+  await one.click('[data-opengenres="ban"]');
+  await one.locator('[data-g="ban"][data-v="horror"]').click();
+  await signIn(one, request, baseURL, to);
+  await expect.poll(() => prefs(one)).toEqual({ view: "list", country: "AU", genres: { like: [], ban: ["horror"] } });
+  // Two: the account's choice wins, and what the account does not have comes from this browser.
+  const two = await (await browser.newContext()).newPage();
+  await two.goto("/account");
+  await two.click('[data-set="sic-view"][data-v="grid"]');
+  await two.goto("/browse");
+  await two.click('.quick [data-m="kind"][data-v="movie"]');
+  await signIn(two, request, baseURL, to);
+  await expect.poll(() => get(two, "sic-genres")).toEqual({ like: [], ban: ["horror"] });
+  expect(await get(two, "sic-view")).toBe("list");
+  expect(await get(two, "sic-country")).toBe("AU");
+  await expect.poll(async () => (await prefs(two)).filters).toEqual({ "/browse": "kind=movie" });
+  await two.goto("/browse");
+  await expect(two.locator(".cal")).not.toHaveClass(/grid/);
+  // A change on one that leaves the page at once still arrives; two has it at its next page view, in the page it opens.
+  await one.goto("/account");
+  await expect(one.locator("[data-genkeep]").first()).toHaveText("Your genres are saved in your account.");
+  await one.click('[data-set="sic-view"][data-v="grid"]');
+  await one.goto("/browse");
+  await expect.poll(async () => (await prefs(one)).view).toBe("grid");
+  await two.reload();
+  await expect(two.locator(".cal")).toHaveClass(/grid/);
+  // Not valid: left out. Signed out: this browser is empty, the account keeps all.
+  await one.request.post("/api/me/prefs", { data: { voter: await get(one, "sic-voter"), set: { view: "<b>", country: "XX", other: 1, constructor: {}, genres: { like: ["a b"], ban: [] } } } });
+  expect(await prefs(one)).toMatchObject({ view: "grid", country: "AU", genres: { like: [], ban: ["horror"] } });
+  await two.goto("/account");
+  await two.click("[data-signout]");
+  await expect(two.locator("[data-out]")).toBeVisible();
+  expect(await get(two, "sic-genres")).toBeNull();
+  expect((await prefs(one)).country).toBe("AU");
+});
+
+test("filters are kept per page in the account: an old device or a shared link does not remove another device's; the open page takes them", async ({ browser, request, baseURL }) => {
+  outbox();
+  const to = mail(), one = await (await browser.newContext()).newPage(), two = await (await browser.newContext()).newPage();
+  await signIn(one, request, baseURL, to); await signIn(two, request, baseURL, to);
+  await two.goto("/browse");
+  await two.click('.quick [data-m="kind"][data-v="movie"]');
+  await expect.poll(async () => (await prefs(one)).filters).toEqual({ "/browse": "kind=movie" });
+  await one.goto("/radar?kind=tv");   // a link: not a choice against the account's
+  await expect.poll(async () => (await prefs(one)).filters).toEqual({ "/browse": "kind=movie", "/radar": "kind=tv" });
+  await one.evaluate(() => localStorage.setItem("sic-filters", "{}"));   // as before the other device's choice
+  await one.goto("/browse");
+  await expect(one.locator('.quick [data-m="kind"][data-v="movie"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(one).toHaveURL(/kind=movie/);
+  await one.click('.quick [data-m="kind"][data-v="movie"]');   // off again: off on the other one too
+  await expect.poll(async () => (await prefs(one)).filters["/browse"]).toBe("");
+  await two.goto("/browse");
+  await expect(two.locator('.quick [data-m="kind"][data-v="movie"]')).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => get(two, "sic-filters")).toEqual({ "/radar": "kind=tv" });
+});
+
+test("a tap while the account still loads is not undone; an unsent star is sent at the next page", async ({ page, request, baseURL }) => {
+  outbox();
+  const [a, b] = (await ids(request)).filter((t) => t.kind === "tv");
+  await signIn(page, request, baseURL, mail());
+  await page.click('[data-myview="list"]');
+  await expect.poll(async () => (await prefs(page)).myview).toBe("list");
+  // The answer was read before the tap and comes after it.
+  await page.route("**/api/me", async (r) => { const old = await r.fetch(); await new Promise((f) => setTimeout(f, 2500)); await r.fulfill({ response: old }); });
+  const loaded = page.waitForResponse("**/api/me");
+  await page.goto(a.path);
+  await page.click(".watchbtn");
+  await loaded; await page.waitForTimeout(300);
+  await expect(page.locator(".watchbtn")).toHaveAttribute("aria-pressed", "true");
+  const again = page.waitForResponse("**/api/me");
+  await page.goto("/my");
+  await page.click('[data-myview="cal"]');
+  await page.waitForTimeout(900);   // sent, so no longer dirty, before the old answer comes
+  await again; await page.waitForTimeout(300);
+  expect(await get(page, "sic-myview")).toBe("cal");
+  await page.unroute("**/api/me");
+  await page.route("**/api/mark", (r) => r.abort());
+  await page.goto(b.path);
+  await page.click(".watchbtn");
+  await page.unroute("**/api/mark");
+  await page.goto("/my");
+  await expect.poll(async () => (await me(page)).ids.sort()).toEqual([a.id, b.id].sort());
+});
+
+test("the Calendar opens at Today when the account changes its view from month to week", async ({ page, request, baseURL }, info) => {
+  outbox();
+  test.skip(info.project.name !== "laptop", "the month view is for a wide screen");
+  await signIn(page, request, baseURL, mail());
+  await page.request.post("/api/me/prefs", { data: { voter: await get(page, "sic-voter"), set: { calview: "week" } } });
+  await page.evaluate(() => localStorage.setItem("sic-calview", '"month"'));
+  await page.goto("/radar");
+  await expect(page.locator('[data-calview="week"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".radar .now")).toBeInViewport();
+});
+
+test("sign-in on a browser with a list: the account's Seen stays, a heart of either stays", async ({ browser, request, baseURL }) => {
+  outbox();
+  const to = mail(), t = (await ids(request)).find((x) => x.kind === "tv");
+  const one = await (await browser.newContext()).newPage(), two = await (await browser.newContext()).newPage();
+  await one.goto(t.path);
+  await one.locator('.actbar [data-st="seen"]').click();
+  await signIn(one, request, baseURL, to);
+  await two.goto(t.path);
+  await two.click(".watchbtn");
+  await two.locator(".actbar [data-like]").click();
+  await signIn(two, request, baseURL, to);
+  expect(await me(two)).toMatchObject({ ids: [], marks: { [t.id]: "seen" }, likes: [t.id] });
+});
+
+test("another account in the same browser takes nothing of the first; a sign-out that fails keeps everything", async ({ page, request, baseURL }) => {
+  outbox();
+  await signIn(page, request, baseURL, mail());
+  await page.goto("/account");
+  await page.selectOption("[data-setcountry]", "AU");
+  await expect.poll(async () => (await prefs(page)).country).toBe("AU");
+  await page.route("**/api/signout", (r) => r.abort());
+  await page.click("[data-signout]");
+  await expect(page.locator("[data-acctmsg]")).toContainText("You are still signed in");
+  expect(await get(page, "sic-country")).toBe("AU");
+  // The second account signs in over the first (its emailed link), with a choice of the first still unsent.
+  await page.route("**/api/me/prefs", (r) => r.abort());
+  await page.selectOption("[data-setcountry]", "IE");
+  const to = mail();
+  await page.request.post("/api/signin", { data: { email: to, voter: "a".repeat(32) } });
+  await page.unroute("**/api/me/prefs");
+  await page.goto(await linkFor(request, baseURL, to));
+  await expect(page.locator("[data-acctmsg]")).toContainText("You are signed in");
+  expect(await get(page, "sic-account")).toBe(to);
+  await page.waitForTimeout(800);
+  expect((await prefs(page)).country).toBeUndefined();
+  expect(await get(page, "sic-country")).toBeNull();
+});
+
+test("a loaded file: more titles than the burst brake allows all reach the account; a title seen here stays seen", async ({ page, request, baseURL }) => {
+  outbox();
+  const all = (await ids(request)).slice(0, 130).map((t) => t.id);
+  await signIn(page, request, baseURL, mail());
+  await page.goto((await ids(request))[0].path);
+  await page.locator('.actbar [data-st="seen"]').click();
+  await page.goto("/account");
+  await page.locator("[data-import]").setInputFiles({ name: "l.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "trackityourself", ids: all })) });
+  await expect(page.locator("[data-msg]")).toHaveText("Added 129 titles to your list.");
+  await expect.poll(async () => { const m = await me(page); return [m.ids.length, m.marks[all[0]]]; }).toEqual([129, "seen"]);
+});
+
+test("an email that does not go out: the page says so, and it does not use up the three links", async ({ page, request }) => {
+  outbox();
+  const to = "refused" + mail();
+  for (let i = 0; i < 4; i++) expect((await request.post("/api/signin", { data: { email: to, voter: "b".repeat(32) } })).status()).toBe(502);
+  await page.goto("/account");
+  await page.fill("[data-signin] input[type=email]", to);
+  await page.click("[data-signin] button");
+  await expect(page.locator("[data-signmsg]")).toHaveText("The email was not sent. Your address is fine: try again in a minute.");
+  await page.goto("/newsletter");
+  await page.fill("[data-news] input[type=email]", to);
+  await page.click("[data-news] button");
+  await expect(page.locator("[data-nlmsg]")).toContainText("The email was not sent");
+});
+
+test("an account is optional: the note shows only with something to keep, and 'No thanks' closes it for good", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("[data-optin]")).toBeHidden();   // nothing to keep yet
+  const id = await page.locator("li.row[data-id]").first().getAttribute("data-id");
+  await page.evaluate((x) => localStorage.setItem("sic-watch", JSON.stringify([x])), id);
+  await page.reload();
+  await expect(page.locator("[data-optin]")).toContainText("You do not have to");
+  await page.goto("/my");
+  await expect(page.locator('[data-optin] a[href="/account"]')).toBeVisible();
+  await page.click("[data-optno]");
+  await expect(page.locator("[data-optin]")).toBeHidden();
+  await page.goto("/");
+  await expect(page.locator("[data-optin]")).toBeHidden();
+});
+
 test("a dead sign-in link says so; the newsletter box at sign-in turns it on", async ({ page, request, baseURL }) => {
   outbox();
   await page.goto("/api/signin?t=" + "0".repeat(64));
@@ -169,6 +361,8 @@ test("demo account: the secret link signs in with a fresh list (on the list, Wat
   test.skip(!demoKey, "DEMO_KEY not set");
   test.skip(info.project.name !== "laptop", "one demo account: two devices at the same time change each other's list");
   expect((await page.request.get("/api/demo?k=wrong", { maxRedirects: 0 })).status()).toBe(403);
+  await page.goto("/account");
+  await page.selectOption("[data-setcountry]", "AU");
   for (let i = 0; i < 2; i++) {   // every visit resets it: a star added during a take is gone at the next one
     await page.goto("/api/demo?k=" + demoKey);
     await expect(page).toHaveURL(/\/my$/);
@@ -185,6 +379,11 @@ test("demo account: the secret link signs in with a fresh list (on the list, Wat
     if (!i) { const id = (await page.request.get("/data/list.json").then((r) => r.json())).items.at(-1).id;
       await page.request.post("/api/mark", { data: { id, voter: await page.evaluate(() => JSON.parse(localStorage.getItem("sic-voter"))), status: "want" } }); }
   }
+  await page.goto("/account");   // the visitor's own choices: not in the demo account, so they stay here
+  await expect(page.locator("[data-genkeep]").first()).toHaveText("Your genres are saved in this browser only.");
+  await page.click("[data-signout]");
+  await expect(page.locator("[data-out]")).toBeVisible();
+  expect(await get(page, "sic-country")).toBe("AU");
 });
 
 test("sign-in form: the newsletter box comes before the button, unticked", async ({ page }) => {

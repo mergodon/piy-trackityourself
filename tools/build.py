@@ -377,6 +377,12 @@ def rail(name, evs, more):
             f'<ul class="list">{"".join(lis[:RAIL_MAX])}</ul></section>')
 
 
+def optin():
+    """The note that an account exists and is optional (app.js data-optin: only signed out, with a list or genres to keep)."""
+    return (f'<div class="optin" data-optin hidden><p>{OPT["note"]}</p><p class="btns"><a href="/account">{OPT["yes"]}</a>'
+            f'<button type="button" data-optno>{OPT["no"]}</button></p></div>')
+
+
 def overview(items, today, origin, hubs):
     """/, Home (the opening page): tonight's number 1 trend, then one row of posters per topic."""
     up = [(t, ev) for t in items for ev in t["events"] if ev["date"] >= today.isoformat()]
@@ -401,6 +407,7 @@ def overview(items, today, origin, hubs):
 <p class="yours"><button type="button" class="filterbtn" data-opengenres>{GW["btn"]} <b data-gn></b></button></p>
 <p class="nohit" data-nogenre hidden>{GW["none"]}</p>
 {genre_box(items)}
+{optin()}
 <p class="trendkey"><b>Trend</b>{e(UI["key"].removeprefix("Trend"))}</p>
 <div class="overview">{''.join(rails)}</div>
 {browse(hubs)}"""
@@ -458,9 +465,12 @@ EMPTY = """<p class="empty" hidden>Your list is empty. Tap the star on a title t
 
 TOPS = 10   # the changing picture on Home (mate, 2026-12-22)
 # The visitor's genres on Home: words checked by the PIY writer (#195).
+# Checked by the PIY writer (#206), with the account's words that changed that day.
+OPT = {"note": "Want your list and your genres on your other devices too? Sign in with your email address. You do not have to: the site works without an account.",
+       "yes": "Sign in", "no": "No thanks"}
 GW = {"btn": "Your genres", "like": "Show on Home", "like_hint": "Choose one or more, and Home shows only these. Choose none, and it shows everything.",
       "ban": "Never show", "ban_hint": "Hidden on Home, in the Calendar, in Browse and in the search. Your own list keeps its titles.",
-      "keep": "Your genres are saved in this browser only.", "clear": "Clear all", "done": "Done",
+      "keep": "Your genres are saved in this browser only.", "keep_in": "Your genres are saved in your account.", "clear": "Clear all", "done": "Done",
       "none": "No titles in your genres right now.", "pause": "Pause", "play": "Play", "region": "The 10 titles with the best trend rating"}
 
 
@@ -484,7 +494,7 @@ def genre_box(items):
     gs = sorted({g for t in items for g in genres_of(t)} - {"TV Movie"})
     group = lambda key: (f'<h3 data-gh="{key}">{GW[key]}</h3><p class="small">{GW[key + "_hint"]}</p><div class="chips-in" role="group" aria-label="{GW[key]}">'
                          + "".join(f'<button type="button" class="chip" data-g="{key}" data-v="{slug(g)}" aria-pressed="false">{e(g)}</button>' for g in gs) + "</div>")
-    return (f'<div class="morebox genrebox" data-genres hidden><h2>{GW["btn"]}</h2>{group("like")}{group("ban")}<p class="small">{GW["keep"]}</p>'
+    return (f'<div class="morebox genrebox" data-genres hidden><h2>{GW["btn"]}</h2>{group("like")}{group("ban")}<p class="small" data-genkeep="{GW["keep_in"]}">{GW["keep"]}</p>'
             f'<p class="panelfoot"><button type="button" class="reset" data-gclear>{GW["clear"]}</button><button type="button" class="done" data-gdone>{GW["done"]}</button></p></div>')
 
 
@@ -976,17 +986,18 @@ def title_page(t, items, origin, hubs=()):
 # The statuses and the account (worker/account.js): words checked by the PIY writer (README "Words").
 ST = {"group": "My status", "watching": "Watching", "seen": "Seen it", "dropped": "Dropped", "like": "Like"}
 ACCT = {"h2": "Your list on every device",
-        "p": "Sign in with your email address. We send you a link: no password. Your list, your statuses and your hearts are then the same on every device where you sign in.",
+        "p": "An account is optional. Sign in with your email address. We send you a link: no password. Your list, your statuses, your hearts and your choices (genres, country, views and filters) are then the same on every device where you sign in.",
         "news": "Also send me the monthly newsletter",
         "btn": "Email me a sign-in link",
         "sent": "Check your email. The link works for 30 minutes.",
         "in": "Signed in as",
         "newsme": "Send me the monthly newsletter",
         "data": "Download my data", "out": "Sign out", "del": "Delete my account",
-        "delq": "Delete your account? Your list, your statuses and your calendar link are deleted too. This cannot be undone.",
+        "delq": "Delete your account? Your list, your statuses, your choices and your calendar link are deleted too. This cannot be undone.",
         "deleted": "Your account is deleted.",
         "welcome": "You are signed in. Your list is now kept in your account.",
         "old": "This sign-in link has expired. Ask for a new one below.",
+        "outfail": "You are still signed in: the sign-out did not reach us. Try again in a minute.",
         "confirm": "Sign in on this device as",
         "confirmbtn": "Sign in",
         "confirmnote": "Do this only if you asked for the link yourself."}
@@ -1000,6 +1011,7 @@ NEWS = {"h1": "The monthly newsletter",
         "offq": "Unsubscribe from the monthly newsletter?", "offbtn": "Unsubscribe",
         "off": "You are unsubscribed. You get no more newsletters from us."}
 # "Add to home screen" (app.js: the browser's own install box where there is one, else these steps for the device).
+MAILFAIL = "The email was not sent. Your address is fine: try again in a minute."
 APP = {"btn": "Add to home screen", "h2": "Track It Yourself on your home screen",
        "p": "Open it from your home screen like an app: full screen, one tap away.",
        "ios": "On iPhone or iPad: tap the Share button (the square with an arrow up), then Add to Home Screen.",
@@ -1033,14 +1045,14 @@ def my(origin, items):
     tabs = "".join(f'<button type="button" data-mytab="{k}" aria-pressed="{str(k == "list").lower()}">{t[k]} <small data-tabn="{k}"></small></button>'
                    for k in ("list", "seen", "dropped", "liked"))
     acct = f"""<section class="setg acct" id="account"><h2>{SET["g_acct"]}</h2><div class="setbox pad">
-  <p class="msg" role="status" data-acctmsg data-welcome="{a['welcome']}" data-old="{a['old']}" data-deleted="{a['deleted']}"></p>
+  <p class="msg" role="status" data-acctmsg data-welcome="{a['welcome']}" data-old="{a['old']}" data-deleted="{a['deleted']}" data-outfail="{a['outfail']}"></p>
   <div class="take" data-confirm hidden><p>{a['confirm']} <b data-cemail></b>?</p>
   <p class="btns"><button type="button" class="go" data-confirmyes>{a['confirmbtn']}</button></p><p class="small">{a['confirmnote']}</p></div>
   <div data-out><h3>{a['h2']}</h3><p>{a['p']}</p>
   <form class="mailform" data-signin><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="Your email address">
     <label class="tick"><input type="checkbox" name="news"> {a['news']}</label>
     <button type="submit" class="go">{a['btn']}</button></form>
-  <p class="msg" role="status" data-signmsg data-sent="{a['sent']}"></p></div>
+  <p class="msg" role="status" data-signmsg data-sent="{a['sent']}" data-fail="{MAILFAIL}"></p></div>
   <div data-in hidden><p>{a['in']} <b data-email></b></p>
   <p><label class="tick"><input type="checkbox" data-newsme> {a['newsme']}</label></p>
   <p class="btns"><button type="button" data-mydata>{a['data']}</button><button type="button" data-signout>{a['out']}</button><button type="button" data-delete data-q="{a['delq']}">{a['del']}</button></p></div>
@@ -1051,6 +1063,7 @@ def my(origin, items):
     body = take + f"""<h1 class="sr">My list</h1><p class="msg" role="status" data-acctmsg {said}></p>""" + """
 <div class="myrow"><div class="seg mytabs" role="group" aria-label="Show">""" + tabs + """</div>
 <div class="seg myview" role="group" aria-label="View">""" + views + """</div></div>
+""" + optin() + """
 <div data-listpart>
 <div class="week" data-week hidden></div>
 <div class="mycal rows" id="mycal" data-none=\"""" + e(UI["nomonth"]) + """\"></div><div id="mymonth" hidden></div>
@@ -1067,7 +1080,7 @@ def my(origin, items):
     country = (f'<select data-setcountry aria-label="{SET["country"]}"><option value="">{SET["auto"]}</option>'
                + "".join(f'<option value="{cc}">{e(n)}</option>' for cc, n in [(US[1], US[2])] + [(c[1], c[2]) for c in COUNTRIES]) + "</select>")
     account = (f'<div class="settings"><h1 class="h1 solo">{SET["title"]}</h1>' + acct
-        + group(SET["g_gen"], [link("like", SET["all"]), link("ban", SET["none"])], GW["keep"]) + genre_box(items)
+        + group(SET["g_gen"], [link("like", SET["all"]), link("ban", SET["none"])], f'<span data-genkeep="{GW["keep_in"]}">{GW["keep"]}</span>') + genre_box(items)
         + group(SET["g_view"], [
             row(UI["browse"], pick("sic-view", UI["browse"], (("grid", SET["posters"]), ("list", SET["rows"])))),
             row(UI["cal"], pick("sic-calview", UI["cal"], (("week", UI["week"]), ("month", UI["month"]))), cls=" wideonly"),
@@ -1094,7 +1107,7 @@ def newsletter(origin):
     w = {k: e(v) for k, v in NEWS.items()}
     body = f"""<article class="prose nl"><h1>{w['h1']}</h1>
 <p>{w['lead']}</p>
-<p class="msg" role="status" data-nlmsg data-on="{w['on']}" data-bad="{w['bad']}" data-sent="{w['sent']}" data-off="{w['off']}"></p>
+<p class="msg" role="status" data-nlmsg data-on="{w['on']}" data-bad="{w['bad']}" data-sent="{w['sent']}" data-fail="{MAILFAIL}" data-off="{w['off']}"></p>
 <form class="mailform" data-news><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="{w['label']}">
   <button type="submit" class="go">{w['btn']}</button></form>
 <div class="keep take" data-offbox hidden><p>{w['offq']}</p><p class="btns"><button type="button" class="go" data-offyes>{w['offbtn']}</button></p></div>
@@ -1160,6 +1173,10 @@ def main():
     write(f"{a.out}/newsletter.html", newsletter(a.origin))
     now = {t["id"] for t in items}
     old = [t for i, t in sorted(json.load(open(a.archive)).items()) if i not in now] if a.archive else []
+    used = {t["path"] for t in items}
+    for t in old:   # another title has this address now (two films called Hunger): the archived one takes its id
+        if t["path"] in used: t["path"] += "-" + t["id"].split("-")[1]
+        used.add(t["path"])
     kinds = {}
     for t in items + old: kinds.setdefault(norm_title(t["title"]), set()).add(t["kind"])
     TWINS.update(n for n, k in kinds.items() if len(k) > 1)

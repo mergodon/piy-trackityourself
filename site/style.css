@@ -360,6 +360,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .topnav [data-pause].stopped:before{width:0;height:0;border-width:7px 0 7px 11px;border-color:transparent transparent transparent #fff}
 .topnav [data-dots]{display:flex}.topnav [data-dots] button:before{content:"";width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.5)}
 .topnav [data-dots] [aria-current]:before{background:var(--accent);width:18px;border-radius:4px}
+.optin{margin:14px 0 0;padding:12px 16px;border-radius:12px;background:var(--card)}.optin[hidden]{display:none}.optin p{margin:0;font-size:14.5px;line-height:1.45}.optin .btns{display:flex;gap:8px;margin:10px 0 0}.optin .btns>*{display:inline-flex;align-items:center;margin:0;font-family:inherit;line-height:1.2}
 .yours{margin:14px 0 0}.yours b:empty{display:none}
 .genrebox h3{margin:18px 0 2px;font-size:16px}.genrebox .small{margin:0 0 10px}.genrebox .chips-in{display:flex;flex-wrap:wrap;gap:6px}
 .genrebox .chips-in .chip[data-g="ban"][aria-pressed="true"]{background:#b3261e;border-color:#b3261e;color:#fff;text-decoration:line-through}
