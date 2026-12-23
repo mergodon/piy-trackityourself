@@ -278,7 +278,7 @@
     if (n === all.length && n) t.a = today; else if (n) t.e = Object.fromEntries(Object.entries(now).filter(([, x]) => x.size).map(([s, x]) => [s, pack(x)]));
     const last = Object.entries(d.s).filter(([, l]) => l.some(outNow)).map(([s]) => +s).sort((a, b) => b - a)[0];
     const airs = (d.s[last] || []).some((x) => x[2] > today);   // its season is still coming out: it stays on the list
-    setMark(id, !n ? (status(id) === "want" ? "want" : "") : n < all.length || airs ? "watching" : "seen", undefined, t);
+    setMark(id, !n ? (status(id) === "want" ? "want" : "") : n < all.length && status(id) === "dropped" ? "dropped" : n < all.length || airs ? "watching" : "seen", undefined, t);
   };
   const W = JSON.parse(document.querySelector("[data-trackwords]")?.dataset.trackwords || "{}"), say2 = (s, o) => Object.entries(o).reduce((a, [k, v]) => a.replaceAll(`{${k}}`, v), s || "");
   const html = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -314,6 +314,12 @@
       setSeen(id, d, now); }
     if (x.eh) { const t = { ...track[id] }, h = new Set(t.h || []); h.has(x.eh) ? h.delete(x.eh) : h.add(x.eh); if (h.size) t.h = [...h]; else delete t.h; setMark(id, status(id), undefined, t); }
   });
+  // How far, in one tap (the game): all of it, or dropped in a season (the seasons before it are seen; the panel then opens that one).
+  const seasonsOf = async (id) => { const d = await tvOf(id); return d ? Object.keys(d.s).filter((s) => d.s[s].some(outNow)).map(Number).sort((a, b) => a - b) : []; };
+  const allSeen = (id) => { const t = { ...track[id], a: today }; delete t.e; return setMark(id, "seen", undefined, t, true); };
+  const dropAt = async (id, season) => { const d = await tvOf(id), t = { ...track[id] }; delete t.a; delete t.e;
+    const e = Object.fromEntries(Object.entries(d.s).filter(([s, l]) => +s < season && l.some(outNow)).map(([s, l]) => [s, pack(l.filter(outNow).map((x) => x[0]))]));
+    if (Object.keys(e).length) t.e = e; openSeasons[id] = new Set([season]); return setMark(id, "dropped", undefined, t, true); };
   // A title with no page of its own (an older one, from the game): its marks, stars and episodes in a panel.
   const openTitle = (id, title) => {
     const n = document.createElement("div"), tv = id.startsWith("tv-"), b = (s, w) => `<button type="button" data-st="${s}" aria-pressed="false"><span>${html(w)}</span></button>`;
@@ -1252,5 +1258,5 @@
     if (acct && acct !== DEMO) document.querySelectorAll("[data-genkeep]").forEach((el) => { el.textContent = el.dataset.genkeep; });
   });
   // For the game (site/game.js).
-  window.tiy = { ls, synced, status, starsOf, setMark, setStars, nudge, openTitle, st5, words: W, say: say2, html, banned, today, seen: () => Object.keys(marks).filter((id) => marks[id] === "seen").length, paint, countdown };
+  window.tiy = { ls, synced, status, starsOf, setMark, setStars, nudge, seasonsOf, allSeen, dropAt, openTitle, st5, words: W, say: say2, html, banned, today, seen: () => Object.keys(marks).filter((id) => marks[id] === "seen").length, paint, countdown };
 })();

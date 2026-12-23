@@ -1047,7 +1047,7 @@ TRK = {"stars": "Your stars", "of": "{n} of 5 stars", "wait": "You can give star
 GAME = {"h1": "What have you seen?", "desc": "Mark the films and series you have seen, fast: give stars to nine at a time or one by one. We guess the next title from your answers.",
         "nine": "Nine at a time", "one": "One by one", "nine_hint": "Seen it? Tap the poster.", "up": "Add a star", "down": "Take a star away", "one_hint": "Seen it? Tap the stars. If not, swipe on.",
         "rate_hint": "You saw this one. How good was it?", "no": "Not for me", "why_set": "You saw another film in this series", "why_genre": "You saw a lot of {genre}",
-        "why_year": "You saw a lot from around {year}", "why_fame": "Well known", "far": "How far did you get?", "soon": "Coming soon, for you",
+        "why_year": "You saw a lot from around {year}", "why_fame": "Well known", "far": "How far did you get?", "eps": "Episodes", "in_season": "In which season?", "soon": "Coming soon, for you",
         "end": "That was the last one. Nothing is left to mark.", "inv_h": "Have you seen a lot already?", "inv_p": "Mark them fast in a small game: one tap for each title.", "inv_b": "Play"}
 ACCT = {"h2": "Your list on every device",
         "p": "An account is optional. Sign in with your email address. We send you a link: no password. Your list, your statuses, your stars, your episodes and your choices (genres, country, views and filters) are then the same on every device where you sign in.",
