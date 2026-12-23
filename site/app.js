@@ -248,6 +248,14 @@
     if (s === "seen" && now !== "seen" && id.startsWith("tv-")) { t.a = today; delete t.e; }
     return setMark(id, s, undefined, t, soon);
   };
+  // One tap on a poster of the game: the first = seen, 3 stars; then a star more (d 1) or fewer (d -1). Under 1 star the mark is gone
+  // (a series you are watching or dropped keeps that status and its episodes).
+  const nudge = (id, d) => { const r = starsOf(id), s = status(id);
+    if (!["seen", "watching", "dropped"].includes(s) || (!r && d > 0)) return setStars(id, 3, undefined, true);
+    if (r + d > 5 || (!r && s !== "seen")) return;
+    if (r + d > 0) return setStars(id, r + d, undefined, true);
+    const t = { ...track[id] }; delete t.r; if (s === "seen") { delete t.a; delete t.e; }
+    return setMark(id, s === "seen" ? "" : s, undefined, t, true); };
   const st5 = (words) => [1, 2, 3, 4, 5].map((k) => `<button type="button" data-star="${k}" aria-pressed="false" aria-label="${words.replace("{n}", k)}">&#9733;</button>`).join("");
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-stars] [data-star]"); if (!b) return;
@@ -1244,5 +1252,5 @@
     if (acct && acct !== DEMO) document.querySelectorAll("[data-genkeep]").forEach((el) => { el.textContent = el.dataset.genkeep; });
   });
   // For the game (site/game.js).
-  window.tiy = { ls, synced, status, starsOf, setMark, setStars, openTitle, st5, words: W, say: say2, html, banned, today, seen: () => Object.keys(marks).filter((id) => marks[id] === "seen").length, paint, countdown };
+  window.tiy = { ls, synced, status, starsOf, setMark, setStars, nudge, openTitle, st5, words: W, say: say2, html, banned, today, seen: () => Object.keys(marks).filter((id) => marks[id] === "seen").length, paint, countdown };
 })();

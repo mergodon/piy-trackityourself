@@ -92,7 +92,7 @@ leave the browser; a sign-in takes them into the account.
 
 **The game** (`/game`, `site/game.js`): marks what a visitor has seen, nine posters of a year at a time or one by one with stars. A swipe
 always goes to the next or the previous card. The next title is a guess from the visitor's own marks only (genre, years, film series),
-fame first. `tools/library.py` makes its list (the best known 25 films and 12 series of each year since 1980, TMDB) and the episodes of every
+fame first. On the nine, the first tap is 3 stars; then the top half of the poster adds one and the bottom half takes one away. `tools/library.py` makes its list (the best known 25 films and 12 series of each year since 1980, TMDB) and the episodes of every
 series (TVmaze) into `var/data/library.json`, its own cache: each night only the series that changed are read again.
 
 **Share pictures** (`og:image`): every page has its own card, 1200 x 630 (mate's picks, 2026-12-23). The site: the orange seat

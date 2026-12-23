@@ -1044,8 +1044,8 @@ ST = {"group": "My status", "watching": "Watching", "seen": "Seen it", "dropped"
 TRK = {"stars": "Your stars", "of": "{n} of 5 stars", "wait": "You can give stars when it is out.", "avg": "The average of your season stars",
        "h2": "Your episodes", "n": "{n} of {total} episodes seen", "next": "Next for you: season {s}, episode {n}", "done": "You are up to date.",
        "all": "All seen", "hint": "Tap an episode and the ones before it are marked too.", "season": "Season {n}", "ep": "Episode {n}", "credit": "Episodes and their scores from"}
-GAME = {"h1": "What have you seen?", "desc": "Mark the films and series you have seen, fast: tap nine at a time or give stars one by one. We guess the next title from your answers.",
-        "nine": "Nine at a time", "one": "One by one", "nine_hint": "Tap what you saw. Swipe for the next nine.", "one_hint": "Seen it? Tap the stars. If not, swipe on.",
+GAME = {"h1": "What have you seen?", "desc": "Mark the films and series you have seen, fast: give stars to nine at a time or one by one. We guess the next title from your answers.",
+        "nine": "Nine at a time", "one": "One by one", "nine_hint": "Tap what you saw, then its top for more stars or its bottom for fewer.", "up": "Add a star", "down": "Take a star away", "one_hint": "Seen it? Tap the stars. If not, swipe on.",
         "rate_hint": "You saw this one. How good was it?", "no": "Not for me", "why_set": "You saw another film in this series", "why_genre": "You saw a lot of {genre}",
         "why_year": "You saw a lot from around {year}", "why_fame": "Well known", "far": "How far did you get?", "soon": "Coming soon, for you",
         "end": "That was the last one. Nothing is left to mark.", "inv_h": "Have you seen a lot already?", "inv_p": "Mark them fast in a small game: one tap for each title.", "inv_b": "Play"}

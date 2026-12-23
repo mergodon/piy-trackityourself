@@ -47,7 +47,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     return { draw, at: () => i, jump: (n) => { i = n; draw(); } };
   };
   const arrows = (mid) => `<div class="gmove"><button type="button" data-prev aria-label="Previous">&lsaquo;</button><span class="gsay" role="status">${mid}</span><button type="button" data-next aria-label="Next">&rsaquo;</button></div>`;
-  const toRate = [];   // marked in "Nine at a time" on this visit, no stars yet: "One by one" asks for them first
+  const starAsked = new Set(ls.get("sic-asked", []));   // seen, but no stars yet: "One by one" asks for them first, one time
 
   const nine = () => {
     const all = [...new Set(T.map((t) => t.y))].sort((a, b) => b - a), of = {}; all.forEach((y) => { of[y] = T.filter((t) => t.y === y); });
@@ -56,20 +56,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     const seen = (t) => ["seen", "watching", "dropped"].includes(tiy.status(t.id));
     const follow = ([y, k]) => (set([y, k]).filter(seen).length > 2 && of[y].length > (k + 1) * 9 ? [y, k + 1] : years[years.indexOf(y) + 1] ? [years[years.indexOf(y) + 1], 0] : null);   // three or more seen: more of that year
     body.innerHTML = `<div class="gstage"></div><div class="gyears">${[...years].reverse().map((y) => `<button type="button" data-y="${y}" aria-label="${y}"><i></i></button>`).join("")}</div>${arrows(html(w.nineHint))}`;
-    const cell = (t) => `<button type="button" data-t="${t.id}" aria-pressed="${seen(t)}" aria-label="${html(t.title)}"><img src="${img(t, 342)}" alt="" draggable="false">${seen(t) ? `<b>${tiy.starsOf(t.id) ? `${tiy.starsOf(t.id)} &#9733;` : "&#10003;"}</b>` : ""}</button>`;
+    // Not seen: the whole poster is one button. Seen: its top half adds a star, its bottom half takes one away.
+    const arrow = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d > 0 ? "M5 15l7-7 7 7" : "M5 9l7 7 7-7"}"/></svg>`;
+    const face = (t) => { const r = tiy.starsOf(t.id), name = html(t.title); return !seen(t) ? `<button type="button" data-d="1" aria-label="${name}"></button>`
+      : `<button type="button" data-d="1" aria-label="${name}: ${html(w.up)}"${r === 5 ? ' aria-disabled="true"' : ""}>${arrow(1)}</button><span class="rate" role="img" aria-label="${html(r ? say(tiy.words.of, { n: r }) : tiy.words.seen)}">${r ? [1, 2, 3, 4, 5].map((k) => `<i${k <= r ? ' class="on"' : ""}>&#9733;</i>`).join("") : "&#10003;"}</span><button type="button" data-d="-1" aria-label="${name}: ${html(w.down)}">${arrow(-1)}</button>`; };
+    const cell = (t) => `<div class="cell${seen(t) ? " on" : ""}" data-t="${t.id}"><img src="${img(t, 342)}" alt="" draggable="false"><div class="face">${face(t)}</div></div>`;
     const bars = (y) => { const n = Object.fromEntries(years.map((x) => [x, of[x].filter(seen).length])), top = Math.max(5, ...Object.values(n)); body.querySelectorAll("[data-y]").forEach((b) => { const k = +b.dataset.y; b.className = k === y ? "now" : n[k] ? "has" : ""; b.firstChild.style.height = `${16 + 84 * n[k] / top}%`; }); };
     const has = (n) => { if (n < 0) return false; if (n < P.length) return true; const f = follow(P[P.length - 1]); if (!f || n > P.length) return false; P.push(f); return true; };
     const d = deck(body.querySelector(".gstage"), { has, card: (n) => `<h2>${P[n][0]}</h2><div class="nine">${set(P[n]).map(cell).join("")}</div>`, moved: (i) => { bars(P[i][0]); count(); },
       pass: (i) => { if (i === P.length - 2) { P.pop(); has(i + 1); } } });   // what was marked here can change the next page
-    body.querySelector(".gstage").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (!b) return; const t = by[b.dataset.t], on = seen(t);
-      tiy.setMark(t.id, on ? "" : "seen", undefined, on && tiy.starsOf(t.id) ? {} : undefined, true); const k = toRate.indexOf(t.id); if (on && k >= 0) toRate.splice(k, 1); if (!on) toRate.push(t.id);
-      learn(); b.outerHTML = cell(t); body.querySelector(`[data-t="${t.id}"]`)?.focus({ preventScroll: true }); bars(P[d.at()][0]); count(); });
+    body.querySelector(".gstage").addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (!b) return; const c = b.closest("[data-t]"), t = by[c.dataset.t], d1 = b.dataset.d;
+      tiy.nudge(t.id, +d1); learn(); c.classList.toggle("on", seen(t)); c.querySelector(".face").innerHTML = face(t);
+      (c.querySelector(`[data-d="${d1}"]`) || c.querySelector("[data-d]")).focus({ preventScroll: true }); bars(P[d.at()][0]); count(); });
     body.querySelectorAll("[data-y]").forEach((b) => { b.onclick = () => { P.splice(d.at() + 1); P.push([+b.dataset.y, 0]); d.jump(P.length - 1); }; });
   };
 
   const one = () => {
     const D = [], used = new Set(); let last = null;
-    const pick = () => { const r = toRate.find((id) => !used.has(id) && by[id]); if (r) return by[r]; const l = D[D.length - 1], k = !l ? 0 : tiy.status(l.id) === "seen" ? .22 : -.22;
+    const pick = () => { const r = T.find((t) => !used.has(t.id) && !starAsked.has(t.id) && tiy.status(t.id) === "seen" && !tiy.starsOf(t.id)); if (r) return r; const l = D[D.length - 1], k = !l ? 0 : tiy.status(l.id) === "seen" ? .22 : -.22;
       let best = null, top = -9; for (const t of T) { if (used.has(t.id) || tiy.status(t.id)) continue; const v = pSeen(t) + (l ? k * near(t, l) : 0); if (v > top) { top = v; best = t; } } return best; };
     const has = (n) => { if (n < 0) return false; while (D.length <= n) { const t = pick(); if (!t) return false; D.push(t); used.add(t.id); } return true; };
     const again = (i) => { D.splice(i + 1).forEach((t) => used.delete(t.id)); has(i + 1); };
@@ -77,15 +81,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     const btn = (s, ico, t) => `<button type="button" data-a="${s}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true">${ico}</svg>${html(t)}</button>`;
     body.innerHTML = `<div class="gstage"></div><div class="gmeta"></div><div class="st5 big" data-gstars>${tiy.st5(tiy.words.of)}</div><div class="gacts">${btn("no", '<path d="M17 4v10M17 4H8.500a2 2 0 0 0-2 1.500l-1.900 6.500A2 2 0 0 0 6.500 14.500H11l-.7 3.700a1.900 1.900 0 0 0 3.500 1.200L17 14h3V4z"/>', w.no)}${btn("seen", '<path d="M5 12.500l4.500 4.500L19 7"/>', tiy.words.seen)}${btn("want", '<path d="M12 5v14M5 12h14"/>', tiy.words.want)}</div>${arrows("")}`;
     const card = (n) => `<div class="big1"><img src="${img(D[n], 500)}" alt="${html(D[n].title)}" draggable="false"></div>`;
-    const moved = (i) => { const t = D[i], st = tiy.status(t.id), r = tiy.starsOf(t.id), rate = toRate.includes(t.id) && !r;
+    const moved = (i) => { const t = D[i], st = tiy.status(t.id), r = tiy.starsOf(t.id), rate = st === "seen" && !r;
       body.querySelector(".gmeta").innerHTML = `<b>${html(t.title)}</b><span>${t.y} &middot; ${t.tv ? "Series" : "Film"} &middot; ${html(t.g.slice(0, 2).join(", "))}</span><small>${html(rate ? w.rateHint : why(t))}</small>`;
       body.querySelectorAll("[data-gstars] button").forEach((b) => { const k = +b.dataset.star; b.classList.toggle("on", k <= r); b.setAttribute("aria-pressed", String(k === r)); });
       body.querySelectorAll("[data-a]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.a === st)));
       body.querySelector(".gsay").innerHTML = last?.tv && ["seen", "watching"].includes(tiy.status(last.id)) ? `<button type="button" data-far><b>${html(last.title)}</b> ${html(w.far)}</button>` : html(w.oneHint);
       const f = body.querySelector("[data-far]"); if (f) f.onclick = () => tiy.openTitle(last.id, last.title); count(); };
     // Swiped on with no answer: did not see it. It is not asked again; a wrong one can be changed by going back.
-    const d = deck(body.querySelector(".gstage"), { has, card, moved, pass: (i) => { const t = D[i]; if (!tiy.status(t.id)) { tiy.setMark(t.id, "skip", undefined, undefined, true); learn(); again(i); } } });
-    const done = () => { const i = d.at(); last = D[i]; const k = toRate.indexOf(last.id); if (k >= 0) toRate.splice(k, 1); learn(); again(i); step(1); };
+    const d = deck(body.querySelector(".gstage"), { has, card, moved, pass: (i) => { const t = D[i]; if (tiy.status(t.id) === "seen") { starAsked.add(t.id); ls.set("sic-asked", [...starAsked]); } if (!tiy.status(t.id)) { tiy.setMark(t.id, "skip", undefined, undefined, true); learn(); again(i); } } });
+    const done = () => { const i = d.at(); last = D[i]; learn(); again(i); step(1); };
     body.querySelector("[data-gstars]").onclick = (e) => { const b = e.target.closest("[data-star]"); if (!b) return; const n = +b.dataset.star, t = D[d.at()]; if (tiy.starsOf(t.id) === n) { step(1); return; } tiy.setStars(t.id, n, undefined, true); moved(d.at()); setTimeout(done, 160); };
     body.querySelector(".gacts").onclick = (e) => { const b = e.target.closest("[data-a]"); if (!b) return; const t = D[d.at()]; tiy.setMark(t.id, b.dataset.a, undefined, b.dataset.a !== "seen" && tiy.starsOf(t.id) ? {} : undefined, true); moved(d.at()); setTimeout(done, 160); };
   };
