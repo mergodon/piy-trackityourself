@@ -40,7 +40,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const slide = (d) => [...stage.children].forEach((p, k) => { p.classList.add("go"); p.style.transform = `translateX(${(k - 1 + d) * wide}%)`; });
     const go = (d) => { if (busy) return; if (d > 0) pass(i); if (!has(i + d)) { slide(0); return; }
       if (d > 0) stage.children[2].innerHTML = card(i + 1);   // the answer can change what comes next
-      busy = true; slide(-d); setTimeout(() => { i += d; busy = false; draw(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 200); };
+      busy = true; slide(-d); setTimeout(() => { i += d; busy = false; draw(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 110); };
     stage.ondragstart = (e) => e.preventDefault();   // after a double click the browser would drag the picture, not swipe
     stage.onpointerdown = (e) => { if (!busy && e.isPrimary) { x0 = e.clientX; dx = 0; } };
     stage.onpointermove = (e) => { if (x0 === null) return; dx = e.clientX - x0; if (Math.abs(dx) < 9) return; stage.setPointerCapture(e.pointerId);
@@ -103,7 +103,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       last = v; note(t); };
     const note = (t) => { answered.add(t.id); learn(); redraw(t); clearTimeout(late); late = setTimeout(() => renew(d.at()), 700); row(); count(); };
     const shut = () => { if (!open) return; const id = open.id; open = null; at++; box.hidden = true; box.innerHTML = ""; stage.inert = false; stage.querySelector(`${NOW} [data-t="${id}"]`)?.focus({ preventScroll: true }); };
-    const soon = () => { const n = at; setTimeout(() => { if (n === at) shut(); }, 260); };   // long enough to see what was chosen
+    const soon = () => { const n = at; setTimeout(() => { if (n === at) shut(); }, 130); };   // long enough to see what was chosen
     // The large card: the stars; under them Not for me and My list, or (a series that was seen) how far. Nothing moves when that changes.
     const big = () => { const t = open, v = answer(t), b = (a, ico, x) => `<button type="button" data-a="${a}" aria-pressed="${v === a}">${svg(ico)}${html(x)}</button>`;
       const f = document.activeElement?.closest?.(".gbig [data-star],.gbig [data-a]"), key = f && (f.dataset.star ? `[data-star="${f.dataset.star}"]` : `[data-a="${f.dataset.a}"]`);
@@ -150,8 +150,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Swiped on with no answer: did not see it. It is not asked again; a wrong one can be changed by going back.
     const d = deck(body.querySelector(".gstage"), { has, card, moved, pass: (i) => { const t = D[i]; if (tiy.status(t.id) === "seen") { starAsked.add(t.id); ls.set("sic-asked", [...starAsked]); } if (!tiy.status(t.id)) { tiy.setMark(t.id, "skip", undefined, undefined, true); learn(); again(i); } } });
     const done = () => { const i = d.at(); last = D[i]; learn(); again(i); step(1); };
-    body.querySelector("[data-gstars]").onclick = (e) => { const b = e.target.closest("[data-star]"); if (!b) return; const n = +b.dataset.star, t = D[d.at()]; if (tiy.starsOf(t.id) === n) { step(1); return; } tiy.setStars(t.id, n, undefined, true); moved(d.at()); setTimeout(done, 160); };
-    body.querySelector(".gacts").onclick = (e) => { const b = e.target.closest("[data-a]"); if (!b) return; const t = D[d.at()]; tiy.setMark(t.id, b.dataset.a, undefined, b.dataset.a !== "seen" && tiy.starsOf(t.id) ? {} : undefined, true); moved(d.at()); setTimeout(done, 160); };
+    body.querySelector("[data-gstars]").onclick = (e) => { const b = e.target.closest("[data-star]"); if (!b) return; const n = +b.dataset.star, t = D[d.at()]; if (tiy.starsOf(t.id) === n) { step(1); return; } tiy.setStars(t.id, n, undefined, true); moved(d.at()); setTimeout(done, 90); };
+    body.querySelector(".gacts").onclick = (e) => { const b = e.target.closest("[data-a]"); if (!b) return; const t = D[d.at()]; tiy.setMark(t.id, b.dataset.a, undefined, b.dataset.a !== "seen" && tiy.starsOf(t.id) ? {} : undefined, true); moved(d.at()); setTimeout(done, 90); };
   };
 
   // How many are marked; and from ten on, six coming titles for this taste.
