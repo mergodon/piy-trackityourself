@@ -57,9 +57,9 @@ button{font-family:inherit}
 /* The calendar */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* The top of a list page: one sticky row (the search or the page's name, then Filter); the filters stay closed until a click */
-main .tools{position:sticky;top:calc(var(--sb) + var(--bar) + var(--wk));z-index:5;background:var(--bg);margin:0 -16px;padding:10px 16px;border-bottom:1px solid var(--line)}
+main .tools{position:sticky;top:calc(var(--sb) + var(--bar) + var(--wk));z-index:5;background:var(--bg);margin:0 -16px;padding:10px 16px;border-bottom:1px solid var(--line);box-shadow:0 -1px 0 var(--bg)}
 .toolrow{display:flex;align-items:center;gap:8px}
-.quick{display:flex;flex:1;min-width:0;gap:6px;overflow-x:auto;margin-right:-16px;padding-right:16px;scrollbar-width:none}.quick::-webkit-scrollbar{display:none}
+.quick{display:flex;flex:1;min-width:0;gap:6px;overflow-x:auto;margin-right:-16px;padding-right:28px;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}.quick::-webkit-scrollbar{display:none}
 .quick .chip{flex:none;min-height:34px;font-size:13.5px}
 .h1{font-size:19px;line-height:1.25;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .h1.solo{padding:20px 0 4px;font-size:24px}
@@ -139,7 +139,7 @@ h1.h1:not(.solo){padding:12px 0 6px;font-size:24px}
 /* A title page */
 .crumbs{padding:14px 0 0;font-size:14px;color:var(--mute)}.crumbs a{color:var(--ink);font-weight:700;text-decoration:none}
 .hero-img{position:relative;margin:12px -16px 0}
-.hero-img>img:first-child{width:100%;height:auto;aspect-ratio:16/9;max-height:420px;object-fit:cover;display:block}
+.hero-img>img:first-child{width:100%;height:auto;aspect-ratio:16/9;max-height:420px;object-fit:cover;object-position:50% 22%;display:block}
 .hero-img:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,rgba(10,13,22,.55))}
 .play{position:absolute;z-index:1;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 14px 4px 10px;border-radius:999px;background:rgba(11,11,12,.8);color:#fff;font-weight:700;font-size:14.5px;text-decoration:none}
 .play svg{width:18px;height:18px;fill:currentColor}
@@ -242,7 +242,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .overview .promo-wrap{list-style:none;margin:24px 0 0;padding:0}
 
 /* The search view: active filters as chips, the panel's own buttons */
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.chips{display:flex;flex:none;gap:6px}.chips[hidden]{display:none}.chips button{white-space:nowrap}
 .chips button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 12px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);font-weight:700;font-size:13.5px;cursor:pointer}
 .chips button span{color:var(--accent);font-size:17px;line-height:1}
 .panel select{min-height:42px;padding:6px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);font:inherit;font-size:15px;color:var(--ink)}
@@ -273,7 +273,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .finder .hint{margin:12px 8px 4px;color:var(--mute);font-size:14px}
 
 /* The Calendar and My list: the week strip on top, a section per day, a month's name before its first day */
-.week{position:sticky;top:calc(var(--sb) + var(--bar));z-index:5;margin:0 -16px;padding:8px 16px 6px;background:var(--bg)}
+.week{position:sticky;top:calc(var(--sb) + var(--bar));z-index:5;margin:0 -16px;padding:8px 16px 6px;background:var(--bg);box-shadow:0 -1px 0 var(--bg),0 2px 0 var(--bg)}   /* the shadows close the hairline between two sticky rows on a zoomed screen */
 .wh{display:flex;align-items:center;gap:4px}.wh b,.wh h2{margin:0 auto 0 0;font-size:16px}
 .wh button{display:grid;place-items:center;width:40px;height:32px;border:0;border-radius:8px;background:none;color:var(--ink);cursor:pointer}.wh button:disabled{opacity:.25;cursor:default}
 .wh svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
@@ -290,8 +290,8 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 .radar .when,.mycal .when{display:none}
 .radar section.was h2{color:var(--mute)}.radar section.was .pic{opacity:.8}
 .radar .nothing{color:var(--mute);font-size:14px;list-style:none}
-.calview,[data-myview="month"]{display:none}
-@media (min-width:900px){.calview{display:flex}[data-myview="month"]{display:block}}
+.calview,.wideonly,.settings .seg .wide{display:none}
+@media (min-width:900px){.calview,.wideonly{display:flex}.settings .seg .wide{display:block}}
 .monthly{--wk:0px!important}.monthly .week,.monthly .radar{display:none}
 .moreday{border:0;background:none;padding:2px 0;color:var(--mute);font-weight:700;font-size:12px;text-align:left;cursor:pointer}.moreday:hover{color:var(--ink)}
 .totoday{position:fixed;right:16px;bottom:calc(var(--bb) + var(--ab) + 16px);z-index:7;padding:10px 18px;border-radius:999px;background:var(--accent);color:#0b0b0c;font-weight:800;text-decoration:none;box-shadow:0 6px 18px rgba(10,13,22,.3);opacity:0;pointer-events:none;transition:opacity .2s}
@@ -343,7 +343,7 @@ ol.list{counter-reset:r}ol.list .row .t:before{counter-increment:r;content:count
 /* Discover's header: the real still of tonight's #1 trend (build.py top_hero), a shade on the left for the words */
 .tophero{position:relative;display:block;margin:12px -16px 0;aspect-ratio:21/9;max-height:360px;width:calc(100% + 32px);overflow:hidden;color:#fff;text-decoration:none;background:var(--card)}
 @media (min-width:1112px){.tophero{margin:16px 0 0;width:100%;border-radius:14px}}
-.tophero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tophero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 22%}   /* faces are high in a still: cut the floor, not the heads */
 .tophero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,11,12,.9),rgba(11,11,12,.35) 55%,transparent),linear-gradient(transparent 55%,rgba(11,11,12,.7))}
 .tophero .txt{position:absolute;z-index:1;left:20px;bottom:18px;right:20px;display:flex;flex-direction:column;gap:4px}
 .tophero small{color:var(--accent);font-weight:800;font-size:12px}
@@ -408,7 +408,7 @@ a.sc:hover{border-color:var(--ink)}
 .rowsmenu{display:flex;flex-direction:column}.rowsmenu button{display:flex;align-items:center;gap:14px;min-height:50px;padding:4px 6px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font-weight:700;font-size:16px;text-align:left;cursor:pointer}
 .rowsmenu button:first-child{border-top:0}.rowsmenu [aria-pressed="true"]:after{content:"\2713";margin-left:auto;font-weight:800}
 /* The panels that slide up: Ionic's sheet (app.js sheet), our colours; the dialogs of the page look the same on a phone */
-ion-modal.sheet{position:fixed;--height:auto;--width:420px;--max-width:calc(100% - 24px);--background:var(--card);--border-radius:16px;--backdrop-opacity:.6;color:var(--ink)}
+ion-modal.sheet{position:fixed;--height:auto;--width:520px;--max-width:calc(100% - 24px);--background:var(--card);--border-radius:16px;--backdrop-opacity:.6;color:var(--ink)}
 .sheetin{max-height:min(82vh,82dvh);overflow-y:auto;overscroll-behavior:contain;padding:24px 18px calc(16px + env(safe-area-inset-bottom))}
 .morebox h2{margin:0 0 8px;font-size:20px}
 .sheetin .panel{max-height:none!important;overflow:visible;padding:0}.sheetin .panelfoot{background:var(--card);bottom:calc(-16px - env(safe-area-inset-bottom));padding-bottom:12px}
@@ -418,8 +418,9 @@ body.backdrop-no-scroll{overflow:hidden}
   .appdlg[open]{position:fixed;inset:auto 0 0;width:100%;max-width:none;margin:0;border-width:1px 0 0;border-radius:18px 18px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
   .finder[open]{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;background:var(--bg)}}
 .trendkey{margin:14px 0 0;color:var(--mute);font-size:14px}.trendkey b{color:var(--ink)}
-.mytabs{display:inline-flex;flex-wrap:wrap;margin:4px 0 10px}.mytabs small{color:inherit;opacity:.75;font-size:12.5px}
-.myview{display:inline-flex;margin:0 0 6px}
+.myrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 10px}.mytabs{display:flex;min-width:0;overflow-x:auto;scrollbar-width:none}.mytabs button{flex:none;white-space:nowrap}
+@media (max-width:480px){.mytabs button{padding:4px 8px;font-size:13px;min-width:0}}.mytabs small{color:inherit;opacity:.75;font-size:12.5px}
+.myview{flex:none}.myview[hidden]{display:none}.myview button{display:grid;place-items:center;padding:4px 8px}.myview [data-myview="month"]{display:none}.myview svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tag.st{background:var(--card2);color:var(--ink)}
 .unmark{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--card2);color:var(--ink);font-size:20px;cursor:pointer}
 .mailform{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
@@ -428,7 +429,27 @@ body.backdrop-no-scroll{overflow:hidden}
 .tick{display:flex;gap:8px;align-items:center;flex-basis:100%;font-size:14.5px;cursor:pointer}.tick input{width:18px;height:18px;accent-color:var(--accent)}
 .acct [data-delete]{border-color:var(--line);color:var(--mute)}
 .acct>.msg:empty,.msg[data-acctmsg]:empty{display:none}
-.p-my .mytabs{margin-top:16px}
+.p-my .myrow{margin-top:14px}
 .getapp{margin:6px 0 14px}
 .appdlg{max-width:420px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:8px 22px 14px}
 .appdlg::backdrop{background:rgba(0,0,0,.6)}.appdlg h2{font-size:19px}
+
+@media (min-width:900px){.myview [data-myview="month"]{display:grid}}
+
+/* Settings (/account): groups of rows, a name and a hint on the left, the control on the right */
+.settings{max-width:680px;margin:0 auto}
+.setg{margin:26px 0 0}.setg h2{margin:0 0 8px;font-size:15px;color:var(--mute)}.setg>.small{margin:-4px 0 10px}
+.setbox{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}.pad{padding:14px 16px}
+.setbox h3{margin:0 0 6px;font-size:17px}.setbox.pad p{margin:0 0 10px}.settings .msg:empty{display:none}.settings .setbox form{margin-bottom:0}.setbox.pad .btns{margin:12px 0 0}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;width:100%;min-height:56px;padding:10px 16px;color:var(--ink);font-size:16px;text-align:left;text-decoration:none}
+.setrow.wideonly{display:none}
+.setbox:not(.pad)>*+*,.setbox>div>.setrow{border-top:1px solid var(--line)}.setbox>div:first-child>.setrow{border-top:0}
+.setrow small{display:block;margin-top:3px;color:var(--mute);font-size:13.5px;line-height:1.4;font-weight:400}
+.setrow .ctl{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;flex:none;max-width:60%;color:var(--mute);text-align:right}
+button.setrow{border-width:0;background:none;font:inherit;cursor:pointer}.setbox>button.setrow+button.setrow{border-top:1px solid var(--line)}
+.bar .gear[aria-current]{color:var(--accent)}
+.go2:hover{background:var(--card2)}.go2 .ctl{flex-wrap:nowrap}.go2 i{font-style:normal;font-size:22px;line-height:1}
+.setrow .ctl button:not(.seg button),.setrow .filebtn,.setrow select{min-height:38px;padding:6px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--card2);color:var(--ink);font:inherit;font-weight:700;font-size:14.5px;cursor:pointer}
+@media (min-width:900px){.setrow.wideonly{display:flex}}
+@media (max-width:560px){.setrow:has(small){flex-wrap:wrap}.setrow:has(small)>div:first-child{flex:1 1 100%}.setrow:has(small) .ctl{max-width:none;justify-content:flex-start}}
+@media (max-width:700px){.has-back .gear{display:none}}

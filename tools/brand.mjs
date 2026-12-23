@@ -33,11 +33,11 @@ const shot = async (w, h, scale, html) => {
   return page.screenshot({ type: "jpeg", quality: 84, scale: scale > 1 ? "device" : "css" });
 };
 
-// The share picture: the hall, a shade on the left, the tile and the name.
-writeFileSync(join(ROOT, "site", "img", "og.jpg"), await shot(1200, 630, 1, `<div class="f" style="width:1200px;height:630px;background-image:url(${WIDE})">
-  <style>.f:after{background:linear-gradient(90deg,rgba(11,11,12,.92) 0,rgba(11,11,12,.55) 45%,rgba(11,11,12,.1) 75%)}</style>
-  <div class="b" style="left:72px;top:50%;transform:translateY(-50%);gap:28px"><img src="${ICON}" width="132" height="132">
-    <span class="w" style="font-size:66px">track it yourself<i>.</i></span></div></div>`));
+// The share picture: the lit screen of the hall in the middle, the tile and the name on it. An app that cuts a square out of
+// the middle (WhatsApp, a small card) still has all of it.
+writeFileSync(join(ROOT, "site", "img", "og.jpg"), await shot(1200, 630, 1, `<div class="f" style="width:1200px;height:630px;background-image:url(${WIDE});background-size:1980px auto;background-position:-399px -150px">
+  <div class="b" style="left:0;right:0;top:306px;transform:translateY(-50%);flex-direction:column;gap:14px;color:#0b0b0c"><img src="${ICON}" width="132" height="132">
+    <span class="w" style="font-size:62px;line-height:1">track it yourself<i>.</i></span></div></div>`));
 
 // The start screens: the tall hall, a shade at the bottom, the tile and the name low in the middle.
 mkdirSync(join(ROOT, "site", "img", "splash"), { recursive: true });

@@ -117,8 +117,13 @@ UI = {"home": "Home", "cal": "Calendar", "browse": "Browse", "my": "My list",
       "rank": "Trend, number {n} of {total}", "tmdb": "TMDB score, {n} votes", "tvmaze": "TVmaze score", "noscore": "None yet",
       "add": "Add", "more": "More", "ics": "Add the date to my calendar", "share": "Share this page", "trailer": "Trailer",
       "nomonth": "No titles in {month}", "noday": "Nothing comes out today.", "week": "Week", "month": "Month",
-      "account": "Account", "account_desc": "Sign-in, your calendar link, your newsletter and a copy of your list.",
       "signin": "Sign in to load your list"}
+# The Settings page (/account): words checked by the PIY writer (#199).
+SET = {"title": "Settings", "desc": "Your account, your genres, how each page opens, and a copy of your list.", "g_acct": "Account", "g_gen": "Genres",
+       "all": "All genres", "none": "None", "g_view": "How pages open", "view_hint": "This browser remembers what you used last. You can also set it here.",
+       "posters": "Posters", "rows": "Rows", "country": "Your country", "country_hint": "Where to watch opens with this country.", "auto": "Automatic",
+       "g_list": "Your list", "r_cal": "In your calendar app", "r_file": "As a file", "r_link": "On another device", "g_priv": "Privacy",
+       "r_cookie": "Cookie choice", "change": "Change", "r_what": "What we keep"}
 _I = lambda d: f'<svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg>'
 ICON = {"home": _I('<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'), "cal": _I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'),
         "browse": _I('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
@@ -128,15 +133,16 @@ ICON = {"home": _I('<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'), "cal": _I('<rect
         "heart": _I('<path d="M12 20S3.5 15 3.5 9.200A4.7 4.7 0 0 1 12 6.500a4.7 4.7 0 0 1 8.5 2.700C20.5 15 12 20 12 20z"/>'),
         "more": _I('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
         "back": _I('<path d="M15 5l-7 7 7 7"/>'), "share": _I('<path d="M12 15V3M8 7l4-4 4 4M6 11H5v9h14v-9h-1"/>'),
-        "user": _I('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.500c1-3 10-3 11 0"/>'), "play": _I('<path d="M8 5l11 7-11 7z"/>')}
+        "gear": _I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
+        "rows": _I('<path d="M4 6h16M4 12h16M4 18h16"/>'), "play": _I('<path d="M8 5l11 7-11 7z"/>')}
 
 
-def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name="", back=None, cls=""):
+def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name="", back=None, cls="", tall=False):
     """name: the page's name in the bar of a phone; back: the page above it (a phone's back arrow); cls: the body's class."""
     tab = lambda url, ico, label, extra="": f'<a href="{url}" data-nav="{url}">{ICON[ico]}<span{extra}>{label}</span></a>'
     canon = origin.rstrip("/") + path
     alt = "".join(f'<link rel="alternate" hreflang="{h}" href="{e(origin.rstrip("/") + p)}">\n' for h, p in ALT.get(path, []) if index)
-    og_image = og_image or origin.rstrip("/") + "/img/og.jpg"   # our own cinema picture (tools/brand.mjs) where a page has no poster
+    og_image = og_image or origin.rstrip("/") + "/img/og.jpg?v=2"   # v: up when the picture changes (the apps keep an old one). Our own cinema picture (tools/brand.mjs) where a page has no poster
     ld = "".join(f'<script type="application/ld+json">{json.dumps(x, separators=(",", ":")).replace("</", "<\\/")}</script>\n' for x in (ld or []))
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -152,7 +158,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name
 <meta property="og:type" content="website">
 <meta property="og:url" content="{e(canon)}">
 <meta property="og:image" content="{e(og_image)}">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="{"summary" if tall else "summary_large_image"}">
 <meta name="theme-color" content="#0b0b0c">
 <meta name="google-site-verification" content="S4rhztnXjRVZHqqsqb4aLuKfijOmZF_mHcfB30zl30U">
 <meta name="msvalidate.01" content="035204A22CECAF320CD0049CCE7EBAA3">
@@ -176,7 +182,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name
   {f'<a class="back" href="{e(back)}" data-back aria-label="Back">{ICON["back"]}</a>' if back else ""}<a class="brand" href="/"><img src="/img/icon.svg" alt="" width="28" height="28"><span>{NAME}</span></a>
   <p class="pgname" aria-hidden="true">{e(name)}</p>
   <nav>{tab("/", "home", UI["home"])}{tab("/radar", "cal", UI["cal"])}{tab("/browse", "browse", UI["browse"])}{tab("/my", "star", UI["my"], " data-my")}</nav>
-  {f'<a class="find" href="/account" aria-label="{UI["account"]}" title="{UI["account"]}">{ICON["user"]}</a>' if path == "/my" else ""}<button type="button" class="find" data-find aria-label="Search" title="Search">{SEARCH_ICON}</button>
+  <a class="find gear" href="/account" aria-label="{SET["title"]}" title="{SET["title"]}"{' aria-current="page"' if path == "/account" else ""}>{ICON["gear"]}</a><button type="button" class="find" data-find aria-label="Search" title="Search">{SEARCH_ICON}</button>
 </header>
 <main>
 {body}
@@ -343,11 +349,11 @@ FILTER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12
 
 def tools(lead, panel, quick=""):
     """lead (a topic page's name), then the one sticky row: the Filter button and the most used filters, always in view
-    (quick: the same chips as the panel's, one state); the filters that are on (a chip each, tap to remove: sticky too, so
-    they stay in view in the Calendar, which opens far down the page), and the rest behind the Filter button."""
+    (quick: the same chips as the panel's, one state), before them the filters that are on (a chip each, tap to remove). Always
+    one row (mate, 2026-12-23): it scrolls sideways. The rest is behind the Filter button."""
     return f"""{lead}<div class="tools">
-  <div class="toolrow"><button type="button" class="filterbtn" aria-expanded="false" aria-controls="panel">{FILTER_ICON}Filter<b data-active></b></button><div class="quick" role="group" aria-label="Quick filters">{quick}</div></div>
-  <p class="chips" data-chips hidden></p><div class="panel" id="panel" hidden>{panel}</div>
+  <div class="toolrow"><button type="button" class="filterbtn" aria-expanded="false" aria-controls="panel">{FILTER_ICON}Filter<b data-active></b></button><div class="quick" role="group" aria-label="Quick filters"><span class="chips" data-chips hidden></span>{quick}</div></div>
+  <div class="panel" id="panel" hidden>{panel}</div>
 </div>"""
 
 
@@ -392,6 +398,8 @@ def overview(items, today, origin, hubs):
     body = f"""<h1 class="sr">New series and films this week</h1>
 <section class="tops" data-tops aria-roledescription="carousel" aria-label="{GW["region"]}"><div class="slides" tabindex="0">{"".join(slides(items)[:TOPS])}</div>
 <p class="topnav" hidden><button type="button" data-pause data-play="{GW["play"]}" aria-label="{GW["pause"]}"></button><span data-dots></span></p></section>
+<p class="yours"><button type="button" class="filterbtn" data-opengenres>{GW["btn"]} <b data-gn></b></button></p>
+<p class="nohit" data-nogenre hidden>{GW["none"]}</p>
 {genre_box(items)}
 <p class="trendkey"><b>Trend</b>{e(UI["key"].removeprefix("Trend"))}</p>
 <div class="overview">{''.join(rails)}</div>
@@ -472,13 +480,11 @@ def slides(items):
 
 
 def genre_box(items):
-    """The button "Your genres" and its panel (app.js: sic-genres): the genres Home shows, and the ones shown nowhere."""
+    """The panel "Your genres" (app.js: sic-genres), on Home and in the Settings: the genres Home shows, and the ones shown nowhere."""
     gs = sorted({g for t in items for g in genres_of(t)} - {"TV Movie"})
-    group = lambda key: (f'<h3>{GW[key]}</h3><p class="small">{GW[key + "_hint"]}</p><div class="chips-in" role="group" aria-label="{GW[key]}">'
+    group = lambda key: (f'<h3 data-gh="{key}">{GW[key]}</h3><p class="small">{GW[key + "_hint"]}</p><div class="chips-in" role="group" aria-label="{GW[key]}">'
                          + "".join(f'<button type="button" class="chip" data-g="{key}" data-v="{slug(g)}" aria-pressed="false">{e(g)}</button>' for g in gs) + "</div>")
-    return (f'<p class="yours"><button type="button" class="filterbtn" data-opengenres>{GW["btn"]} <b data-gn></b></button></p>'
-            f'<p class="nohit" data-nogenre hidden>{GW["none"]}</p>'
-            f'<div class="morebox genrebox" data-genres hidden><h2>{GW["btn"]}</h2>{group("like")}{group("ban")}<p class="small">{GW["keep"]}</p>'
+    return (f'<div class="morebox genrebox" data-genres hidden><h2>{GW["btn"]}</h2>{group("like")}{group("ban")}<p class="small">{GW["keep"]}</p>'
             f'<p class="panelfoot"><button type="button" class="reset" data-gclear>{GW["clear"]}</button><button type="button" class="done" data-gdone>{GW["done"]}</button></p></div>')
 
 
@@ -743,7 +749,9 @@ def hub_page(h, hubs, today, origin):
               {"@type": "ListItem", "position": 3 if up else 2, "name": h["h1"], "item": url}]}]
     names = ", ".join(by_id[i]["title"] for i in sorted(titles, key=lambda i: (-by_id[i]["rank"], i))[:3])   # the best known
     desc = f'{h["h1"]}{"" if h.get("cc") else " in the US"}: {names} and more. {len(titles)} titles with theater, streaming and premiere dates.'
-    return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, by_id[titles[0]]["poster"], ld=ld, name=h["short"], back=h.get("parent") or "/browse")
+    # a share card is wide: the best trending title with a wide picture, never a poster (cut at the neck)
+    share = next((x["backdrop"] for x in sorted(by_id.values(), key=lambda x: (-(score(x) or -1), x["id"])) if x.get("backdrop")), "")
+    return page(seo_title(h["h1"]), fit(desc, 158), h["path"], body, origin, share, ld=ld, name=h["short"], back=h.get("parent") or "/browse")
 
 
 # How a season comes out (TVmaze episode lists, tools/fetch.py season_facts). Words: the PIY writer, request #74.
@@ -961,7 +969,7 @@ def title_page(t, items, origin, hubs=()):
     forms = [f"{sname} {phrase}: {us}{net}", f"{sname} {phrase}: {us}", f"{sname} {short}: {us}", f"{t['title']} {short}: {us}",
              f"{sname} {short}", f"{t['title']} {short}"]
     return page(seo_title(*forms), desc, t["path"], body, origin,
-                t.get("backdrop") or t["poster"], ld=[work, crumbs], index=not thin(t), name=t["title"], back=path[0][1], cls="p-title")   # a share card is wide: the wide picture first
+                t.get("backdrop") or t["poster"], ld=[work, crumbs], index=not thin(t), name=t["title"], back=path[0][1], cls="p-title", tall=not t.get("backdrop") and bool(t["poster"]))   # a share card is wide: the wide picture first
 
 
 # My link (app.js: data-mylink, data-take): words from the PIY writer (#85).
@@ -1015,63 +1023,71 @@ MYLINK = {"link_p": "Or share your list with a link to your other stuff. My link
           "bad": "This link is broken. Make a new one on your other device."}
 
 
-def my(origin):
-    """(/my, /account): the list; and the sign-in, the calendar link, the copy of the list."""
+def my(origin, items):
+    """(/my, /account): the list; and the Settings: account, genres, how pages open, the copy of the list, privacy."""
     w = {k: e(v) for k, v in MYLINK.items()}
     take = (f'<section class="keep take" data-take data-taken="{w["taken"]}" data-bad="{w["bad"]}" hidden><h2>{w["take_h2"]}</h2><p data-taketext="{w["take_p"]}"></p>'
             f'<p class="btns"><button type="button" class="go" data-takeyes>{w["take_yes"]}</button><button type="button" data-takeno>{w["take_no"]}</button></p>'
             f'<p class="msg" role="status" data-takemsg></p></section>')
-    link = (f'<p>{w["link_p"]}</p><p class="btns"><button type="button" data-mylink data-copied="{w["copied"]}" data-shared="{w["shared"]}">'
-            f'{w["link_btn"]}</button></p><p class="small">{w["link_note"]}</p>')
     a, t = {k: e(v) for k, v in ACCT.items()}, {k: e(v) for k, v in MYTABS.items()}
     tabs = "".join(f'<button type="button" data-mytab="{k}" aria-pressed="{str(k == "list").lower()}">{t[k]} <small data-tabn="{k}"></small></button>'
                    for k in ("list", "seen", "dropped", "liked"))
-    acct = f"""<section class="keep acct" id="account">
+    acct = f"""<section class="setg acct" id="account"><h2>{SET["g_acct"]}</h2><div class="setbox pad">
   <p class="msg" role="status" data-acctmsg data-welcome="{a['welcome']}" data-old="{a['old']}" data-deleted="{a['deleted']}"></p>
   <div class="take" data-confirm hidden><p>{a['confirm']} <b data-cemail></b>?</p>
   <p class="btns"><button type="button" class="go" data-confirmyes>{a['confirmbtn']}</button></p><p class="small">{a['confirmnote']}</p></div>
-  <div data-out><h2>{a['h2']}</h2><p>{a['p']}</p>
+  <div data-out><h3>{a['h2']}</h3><p>{a['p']}</p>
   <form class="mailform" data-signin><input type="email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="Your email address">
     <label class="tick"><input type="checkbox" name="news"> {a['news']}</label>
     <button type="submit" class="go">{a['btn']}</button></form>
   <p class="msg" role="status" data-signmsg data-sent="{a['sent']}"></p></div>
-  <div data-in hidden><h2>{a['h2']}</h2><p>{a['in']} <b data-email></b>.</p>
+  <div data-in hidden><p>{a['in']} <b data-email></b></p>
   <p><label class="tick"><input type="checkbox" data-newsme> {a['newsme']}</label></p>
   <p class="btns"><button type="button" data-mydata>{a['data']}</button><button type="button" data-signout>{a['out']}</button><button type="button" data-delete data-q="{a['delq']}">{a['del']}</button></p></div>
-</section>"""
+</div></section>"""
+    views = "".join(f'<button type="button" data-myview="{k}" aria-pressed="{str(k == "cal").lower()}" aria-label="{n}" title="{n}">{ICON[i]}</button>'
+                    for k, n, i in (("cal", "Calendar", "cal"), ("month", UI["month"], "browse"), ("list", "List", "rows")))
     said = f'data-welcome="{a["welcome"]}" data-old="{a["old"]}" data-deleted="{a["deleted"]}"'
     body = take + f"""<h1 class="sr">My list</h1><p class="msg" role="status" data-acctmsg {said}></p>""" + """
-<div class="seg mytabs" role="group" aria-label="Show">""" + tabs + """</div>
-<div data-listpart><div class="seg myview" role="group" aria-label="View"><button type="button" data-myview="cal" aria-pressed="true">Calendar</button><button type="button" data-myview="month" aria-pressed="false">""" + UI["month"] + """</button><button type="button" data-myview="list" aria-pressed="false">List</button></div>
+<div class="myrow"><div class="seg mytabs" role="group" aria-label="Show">""" + tabs + """</div>
+<div class="seg myview" role="group" aria-label="View">""" + views + """</div></div>
+<div data-listpart>
 <div class="week" data-week hidden></div>
 <div class="mycal rows" id="mycal" data-none=\"""" + e(UI["nomonth"]) + """\"></div><div id="mymonth" hidden></div>
 <ul class="list rows" id="mine" hidden></ul>
 <p class="empty" hidden>Your list is empty. Tap the star on a title in the <a href="/radar">calendar</a> to add it.<br><a href="/account" data-signinlink>""" + UI["signin"] + """</a></p></div>
 <ul class="list rows" id="marked" hidden data-remove=\"""" + t["remove"] + """\"></ul>
 <p class="markedempty" hidden>""" + t["none"] + """</p>"""
-    account = f"""<h1 class="h1 solo">{UI["account"]}</h1>""" + acct + """
-<section class="keep subcal">
-  <h2>Your list in your calendar</h2>
-  <p>Add your list to Google Calendar, Apple Calendar or Outlook. Every date of every title on your list shows up there, and the calendar keeps
-    itself up to date: a new star or a changed date arrives on its own.</p>
-  <p class="btns"><button type="button" data-calget>Get the calendar link</button></p>
-  <div class="callinks" data-callinks hidden>
-    <p class="btns"><a data-calgoogle target="_blank" rel="noopener">Add to Google Calendar</a><a data-calwebcal>Add to Apple Calendar or Outlook</a>
-      <button type="button" data-calcopy>Copy the link</button></p>
-    <p class="small">Anyone with this link can see your list, not change it.</p>
-  </div>
-</section>
-<section class="keep">
-  <h2>Keep your list</h2>
-  <p>Not signed in? Then your list lives only in this browser. Save it as a file: then you do not lose it, and you can move it to another device.</p>
-  <p class="btns"><button type="button" data-export>Save my list</button>
-    <label class="filebtn">Load a list<input type="file" accept="application/json,.json" data-import hidden></label></p>
-  """ + link + """
-  <p class="msg" role="status" data-msg></p>
-  <p>Want alerts or something else? <button type="button" class="reqbtn" data-request>Request a feature</button></p>
-</section>"""
+    row = lambda name, ctl, hint="", cls="": f'<div class="setrow{cls}"><div><b>{name}</b>{f"<small>{hint}</small>" if hint else ""}</div><div class="ctl">{ctl}</div></div>'
+    group = lambda name, rows, hint="": f'<section class="setg"><h2>{name}</h2>{f"<p class=small>{hint}</p>" if hint else ""}<div class="setbox">{"".join(rows)}</div></section>'
+    pick = lambda key, name, opts: (f'<div class="seg" role="group" aria-label="{name}">' + "".join(
+        f'<button type="button" data-set="{key}" data-v="{v}" aria-pressed="false"{" class=wide" if v == "month" else ""}>{n}</button>' for v, n in opts) + "</div>")
+    link = lambda key, val: (f'<button type="button" class="setrow go2" data-opengenres="{key}"><span><b>{GW[key]}</b></span>'
+                             f'<span class="ctl"><span data-gval="{key}" data-zero="{val}">{val}</span><i aria-hidden="true">&rsaquo;</i></span></button>')
+    country = (f'<select data-setcountry aria-label="{SET["country"]}"><option value="">{SET["auto"]}</option>'
+               + "".join(f'<option value="{cc}">{e(n)}</option>' for cc, n in [(US[1], US[2])] + [(c[1], c[2]) for c in COUNTRIES]) + "</select>")
+    account = (f'<div class="settings"><h1 class="h1 solo">{SET["title"]}</h1>' + acct
+        + group(SET["g_gen"], [link("like", SET["all"]), link("ban", SET["none"])], GW["keep"]) + genre_box(items)
+        + group(SET["g_view"], [
+            row(UI["browse"], pick("sic-view", UI["browse"], (("grid", SET["posters"]), ("list", SET["rows"])))),
+            row(UI["cal"], pick("sic-calview", UI["cal"], (("week", UI["week"]), ("month", UI["month"]))), cls=" wideonly"),
+            row(UI["my"], pick("sic-myview", UI["my"], (("cal", "Calendar"), ("month", UI["month"]), ("list", "List")))),
+            row(SET["country"], country, SET["country_hint"])], SET["view_hint"])
+        + group(SET["g_list"], [
+            row(SET["r_cal"], '<button type="button" data-calget>Get the calendar link</button>',
+                "Every date of every title on your list, in Google Calendar, Apple Calendar or Outlook. It keeps itself up to date.")
+            + """<div class="callinks pad" data-callinks hidden><p class="btns"><a data-calgoogle target="_blank" rel="noopener">Add to Google Calendar</a><a data-calwebcal>Add to Apple Calendar or Outlook</a>
+      <button type="button" data-calcopy>Copy the link</button></p><p class="small">Anyone with this link can see your list, not change it.</p></div>""",
+            row(SET["r_file"], '<button type="button" data-export>Save my list</button><label class="filebtn">Load a list<input type="file" accept="application/json,.json" data-import hidden></label>',
+                "Not signed in? Then your list lives only in this browser. Save it as a file: then you do not lose it, and you can move it to another device."),
+            row(SET["r_link"], f'<button type="button" data-mylink data-copied="{w["copied"]}" data-shared="{w["shared"]}">{w["link_btn"]}</button>', w["link_note"])])
+        + '<p class="msg" role="status" data-msg></p>'
+        + group(SET["g_priv"], [
+            f'<div data-consent-row hidden>{row(SET["r_cookie"], f"""<button type="button" data-consent hidden>{SET["change"]}</button>""")}</div>',
+            f'<a class="setrow go2" href="/about#privacy"><span><b>{SET["r_what"]}</b></span><span class="ctl"><i aria-hidden="true">&rsaquo;</i></span></a>'])
+        + "</div>")
     return (page(f"My list | {NAME}", "Your series and films: on your list, seen, dropped and liked.", "/my", body, origin, index=False, name=UI["my"], cls="p-my"),
-            page(f"Account | {NAME}", UI["account_desc"], "/account", account, origin, index=False, name=UI["account"], back="/my"))
+            page(f"{SET["title"]} | {NAME}", SET["desc"], "/account", account, origin, index=False, name=SET["title"], back="/my"))
 
 
 def newsletter(origin):
@@ -1140,7 +1156,7 @@ def main():
     write(f"{a.out}/_redirects", "/search / 301\n/overview / 301\n")   # the old search view, and Home's address before 2026-12-22 (app.js sends an old filter link on / to /browse)
     for h in hubs:
         write(f"{a.out}{h['path']}.html", hub_page(h, hubs, today, a.origin))
-    for n, text in zip(("my", "account"), my(a.origin)): write(f"{a.out}/{n}.html", text)
+    for n, text in zip(("my", "account"), my(a.origin, cal)): write(f"{a.out}/{n}.html", text)
     write(f"{a.out}/newsletter.html", newsletter(a.origin))
     now = {t["id"] for t in items}
     old = [t for i, t in sorted(json.load(open(a.archive)).items()) if i not in now] if a.archive else []

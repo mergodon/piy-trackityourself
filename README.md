@@ -52,16 +52,16 @@ Four tabs (a phone: at the bottom; a laptop: in the bar). A title page keeps the
 - **Browse**, `/browse`: every title of the last week and the next four months. Order: Top (one list, the
   best trending first; the default), Trend (the date groups, the best trending first inside each) or Date. Filters: kind, my
   list, release, service, genre; posters or rows. Topic pages have the same filters. Without a script: the same titles by date.
-- **My list**, `/my`; **Account**, `/account`: the sign-in, the calendar link, the copy of the list, My link.
+- **My list**, `/my`; **Settings**, `/account` (the gear): the sign-in, the genres, how pages open, the calendar link, the copy of the list, privacy. The browser also keeps the last view of each page, the filters per page, the open tab of My list and the country (head of `site/app.js`).
 - The search popup (the bar's search button, or "/"): every title, as you type, a typo or two forgiven (each word: its
   start, inside a word, or 1 edit, 2 for long words). `/?q=` opens it; the old `/search` and `/overview` are a 301 to `/`; an old filter link on `/` goes to `/browse` (app.js).
 
 **Your genres** (mate, 2026-12-22): the visitor chooses the genres Home shows (none = all) and bans genres. A banned title is hidden on
-every page and in the search, but not on My list, its own page or its genre's page. Kept in this browser only (`sic-genres`), not in the
+every page and in the search, but not on My list, its own page or its genre's page. Set on Home or in the Settings; kept in this browser only (`sic-genres`), not in the
 account. The rule is `build.py` GENRE_JS (CSS, before the first paint); Home refills its rows from `/data/home.json`.
 
 A title page has one score row (Trend out of 100, the TMDB or TVmaze score out of 10) and an action bar (`build.py actions`).
-The filter panel (on a phone) and "More" slide up in Ionic's `ion-modal`: `site/ionic.js`, made by `tools/ionic.mjs`, loaded at
+The filter panel, "Your genres" and "More" slide up in Ionic's `ion-modal`: `site/ionic.js`, made by `tools/ionic.mjs`, loaded at
 the first tap only. Nothing else uses Ionic: the pages, the tabs and the dialogs are our own HTML and CSS.
 
 The filters live in the address (`/browse?kind=movie&rel=cinema,digital&svc=netflix,hulu&gen=drama&sort=trend`): OR inside

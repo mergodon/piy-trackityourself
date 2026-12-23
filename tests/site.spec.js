@@ -5,8 +5,8 @@ const { test, expect } = require("@playwright/test");
 const noOverflow = async (page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
-// The filter panel: a phone opens it as a sheet (Ionic), a laptop in the page; "Show" closes it.
-const openPanel = async (page) => { await page.click(".filterbtn"); await expect(page.locator("#panel [data-done], #panel [data-view]").first()).toBeVisible(); };
+// The filter panel: over the page on every screen (Ionic's sheet); "Show" closes it.
+const openPanel = async (page) => { await page.click(".tools .filterbtn"); await expect(page.locator("ion-modal #panel [data-done]")).toBeVisible(); };
 const closePanel = async (page) => { await page.click("#panel [data-done]"); await expect(page.locator("#panel")).toBeHidden(); await expect(page.locator("ion-modal")).toHaveCount(0); };
 
 test("overview: rows of posters with a trend rating, promotion, credits", async ({ page }) => {
@@ -217,7 +217,7 @@ test("my list: My link carries the list and the choices to another browser, afte
   await pa.evaluate(() => localStorage.setItem("sic-country", '"IE"'));
   await pa.goto("/account");
   await pa.click("[data-mylink]");
-  await expect(pa.locator("section.keep:not(.take) [data-msg]")).toHaveText("Link copied. Open it on your other phone or computer.");
+  await expect(pa.locator("[data-msg]")).toHaveText("Link copied. Open it on your other phone or computer.");
   const url = await pa.evaluate(() => window.copied);
   expect(url).toMatch(/\/my#take=[\w-]+$/);
   await a.close();
@@ -314,7 +314,7 @@ test("title page: facts from Wikidata", async ({ page }) => {
 
 test("request a feature: the shared form opens with the three questions", async ({ page }) => {
   await page.goto("/account");
-  await page.locator("section.keep [data-request]").click();
+  await page.locator("footer [data-request]").click();
   const form = page.locator("dialog.piy-rep[open]");
   await expect(form).toBeVisible();
   await expect(form.locator("textarea")).toHaveValue(/Why do you need it\?[\s\S]*supporter/);
@@ -568,7 +568,7 @@ test("home header: the real still of tonight's #1 trend, linked to its page", as
 test("brand: our share picture where a page has no poster; the app's manifest and start screens", async ({ page, request }) => {
   await page.goto("/radar", { waitUntil: "domcontentloaded" });
   const og = await page.locator('meta[property="og:image"]').getAttribute("content");
-  expect(og).toMatch(/\/img\/og\.jpg$/);
+  expect(og).toMatch(/\/img\/og\.jpg\?v=\d+$/);
   expect((await request.get("/img/og.jpg")).status()).toBe(200);
   const m = await (await request.get(await page.locator('link[rel="manifest"]').getAttribute("href"))).json();
   expect(m.display).toBe("standalone");
@@ -895,4 +895,96 @@ test("genres: a broken or hostile value in the browser changes nothing", async (
     expect(await page.locator(".overview li.row").count()).toBeGreaterThan(30);
   }
   expect(errors).toEqual([]);
+});
+
+test("filters: always one row, however many are on; the last chips scroll sideways", async ({ page }) => {
+  await page.goto("/radar", { waitUntil: "load" });
+  const h = () => page.locator("main .tools").evaluate((x) => x.getBoundingClientRect().height);
+  const one = await h();
+  await page.goto("/radar?kind=tv,movie&rel=cinema,digital,series,season&svc=netflix,hulu,peacock&gen=drama,comedy,crime,horror", { waitUntil: "load" });
+  await expect(page.locator("[data-chips] button")).toHaveCount(9);
+  expect(Math.abs((await h()) - one)).toBeLessThanOrEqual(1);
+  const last = page.locator('.quick [data-m="mine"]');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await noOverflow(page);
+});
+
+test("calendar: nothing of the list shows between the week strip and the filters, on a zoomed screen too", async ({ browser, baseURL }, info) => {
+  test.skip(info.project.name !== "laptop", "sets its own screen");
+  const c = await browser.newContext({ baseURL, viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1.25, storageState: info.project.use.storageState }), page = await c.newPage(), q = await c.newPage();
+  await page.goto("/radar", { waitUntil: "load" });
+  await expect(page.locator(".week .wd button")).toHaveCount(7);
+  const y = await page.locator("main .tools").evaluate((x) => x.getBoundingClientRect().top);
+  for (let i = 0; i < 8; i++) {
+    await page.evaluate((n) => scrollBy(0, n % 2 ? 37.3 : 61.7), i);
+    const png = (await page.screenshot({ clip: { x: 190, y: Math.floor(y) - 3, width: 200, height: 6 } })).toString("base64");
+    const max = await q.evaluate(async (u) => { const im = new Image(); im.src = "data:image/png;base64," + u; await im.decode();
+      const cv = document.createElement("canvas"); cv.width = im.width; cv.height = im.height; const x = cv.getContext("2d"); x.drawImage(im, 0, 0);
+      return Math.max(...x.getImageData(0, 0, im.width, im.height).data.filter((_, k) => k % 4 !== 3)); }, png);
+    expect(max).toBeLessThanOrEqual(14);   // the page's own black (11, 11, 12)
+  }
+  await c.close();
+});
+
+test("settings: the gear opens them; genres, views and the country are set there and hold on the pages", async ({ page }, info) => {
+  await page.goto("/my", { waitUntil: "load" });
+  await page.click(".bar .gear");
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.locator("h1")).toHaveText("Settings");
+  await page.waitForLoadState("load");
+  await expect(page.locator('[data-gval="like"]')).toHaveText("All genres");
+  await expect(page.locator('[data-gval="ban"]')).toHaveText("None");
+  await page.click('[data-opengenres="ban"]');
+  await expect(page.locator('[data-gh="ban"]')).toBeInViewport();
+  await page.locator('[data-g="ban"][data-v="horror"]').click();
+  await page.locator('[data-g="ban"][data-v="crime"]').click();
+  await page.click("[data-gdone]");
+  await expect(page.locator('[data-gval="ban"]')).toHaveText("Horror, Crime");
+  await page.click('[data-set="sic-view"][data-v="list"]');
+  await page.click('[data-set="sic-myview"][data-v="list"]');
+  await page.selectOption("[data-setcountry]", "AU");
+  if (info.project.name === "laptop") await page.click('[data-set="sic-calview"][data-v="month"]'); else await expect(page.locator('[data-set="sic-calview"]').first()).toBeHidden();
+  await noOverflow(page);
+  await page.reload({ waitUntil: "load" });
+  await expect(page.locator("[data-setcountry]")).toHaveValue("AU");
+  await expect(page.locator('[data-set="sic-view"][data-v="list"]')).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/browse", { waitUntil: "load" });
+  await expect(page.locator(".cal")).not.toHaveClass(/grid/);
+  await page.goto("/my", { waitUntil: "load" });
+  await expect(page.locator('[data-myview="list"]')).toHaveAttribute("aria-pressed", "true");
+  if (info.project.name === "laptop") { await page.goto("/radar", { waitUntil: "load" }); await expect(page.locator(".monthview .d.today")).toHaveCount(1); }
+  await page.goto("/movie/avengers-doomsday", { waitUntil: "load" });
+  await expect(page.locator('#where details.cty[data-cc="AU"]')).toHaveAttribute("open", "");
+});
+
+test("my list: the open tab is there again at the next visit; tabs and view stand in one row", async ({ page }) => {
+  await page.goto("/my", { waitUntil: "load" });
+  const [a, b] = await Promise.all([".mytabs", ".myview"].map((x) => page.locator(x).evaluate((el) => el.getBoundingClientRect())));
+  expect(Math.abs(a.top - b.top)).toBeLessThan(8);
+  await page.click('[data-mytab="seen"]');
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/my", { waitUntil: "load" });
+  await expect(page.locator('[data-mytab="seen"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-listpart]")).toBeHidden();
+  await page.click('[data-mytab="list"]');
+  await expect(page.locator("[data-listpart]")).toBeVisible();
+  await noOverflow(page);
+});
+
+test("share pictures: a wide one on a topic page, a small card where a title has only a poster", async ({ request }) => {
+  const og = async (u) => { const h = await (await request.get(u)).text(); return [/og:image" content="([^"]+)/.exec(h)[1], /twitter:card" content="([^"]+)/.exec(h)[1]]; };
+  for (const u of ["/streaming/netflix", "/genre/drama", "/this-week"]) { const [img, card] = await og(u); expect(img).not.toMatch(/portrait|\/w342\/|\/w500\//); expect(card).toBe("summary_large_image"); }
+  const [home] = await og("/"); expect(home).toMatch(/\/img\/og\.jpg\?v=2$/);
+});
+
+test("calendar: the days keep their right names when the last build is a day old", async ({ page, request }) => {
+  const built = (await (await request.get("/data/list.json")).json()).generated.slice(0, 10), next = new Date(Date.parse(built) + 864e5).toISOString().slice(0, 10);
+  await page.clock.setFixedTime(new Date(next + "T10:00:00Z"));
+  await page.goto("/radar", { waitUntil: "load" });
+  const old = page.locator(`.radar [data-day="${built}"] h2`), now = page.locator(`.radar [data-day="${next}"] h2`);
+  if (await old.count()) await expect(old).toHaveText(/^Yesterday /);
+  if (await now.count()) { await expect(now).toHaveText(/^Today /); await expect(page.locator(".radar .now")).toHaveAttribute("data-day", next); }
+  await expect(page.locator(".radar .now")).toHaveCount(1);
+  await expect(page.locator(`.week [aria-current]`)).toHaveAttribute("data-to", await page.locator(".radar .now").getAttribute("data-day"));
 });

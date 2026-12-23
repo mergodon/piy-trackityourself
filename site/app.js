@@ -2,7 +2,7 @@
 // cookie, only after a sign-in: tiy, the session (HttpOnly: this script never sees it).
 // localStorage: sic-watch (the ids on the list: status want or watching), sic-marks ({id: watching|seen|dropped}), sic-likes
 // (the hearts), sic-account (the signed-in email: then the server's list is the truth, read at each page view), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-genres (the genres Home shows, and the ones shown nowhere), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-mytab (My list: the open tab), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-genres (the genres Home shows, and the ones shown nowhere), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
 // sessionStorage: tiy-tab (the tab a title page was opened from: it stays lit there).
 // The Worker API (worker/index.js, worker/account.js): POST /api/mark, GET /api/watch?ids=, POST /api/hit, /api/me, /api/signin, /api/news.
 (() => {
@@ -140,8 +140,7 @@
   const navs = [...document.querySelectorAll("[data-nav]")];
   const tab = { get: () => { try { return sessionStorage.getItem("tiy-tab"); } catch { return null; } }, set: (v) => { try { sessionStorage.setItem("tiy-tab", v); } catch { /* private mode */ } } };
   const isTitle = !!document.querySelector("article.title[data-id]");
-  const at = navs.some((a) => a.dataset.nav === here) ? here : here === "/account" ? "/my"
-    : !document.querySelector(".crumbs") ? null : isTitle ? (navs.some((a) => a.dataset.nav === tab.get()) ? tab.get() : "/browse") : "/browse";
+  const at = navs.some((a) => a.dataset.nav === here) ? here : !document.querySelector(".crumbs") ? null : isTitle ? (navs.some((a) => a.dataset.nav === tab.get()) ? tab.get() : "/browse") : "/browse";
   if (at && !isTitle) tab.set(at);
   navs.find((a) => a.dataset.nav === at)?.setAttribute("aria-current", at === here ? "page" : "true");
   // The back arrow (a phone): the page you came from, where you left it; from outside the site: the page above this one.
@@ -160,7 +159,7 @@
   }));
 
   // The Filter button opens the filters; "Show", a jump or Escape closes them.
-  const fb = document.querySelector(".filterbtn"), panel = document.getElementById("panel");
+  const fb = document.querySelector(".tools .filterbtn"), panel = document.getElementById("panel");
   // home: where "Show" and a filter that empties the view go. Browse: the top. The Calendar sets its own below: Today.
   let home = () => scrollTo(0, 0);
   // A panel that slides up: Ionic's ion-modal (site/ionic.js, tools/ionic.mjs), loaded at the first tap. The node moves into
@@ -200,29 +199,11 @@
     }
   };
 
-  // The open panel. A phone: a sheet. A wider screen: in the page, between the sticky tools and the bottom of the screen,
-  // so its foot with "Show" is always in view; the rest of the panel scrolls inside it.
-  const phone = () => matchMedia("(max-width:700px)").matches;
-  const fitPanel = () => {
-    if (!panel || panel.hidden || panel.closest(".sheetin")) return;
-    const tools = panel.closest(".tools");   // sticky: where its top stops, not where it is now (a scroll can be under way)
-    const top = parseFloat(getComputedStyle(tools).top) || 0;
-    panel.style.maxHeight = `${Math.max(160, innerHeight - top - panel.offsetTop - 8)}px`;
-  };
-  const open = (o) => {
-    if (!fb || !panel) return;
-    if (panel.closest(".sheetin")) { if (!o) closeSheet?.(); return; }
-    fb.setAttribute("aria-expanded", String(o));
-    if (o && phone()) { panel.style.maxHeight = ""; sheet(panel, "Filter", () => { fb.setAttribute("aria-expanded", "false"); fb.focus({ preventScroll: true }); }); return; }
-    panel.hidden = !o;
-    dispatchEvent(new Event("resize"));   // the tools changed height
-  };
-  addEventListener("resize", fitPanel);
+  // The filter panel: over the page on every screen (it was in the sticky row on a laptop: the list showed at its edges).
   if (fb && panel) {
-    fb.addEventListener("click", () => open(panel.hidden));
-    panel.querySelectorAll("a[href^='#']").forEach((a) => a.addEventListener("click", () => open(false)));
-    panel.querySelector("[data-done]")?.addEventListener("click", () => { open(false); home(); });
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !panel.hidden && !panel.closest(".sheetin")) { open(false); fb.focus(); } });
+    fb.addEventListener("click", () => { fb.setAttribute("aria-expanded", "true"); sheet(panel, "Filter", () => { fb.setAttribute("aria-expanded", "false"); fb.focus({ preventScroll: true }); }); });
+    panel.querySelectorAll("a[href^='#']").forEach((a) => a.addEventListener("click", () => closeSheet?.()));
+    panel.querySelector("[data-done]")?.addEventListener("click", () => { closeSheet?.(); home(); });
   }
 
   // A title's "More" panel: every status, the dates as a calendar file, Share.
@@ -307,7 +288,7 @@
       cur = c || secs()[0]?.dataset.day || today; draw();
     };
     addEventListener("scroll", () => { tick ||= requestAnimationFrame(follow); }, { passive: true });
-    const size = () => document.documentElement.style.setProperty("--wk", `${host.offsetHeight}px`);
+    const size = () => document.documentElement.style.setProperty("--wk", `${Math.floor(host.getBoundingClientRect().height)}px`);
     new ResizeObserver(size).observe(host);
     draw(); size();
     return { to, draw: () => { drawn = ""; draw(); size(); } };
@@ -463,6 +444,17 @@
     requestAnimationFrame(() => { html.style.overflowAnchor = ""; });
   };
   // The Calendar opens at Today (unless the address names a day); the Today button comes back when Today is out of view.
+  // The page is built once a night: after midnight its "Today" is yesterday. The browser names the days again.
+  const built = document.querySelector(".radar .now");
+  if (built && built.dataset.day !== today) {
+    document.querySelectorAll(".radar [data-day]").forEach((x) => {
+      const d = x.dataset.day, h = x.querySelector("h2");
+      x.classList.toggle("was", d < today); x.classList.toggle("now", d === today);
+      h.firstChild.textContent = `${{ [today]: "Today", [addDays(today, 1)]: "Tomorrow", [addDays(today, -1)]: "Yesterday" }[d] || say(d, { weekday: "long" })} `;
+    });
+    if (!document.querySelector(".radar .now")) ([...document.querySelectorAll(".radar [data-day]")].find((x) => x.dataset.day > today) || built).classList.add("now");   // nothing today: the next day with a title
+    if (built.querySelector(".nothing")) built.remove();
+  }
   const now = document.querySelector(".radar .now"), toToday = document.querySelector(".totoday");
   if (now) {
     const strip = weekStrip(document.querySelector("[data-week]"), cal), grid = document.querySelector("[data-monthview]");
@@ -569,9 +561,11 @@
     let all = null;
     const draw = async () => {
       const n = genres.like.length + genres.ban.length;
-      document.querySelector("[data-gn]").textContent = n || "";
+      const gn = document.querySelector("[data-gn]"); if (gn) gn.textContent = n || "";
+      document.querySelectorAll("[data-gval]").forEach((el) => {   // Settings: the choice in words
+        el.textContent = genres[el.dataset.gval].map((v) => gbox.querySelector(`[data-g="like"][data-v="${v}"]`)?.textContent).filter(Boolean).join(", ") || el.dataset.zero; });
       gbox.querySelectorAll("[data-g]").forEach((b) => b.setAttribute("aria-pressed", String(genres[b.dataset.g].includes(b.dataset.v))));
-      if (!n && !all) return;
+      if (!tops || (!n && !all)) return;   // Settings has no rows to fill
       try { all ||= await fetch("/data/home.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }); } catch { all = null; }   // offline: the page's own posters, hidden by the same rule
       const gen = (h) => /data-gen="([^"]*)"/.exec(h)[1], ok = (h) => !banned(gen(h)), wanted = (h) => ok(h) && (!genres.like.length || gen(h).split(" ").some((x) => genres.like.includes(x)));
       if (all) {
@@ -588,7 +582,10 @@
       countdown(document.querySelector("main")); paint(); startTops();
     };
     const save = () => { ls.set("sic-genres", genres); genres = window.tiyGenres(); draw(); };
-    document.querySelector("[data-opengenres]").addEventListener("click", () => sheet(gbox, gbox.querySelector("h2").textContent));
+    document.querySelectorAll("[data-opengenres]").forEach((b) => b.addEventListener("click", async () => {
+      await sheet(gbox, gbox.querySelector("h2").textContent, () => b.focus({ preventScroll: true }));
+      if (b.dataset.opengenres === "ban") gbox.querySelector('[data-gh="ban"]').scrollIntoView({ block: "start" });
+    }));
     gbox.addEventListener("click", (ev) => {
       const b = ev.target.closest("[data-g]");
       if (ev.target.closest("[data-gdone]")) { closeSheet?.(); return; }
@@ -601,6 +598,15 @@
     });
     draw();
   }
+
+  // Settings (/account): how pages open. The same keys the pages themselves write when a visitor changes a view.
+  const setBtns = document.querySelectorAll("[data-set]"), unset = { "sic-view": "grid", "sic-calview": "week", "sic-myview": "cal" };
+  const drawSet = () => setBtns.forEach((b) => b.setAttribute("aria-pressed", String(ls.get(b.dataset.set, unset[b.dataset.set]) === b.dataset.v)));
+  setBtns.forEach((b) => b.addEventListener("click", () => { ls.set(b.dataset.set, b.dataset.v); drawSet(); }));
+  if (setBtns.length) { drawSet(); addEventListener("pageshow", drawSet); }
+  const setCc = document.querySelector("[data-setcountry]");
+  if (setCc) { setCc.value = CCS.includes(saved) ? saved : ""; setCc.addEventListener("change", () => ls.set("sic-country", setCc.value)); }
+  const cr = document.querySelector("[data-consent-row]"); if (cr) cr.hidden = window.tiyConsent?.state === "off";
 
   // The search popup: every title (the Calendar's too), found as you type, a typo or two forgiven.
   // Each word of the query must fit a word of the title: its start, inside it, or within 1 edit (2 for long words).
@@ -769,9 +775,9 @@
       none.hidden = ids.length > 0;
     };
     const showTab = (k) => {
-      tab = k;
+      tab = k; ls.set("sic-mytab", k);
       document.querySelectorAll("[data-mytab]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mytab === k)));
-      document.querySelector("[data-listpart]").hidden = k !== "list";
+      document.querySelector("[data-listpart]").hidden = k !== "list"; document.querySelector(".myview").hidden = k !== "list";
       marked.hidden = k === "list"; none.hidden = true;
       drawMarked();
     };
@@ -782,7 +788,9 @@
       tab === "liked" ? setMark(id, status(id), false) : setMark(id, "");
       drawMarked();
     });
-    synced.then(counts);
+    const lastTab = ls.get("sic-mytab", "list");
+    if (["seen", "dropped", "liked"].includes(lastTab)) showTab(lastTab);   // the tab open last time
+    synced.then(drawMarked);
     addEventListener("click", () => setTimeout(counts));   // a star in the list changes the count
   }
 
