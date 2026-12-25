@@ -1024,7 +1024,7 @@ test("our own browser: once the service says so, its page views are not sent aga
   expect(hits).toBe(1);
 });
 
-// Every series TVmaze knows (tools/catalogue.py, worker/catalogue.js). Breaking Bad (169) ended long ago; it has no page of its own.
+// The series people know (TVmaze) (tools/catalogue.py, worker/catalogue.js). Breaking Bad (169) ended long ago; it has no page of its own.
 const OLD = "tv-169";
 test("search: a series that is not in our calendar is found, with a typo too, and has a page", async ({ page, request }) => {
   const all = await (await request.get("/data/all.json")).json();
@@ -1060,6 +1060,33 @@ test("a series that is not in our calendar: on My list, seen, and back after a r
   await expect(page.locator("#marked .row")).toContainText("Breaking Bad");
 });
 
+// Every film with 100 votes on TMDB. The Matrix (603) is far too old for the calendar.
+test("search: an older film is found, has a page, and can be on My list and seen", async ({ page, request }) => {
+  expect((await (await request.get("/data/all.json")).json())["movie-603"]).toBeUndefined();   // else this test proves nothing
+  await page.goto("/radar");
+  await page.click("[data-find]");
+  const dlg = page.locator("dialog.finder"), input = dlg.locator("input"), first = dlg.locator(".hits li a").first();
+  for (const q of ["the matrix", "the matrx"]) { await input.fill(q); await expect(first).toHaveAttribute("href", "/film/603"); }
+  await expect(first.locator("small")).toHaveText("1999 · Film");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/film\/603$/);
+  await expect(page.locator("h1").last()).toHaveText("The Matrix");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+  await expect(page.locator("article .facts")).toContainText("English");
+  await expect(page.locator('main a[href="https://www.themoviedb.org/movie/603"]')).toBeVisible();
+  await expect(page.locator("[data-episodes], .actbar [data-st=watching]")).toHaveCount(0);
+  expect(await page.content()).not.toContain("{{");
+  await noOverflow(page);
+  await page.locator(".actbar [data-watch]").click();
+  await page.goto("/my");
+  await expect(page.locator("#mycal .nodate .row")).toContainText("The Matrix");
+  await page.goto("/film/603");
+  await page.locator(".actbar [data-st=seen]").click();
+  await page.goto("/my");
+  await page.locator("[data-mytab=seen]").click();
+  await expect(page.locator('#marked .row a[href="/film/603"]')).toContainText("The Matrix");
+});
+
 test("the catalogue: bad input, a series with its own page, and one that does not exist", async ({ request }) => {
   const get = (u) => request.get(u, { maxRedirects: 0 });
   expect((await get("/show/999999999")).status()).toBe(404);
@@ -1069,6 +1096,9 @@ test("the catalogue: bad input, a series with its own page, and one that does no
   const r = await get(`/show/${tv.id.slice(3)}`);
   expect([r.status(), r.headers().location]).toEqual([302, tv.path]);
   for (const q of ["", "a", "%22", "%25%27%20OR%201", "x".repeat(5000).slice(0, 900)]) expect((await get(`/api/find?q=${q}`)).status()).toBe(200);
-  const { items } = await (await get("/api/shows?ids=tv-169,movie-1,x")).json();
-  expect(items.map((t) => t.title)).toEqual(["Breaking Bad"]);
+  for (const u of ["/film", "/film/999999999", "/film/603x"]) expect((await get(u)).status()).toBe(404);
+  const film = list.items.find((t) => t.kind === "movie"), f = await get(`/film/${film.id.slice(6)}`);
+  expect([f.status(), f.headers().location]).toEqual([302, film.path]);
+  const { items } = await (await get("/api/shows?ids=tv-169,movie-603,movie-999999999,x")).json();
+  expect(items.map((t) => t.title).sort()).toEqual(["Breaking Bad", "The Matrix"]);
 });

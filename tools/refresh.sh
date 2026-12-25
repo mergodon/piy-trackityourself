@@ -4,7 +4,7 @@
 #   2 check     tools/check.py against the snapshot before it
 #   3 signals   tools/signals.py --serpapi weekly (2 SerpApi credits a day, news and TikTok once a week)
 #   4 build     tools/media.mjs (the new share cards, to R2), then tools/build.py -> dist/, for https://trackityourself.com (the dev server serves it too: http://192.168.172.11:11013/)
-#   4b catalogue  tools/catalogue.py: every series TVmaze knows -> its own D1 (the search, /show/<number>); a bad night keeps yesterday's
+#   4b catalogue  tools/catalogue.py: the series people know (TVmaze), every film with 100 votes -> its own D1 (the search, /show/<number>, /film/<number>); a bad night keeps yesterday's
 #   5 test      Playwright on the dev server, laptop + iPhone + Android (the server restarts first: a rebuilt dist/ 404s until then)
 #   6 deploy    wrangler deploy: the live site
 #   7 live      the live site serves today's data, its pages and the API (a fault fails the run: ciu alerts)

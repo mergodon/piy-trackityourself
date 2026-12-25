@@ -896,10 +896,11 @@ def game(origin):
         '<script src="/app.js" defer></script>', '<script src="/app.js" defer></script>\n<script src="/game.js" defer></script>')
 
 
-def show_shell(origin):
-    """The page of a series that is not in the calendar: worker/catalogue.js fills in every {{name}} (/show/<number>)."""
-    t = {"id": "tv-{{id}}", "kind": "tv", "title": "{{title}}", "events": []}
-    credit = (f'<p class="small">{e(SHOW["credit"])} <a href="{{{{url}}}}" rel="noopener">TVmaze</a>'
+def show_shell(origin, kind):
+    """The page of a title that is not in the calendar: worker/catalogue.js fills in every {{name}} (/show/<number>, /film/<number>)."""
+    tv, path = kind == "tv", "/show" if kind == "tv" else "/film"
+    t = {"id": kind + "-{{id}}", "kind": kind, "title": "{{title}}", "events": []}
+    credit = f'<p class="small">{e(SHOW["filmcredit"])} <a href="{{{{url}}}}" rel="noopener">TMDB</a>.</p>' if not tv else (f'<p class="small">{e(SHOW["credit"])} <a href="{{{{url}}}}" rel="noopener">TVmaze</a>'
               ' (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license">CC BY-SA</a>).</p>')
     stars = f'<div class="mystars" data-stars="{t["id"]}" role="group" aria-label="{TRK["stars"]}"><span>{TRK["stars"]}</span><span class="st5">{st5()}</span></div>'
     body = f"""<article class="title" data-id="{t['id']}">
@@ -908,7 +909,7 @@ def show_shell(origin):
     <p class="kind">{kind_word(t)}</p>
     <h1>{{{{title}}}}</h1>
     <ul class="events">{{{{events}}}}</ul>
-    <div class="scores"><p class="sc rate"><b>{{{{score}}}}</b><span>{e(UI["tvmaze"])}</span></p></div>
+    <div class="scores"><p class="sc rate"><b>{{{{score}}}}</b><span>{e(UI["tvmaze"] if tv else UI["tmdb"].split(",")[0])}</span></p></div>
     {stars}
     {actions(t).replace('data-ics="[]"', 'data-ics="{{ics}}"')}
     <p class="count" data-count="{t['id']}"></p>
@@ -916,10 +917,10 @@ def show_shell(origin):
     <dl class="facts">{{{{facts}}}}</dl>
     {credit}
   </div>
-</article>
-<section class="story track" id="your-episodes" data-episodes="{t['id']}" hidden></section>"""
+</article>"""
+    if tv: body += f'\n<section class="story track" id="your-episodes" data-episodes="{t["id"]}" hidden></section>'
     body = f'<nav class="crumbs" aria-label="Breadcrumb"><a href="/browse">{UI["browse"]}</a></nav>' + body
-    return page("{{title}} | " + NAME, "{{title}}", "/show", body, origin, index=False, back="/browse")
+    return page("{{title}} | " + NAME, "{{title}}", path, body, origin, index=False, back="/browse")
 
 
 def write_library(out):
@@ -1070,7 +1071,7 @@ ST = {"group": "My status", "watching": "Watching", "seen": "Seen it", "dropped"
 TRK = {"stars": "Your stars", "of": "{n} of 5 stars", "wait": "You can give stars when it is out.", "avg": "The average of your season stars",
        "h2": "Your episodes", "n": "{n} of {total} episodes seen", "next": "Next for you: season {s}, episode {n}", "done": "You are up to date.",
        "all": "All seen", "hint": "Tap an episode and the ones before it are marked too.", "season": "Season {n}", "ep": "Episode {n}", "credit": "Episodes and their scores from"}
-SHOW = {"credit": "Series data and pictures from", "nodate": "No new date"}
+SHOW = {"credit": "Series data and pictures from", "filmcredit": "Film data and pictures from", "nodate": "No new date"}
 GAME = {"h1": "What have you seen?", "desc": "Mark the films and series you have seen, fast: rate one, then give the next the same answer with one tap. We guess the next titles from your answers.",
         "nine": "Nine at a time", "one": "One by one", "nine_hint": "Tap what you have seen.", "tap": "One tap gives", "open": "Open large", "clear": "Clear", "close": "Close", "one_hint": "Seen it? Tap the stars. If not, swipe on.",
         "rate_hint": "You saw this one. How good was it?", "no": "Not for me", "why_set": "You saw another film in this series", "why_genre": "You saw a lot of {genre}",
@@ -1294,7 +1295,8 @@ def main():
     for n, text in zip(("my", "account"), my(a.origin, cal)): write(f"{a.out}/{n}.html", text)
     write(f"{a.out}/newsletter.html", newsletter(a.origin))
     write(f"{a.out}/game.html", game(a.origin))
-    write(f"{a.out}/show.html", show_shell(a.origin))
+    write(f"{a.out}/show.html", show_shell(a.origin, "tv"))
+    write(f"{a.out}/film.html", show_shell(a.origin, "movie"))
     write_library(a.out)
     kinds = {}
     for t in items + old: kinds.setdefault(norm_title(t["title"]), set()).add(t["kind"])

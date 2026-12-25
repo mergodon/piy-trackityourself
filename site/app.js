@@ -262,10 +262,10 @@
   // a series that is not in our calendar: the server reads its episodes (worker/catalogue.js)
   const tvOf = (id) => tvs[id] ||= (location.pathname.startsWith("/show/") ? Promise.resolve(null) : getEps(`/data/tv/${id}.json`))
     .then((d) => d || getEps(`/api/tv/${id.slice(3)}.json`)).catch(() => { delete tvs[id]; return null; });
-  // The series of these ids from the catalogue, in the shape of list.json; none when the server does not answer.
+  // The titles of these ids from the catalogue, in the shape of list.json; none when the server does not answer.
   const showsOf = async (ids) => {
-    const tv = ids.filter((id) => id.startsWith("tv-")), out = [];
-    for (let i = 0; i < tv.length; i += 200) out.push(...await fetch(`/api/shows?ids=${tv.slice(i, i + 200).join()}`).then((r) => (r.ok ? r.json() : { items: [] })).then((d) => d.items).catch(() => []));
+    const out = [];
+    for (let i = 0; i < ids.length; i += 200) out.push(...await fetch(`/api/shows?ids=${ids.slice(i, i + 200).join()}`).then((r) => (r.ok ? r.json() : { items: [] })).then((d) => d.items).catch(() => []));
     return out;
   };
   const seenTo = (id) => track[id]?.a || (status(id) === "seen" && !track[id]?.e ? "2026-12-23" : "");
@@ -825,8 +825,8 @@
     synced.then(() => { if (moved.has("sic-country")) setCc.value = ls.get("sic-country", ""); }); }
   const cr = document.querySelector("[data-consent-row]"); if (cr) cr.hidden = window.tiyConsent?.state === "off";
 
-  // The search popup: every title (the Calendar's too), found as you type, a typo or two forgiven; then every series TVmaze knows
-  // (/api/find: the server names what may fit, the score and the order are made here, for both together).
+  // The search popup: every title (the Calendar's too), found as you type, a typo or two forgiven; then the series people know (TVmaze) and
+  // every film with 100 votes on TMDB (/api/find: the server names what may fit, the score and the order are made here, for both together).
   // Each word of the query must fit a word of the title: its start, inside it, or within 1 edit (2 for long words).
   const dlg = document.querySelector("dialog.finder");
   let titles = null;
@@ -940,7 +940,7 @@
   const mine = document.getElementById("mine");
   if (mine) {
     Promise.all([fetch("/data/list.json").then((r) => r.json()), synced]).then(async ([d]) => {
-      const have = new Set(d.items.map((t) => t.id));   // a series that is not in the calendar: from the catalogue
+      const have = new Set(d.items.map((t) => t.id));   // a title that is not in the calendar: from the catalogue
       d.items.push(...await showsOf([...new Set([...watch, ...Object.keys(marks).filter((id) => marks[id] === "seen")])].filter((id) => !have.has(id))));
       const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const next = (t) => t.events.find((e) => e.date >= today) || t.events[t.events.length - 1];
@@ -1003,7 +1003,7 @@
       if (tab === "list") return;
       const names = await (all ||= fetch("/data/all.json").then((r) => r.json()));
       const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-      if (idsOf(tab).some((id) => !names[id])) {   // older titles, marked in the game: they have no page
+      if (idsOf(tab).some((id) => !names[id])) {   // older titles, marked in the game or found by the search
         const g = await (game ||= fetch("/data/library.json").then((r) => (r.ok ? r.json() : { t: [] })).catch(() => ({ t: [] })));
         (await showsOf(idsOf(tab).filter((id) => !names[id]))).forEach((t) => { names[t.id] = [t.title, t.path, t.pic]; });
         g.t.forEach(([id, title, , , pic]) => { names[id] ||= [title, "", `https://image.tmdb.org/t/p/w185${pic}`]; });

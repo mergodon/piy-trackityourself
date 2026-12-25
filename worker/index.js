@@ -9,7 +9,7 @@
 //        an all-day event; a calendar app asks again every few hours, so a star or a new date shows up by itself
 //   /api/mark, /api/signin, /api/me*, /api/signout, /api/news*, /api/admin/send: the statuses, the accounts and the newsletter
 //        (worker/account.js, its head)
-//   /api/find, /api/shows, /api/tv/<id>.json, /show/<number>: every series TVmaze knows (worker/catalogue.js, its head)
+//   /api/find, /api/shows, /api/tv/<id>.json, /show/<number>: the series people know (TVmaze) (worker/catalogue.js, its head)
 // The PoC numbers (README "Burn") come from these two tables: tools/stats.sh reads them.
 // Our own visits are not counted: OWN_IP, below. No IP and no user agent is stored. FORM_LIMIT is a burst brake per IP and endpoint, held only by Cloudflare.
 import { SCHEMA as MORE, LISTED, THEIRS, route, wants } from "./account.js";
