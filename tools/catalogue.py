@@ -69,6 +69,20 @@ def lit(v):
     return str(v) if isinstance(v, (int, float)) else "'" + v.replace("\0", "").replace("'", "''") + "'"
 
 
+def difference(old, now):
+    """The SQL that makes the database of `old` hold `now`; {} = an empty database."""
+    put, gone = [r for i, r in now.items() if old.get(i) != r], [i for i in old if i not in now]
+    lines = ["select 1;"] if old else [s + ";" for s in SCHEMA]   # a night with no change: an empty file is an error
+    lines += [f"delete from {t} where {k} = {i};" for i in gone for t, k in (("show", "id"), ("find", "rowid"))]
+    for r in put:
+        lines.append(f"insert or replace into show ({','.join(COLS)}) values ({','.join(map(lit, r))});")
+        before = old.get(r[0])
+        if before and before[2] == r[2]: continue   # the name is the same: the index too
+        if old: lines.append(f"delete from find where rowid = {r[0]};")
+        lines.append(f"insert into find (rowid, norm, flat) values ({r[0]}, {lit(r[2])}, {lit(r[3])});")
+    return lines, put, gone
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     db, sql, new = args[0], args[1], args[0] + ".new"
@@ -79,15 +93,7 @@ def main():
     if os.path.exists(db) and "--full" not in sys.argv:
         c = sqlite3.connect(db); old = {r[0]: r for r in c.execute(f"select {','.join(COLS)} from show")}; c.close()
     if len(now) < max(80000, len(old) * .98): sys.exit(f"catalogue: only {len(now)} series (before: {len(old)}): nothing written")
-    put, gone = [r for i, r in now.items() if old.get(i) != r], [i for i in old if i not in now]
-    lines = [s + ";" for s in SCHEMA] if not old else []
-    lines += [f"delete from {t} where {k} = {i};" for i in gone for t, k in (("show", "id"), ("find", "rowid"))]
-    for r in put:
-        lines.append(f"insert or replace into show ({','.join(COLS)}) values ({','.join(map(lit, r))});")
-        before = old.get(r[0])
-        if before and before[2] == r[2]: continue   # the name is the same: the index too
-        if before: lines.append(f"delete from find where rowid = {r[0]};")
-        lines.append(f"insert into find (rowid, norm, flat) values ({r[0]}, {lit(r[2])}, {lit(r[3])});")
+    lines, put, gone = difference(old, now)
     with open(sql, "w") as f: f.write("\n".join(lines) + "\n")
     if os.path.exists(new): os.remove(new)
     c = sqlite3.connect(new)
