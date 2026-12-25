@@ -4,6 +4,7 @@
 #   2 check     tools/check.py against the snapshot before it
 #   3 signals   tools/signals.py --serpapi weekly (2 SerpApi credits a day, news and TikTok once a week)
 #   4 build     tools/media.mjs (the new share cards, to R2), then tools/build.py -> dist/, for https://trackityourself.com (the dev server serves it too: http://192.168.172.11:11013/)
+#   4b catalogue  tools/catalogue.py: every series TVmaze knows -> its own D1 (the search, /show/<number>); a bad night keeps yesterday's
 #   5 test      Playwright on the dev server, laptop + iPhone + Android (the server restarts first: a rebuilt dist/ 404s until then)
 #   6 deploy    wrangler deploy: the live site
 #   7 live      the live site serves today's data, its pages and the API (a fault fails the run: ciu alerts)
@@ -47,6 +48,14 @@ CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACC
 python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --library var/data/library.json --lastmod var/data/lastmod.json --cards var/data/card-urls.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
 python3 -I tools/brand_check.py   # our words against the PIY brand rules
 python3 -I tools/seo_check.py dist   # titles, descriptions, h1, canonical, JSON-LD, links, sitemap: a fault stops the release
+echo "4b catalogue"
+catalogue() {   # the difference with the last night, to the live database and the dev server's; --done only when both have it
+  python3 -I tools/catalogue.py var/data/catalogue.sqlite var/data/catalogue.sql &&
+  CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID npx wrangler d1 execute piy-trackityourself-catalogue --remote --yes --file var/data/catalogue.sql >/dev/null &&
+  npx wrangler d1 execute piy-trackityourself-catalogue --local --yes --file var/data/catalogue.sql >/dev/null &&
+  python3 -I tools/catalogue.py var/data/catalogue.sqlite var/data/catalogue.sql --done
+}
+catalogue || echo "catalogue: yesterday's stays"
 echo "5 test"
 systemctl --user restart trackityourself-web
 for i in $(seq 30); do curl -fso /dev/null http://192.168.172.11:11013/data/list.json && break; sleep 2; done

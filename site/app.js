@@ -2,7 +2,7 @@
 // cookie, only after a sign-in: tiy, the session (HttpOnly: this script never sees it).
 // localStorage: sic-watch (the ids on the list: status want or watching), sic-marks ({id: watching|seen|dropped|no|skip}; no and skip are the game's:
 // "Not for me", did not see it), sic-likes (the hearts), sic-track (the stars and the episodes seen, {id: {r,s,a,e,h}}: worker/account.js TRACK), sic-account (the signed-in email: then the server's list is the truth, read at each page view), sic-voter (a random id, so one browser counts
-// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-mytab (My list: the open tab), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-genres (the genres Home shows, and the ones shown nowhere), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json: nothing is sent.
+// once per title), sic-first (the day of the first visit, to count returning visitors), sic-view (grid or list), sic-myview (My list: calendar, month or list), sic-mytab (My list: the open tab), sic-calview (the Calendar: week or month), sic-filters (the filters, per page), sic-genres (the genres Home shows, and the ones shown nowhere), sic-country (Where to watch), piy-strip-closed. My link copies them into an address (/my#take=). The search popup reads /data/list.json and sends its words to /api/find, which stores nothing.
 // Signed in, the account keeps the choices too (genres, country, views, filters: CHOICES). sic-dirty and sic-unsent: the choices and the titles not sent yet; sic-nosignin: "No thanks" to the note.
 // sessionStorage: tiy-tab (the tab a title page was opened from: it stays lit there).
 // The Worker API (worker/index.js, worker/account.js): POST /api/mark, GET /api/watch?ids=, POST /api/hit, /api/me, /api/signin, /api/news.
@@ -258,7 +258,16 @@
   // The episodes of a series (/data/tv/<id>.json, from TVmaze: tools/library.py). One fact is kept: which episodes were seen; the
   // status, the count and "Next for you" come from it. All that are out: track a (a day); else track e, "1-3,5" for each season.
   // An old "Seen it" (before the episodes came, 2026-12-23) means: all that were out that day.
-  const tvs = {}, tvOf = (id) => tvs[id] ||= fetch(`/data/tv/${id}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => { delete tvs[id]; return null; });
+  const tvs = {}, getEps = (u) => fetch(u).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(r.status)));
+  // a series that is not in our calendar: the server reads its episodes (worker/catalogue.js)
+  const tvOf = (id) => tvs[id] ||= (location.pathname.startsWith("/show/") ? Promise.resolve(null) : getEps(`/data/tv/${id}.json`))
+    .then((d) => d || getEps(`/api/tv/${id.slice(3)}.json`)).catch(() => { delete tvs[id]; return null; });
+  // The series of these ids from the catalogue, in the shape of list.json; none when the server does not answer.
+  const showsOf = async (ids) => {
+    const tv = ids.filter((id) => id.startsWith("tv-")), out = [];
+    for (let i = 0; i < tv.length; i += 200) out.push(...await fetch(`/api/shows?ids=${tv.slice(i, i + 200).join()}`).then((r) => (r.ok ? r.json() : { items: [] })).then((d) => d.items).catch(() => []));
+    return out;
+  };
   const seenTo = (id) => track[id]?.a || (status(id) === "seen" && !track[id]?.e ? "2026-12-23" : "");
   const spread = (x) => x.split(",").flatMap((p) => { const [a, b = a] = p.split("-").map(Number); return Array.from({ length: Math.min(b - a + 1, 2000) }, (_, i) => a + i); });
   const pack = (l) => { const o = []; [...l].sort((a, b) => a - b).forEach((n) => { const z = o.at(-1); if (z && z[1] === n - 1) z[1] = n; else o.push([n, n]); }); return o.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(); };
@@ -400,6 +409,7 @@
 
   // A title's "More" panel: every status, the dates as a calendar file, Share.
   const more = document.querySelector("[data-more]");
+  more?.querySelectorAll('[data-ics="[]"]').forEach((b) => { b.hidden = true; });   // no date to come: nothing for a calendar
   document.querySelector("[data-openmore]")?.addEventListener("click", () => sheet(more, more.querySelector("h2").textContent));
   more?.addEventListener("click", async (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
@@ -520,7 +530,7 @@
     ls.set("sic-filters", Object.fromEntries(Object.entries(all).slice(-40)));   // the 40 pages changed last
     if (own) changed(FILTERS + location.pathname);
   };
-  const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+  const norm = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   // st.sort: one of the page's orders (data-sort on .cal is its default). The rest are sets: several values at once,
   // OR inside one filter (Series or Films), AND between filters (Films on Netflix). "Mine" narrows any of them.
   const MULTI = ["kind", "mine", "rel", "svc", "gen"];
@@ -815,14 +825,15 @@
     synced.then(() => { if (moved.has("sic-country")) setCc.value = ls.get("sic-country", ""); }); }
   const cr = document.querySelector("[data-consent-row]"); if (cr) cr.hidden = window.tiyConsent?.state === "off";
 
-  // The search popup: every title (the Calendar's too), found as you type, a typo or two forgiven.
+  // The search popup: every title (the Calendar's too), found as you type, a typo or two forgiven; then every series TVmaze knows
+  // (/api/find: the server names what may fit, the score and the order are made here, for both together).
   // Each word of the query must fit a word of the title: its start, inside it, or within 1 edit (2 for long words).
   const dlg = document.querySelector("dialog.finder");
   let titles = null;
-  const load = () => titles ||= fetch("/data/list.json").then((r) => r.json()).then((d) => d.items.map((t) => {
-    const n = norm(t.title);
-    return { ...t, n, words: n.split(" "), flat: n.replace(/ /g, "") };
-  }));
+  const wordy = (t) => { const n = norm(t.title); return { ...t, n, words: n.split(" "), flat: n.replace(/ /g, "") }; };
+  const load = () => titles ||= fetch("/data/list.json").then((r) => r.json()).then((d) => d.items.map(wordy));
+  const asked = {}, askFor = (q) => asked[q] ||= fetch(`/api/find?q=${encodeURIComponent(q)}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((d) => d.items.map(wordy)).catch(() => { delete asked[q]; return []; });
   const edits = (a, b, max) => {   // Damerau-Levenshtein distance, stopped early above max
     if (Math.abs(a.length - b.length) > max) return max + 1;
     let prev2 = null, prev = [...Array(b.length + 1).keys()];
@@ -857,7 +868,7 @@
       let sc = 0;
       for (const w of qs) { const f = Math.max(0, ...t.words.map((x) => fit(w, x))); if (!f) { sc = -1; break; } sc += f; }
       if (sc < 0 && flat.length >= 5 && (t.flat.includes(flat) || edits(flat, t.flat.slice(0, flat.length), 2) <= 2)) sc = 1;   // "spiderman" for "Spider-Man"
-      if (sc > 0) out.push([sc + (t.n.startsWith(qs.join(" ")) ? 3 : 0), t]);
+      if (sc > 0) out.push([sc + (t.n.startsWith(qs.join(" ")) ? 3 : 0) + (t.n === qs.join(" ") ? 3 : 0), t]);
     }
     return out.sort((a, b) => b[0] - a[0] || b[1].rank - a[1].rank).slice(0, 8).map((x) => x[1]);
   };
@@ -865,24 +876,35 @@
     const input = dlg.querySelector("input"), hits = dlg.querySelector(".hits"), hint = dlg.querySelector("[data-hint]");
     let sel = -1;
     const fmtd = (s) => new Date(day(s)).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: s.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
+    let turn = 0;
     const show = async () => {
-      const q = input.value.trim(), list = await load();
-      const rs = find(q, list);
-      sel = rs.length ? 0 : -1;
+      const mine = ++turn, q = input.value.trim(), list = await load(), key = norm(q);
+      if (mine !== turn) return;
+      const far = key.replace(/ /g, "").length > 1;
+      drawHits(q, find(q, list), far);
+      if (!far) return;
+      if (!asked[key]) { await new Promise((ok) => setTimeout(ok, 180)); if (mine !== turn) return; }   // not at every letter
+      const more = await askFor(key), have = new Set(list.map((t) => t.id));
+      if (mine !== turn) return;
+      const on = sel > 0 ? hits.children[sel]?.dataset.id : "";   // a row chosen with the keys stays chosen
+      drawHits(q, find(q, [...list, ...more.filter((t) => !have.has(t.id))]), false, on);
+    };
+    const drawHits = (q, rs, waiting, on = "") => {
+      sel = rs.length ? Math.max(0, rs.findIndex((t) => t.id === on)) : -1;
       hits.replaceChildren(...rs.map((t, i) => {
         const e = t.events.find((x) => x.date >= today) || t.events[t.events.length - 1];
         const li = document.createElement("li"), a = document.createElement("a"), img = document.createElement("img"), tx = document.createElement("span");
-        li.setAttribute("role", "option"); li.id = `hit${i}`; li.setAttribute("aria-selected", String(i === sel));
+        li.setAttribute("role", "option"); li.id = `hit${i}`; li.dataset.id = t.id; li.setAttribute("aria-selected", String(i === sel));
         a.href = t.path;
         img.alt = ""; img.width = 34; img.height = 51; img.loading = "lazy"; if (t.pic) img.src = t.pic;
         const b1 = document.createElement("b"); b1.textContent = t.title;
-        const s1 = document.createElement("small"); s1.textContent = `${e.label} · ${fmtd(e.date)}${t.where ? " · " + t.where : ""}`;
+        const s1 = document.createElement("small"); s1.textContent = [e ? `${e.label} · ${fmtd(e.date)}` : [t.year, t.ended !== t.year && t.ended].filter(Boolean).join("-"), t.where].filter(Boolean).join(" · ");
         tx.append(b1, s1); a.append(img, tx); li.append(a);
         return li;
       }));
       input.setAttribute("aria-expanded", String(rs.length > 0));
-      input.setAttribute("aria-activedescendant", sel >= 0 ? "hit0" : "");
-      hint.textContent = !q ? "Type a title. A typo is fine." : rs.length ? "" : `No title matches "${q}".`;
+      input.setAttribute("aria-activedescendant", sel >= 0 ? `hit${sel}` : "");
+      hint.textContent = !q ? "Type a title. A typo is fine." : rs.length || waiting ? "" : `No title matches "${q}".`;
       hint.hidden = !hint.textContent;
     };
     const move = (d) => {
@@ -917,18 +939,20 @@
   // My list: drawn from /data/list.json.
   const mine = document.getElementById("mine");
   if (mine) {
-    Promise.all([fetch("/data/list.json").then((r) => r.json()), synced]).then(([d]) => {
+    Promise.all([fetch("/data/list.json").then((r) => r.json()), synced]).then(async ([d]) => {
+      const have = new Set(d.items.map((t) => t.id));   // a series that is not in the calendar: from the catalogue
+      d.items.push(...await showsOf([...new Set([...watch, ...Object.keys(marks).filter((id) => marks[id] === "seen")])].filter((id) => !have.has(id))));
       const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const next = (t) => t.events.find((e) => e.date >= today) || t.events[t.events.length - 1];
       // A series you saw is back when a new season comes after what you saw (the calendar feed does the same: worker LISTED).
       const back = (t) => !watch.has(t.id) && marks[t.id] === "seen" && t.kind === "tv" && t.events.some((e) => e.kind === "season" && e.date > seenTo(t.id));
-      const rows = d.items.filter((t) => watch.has(t.id) || back(t)).sort((a, b) => next(a).date.localeCompare(next(b).date));
+      const rows = d.items.filter((t) => watch.has(t.id) || back(t)).sort((a, b) => (next(a)?.date || "9").localeCompare(next(b)?.date || "9") || a.title.localeCompare(b.title));
       const fmt = (s) => { const o = { timeZone: "UTC" }, x = new Date(day(s));   // "Sun Dec 20", as the build writes it
         return `${x.toLocaleDateString("en-US", { ...o, weekday: "short" })} ${x.toLocaleDateString("en-US", { ...o, month: "short" })} ${x.getUTCDate()}`; };
       const item = (t, e) => `<li class="row" data-id="${esc(t.id)}"><a href="${esc(t.path)}">`
         + '<span class="pic">' + (t.pic ? `<img src="${esc(t.pic)}" alt="" loading="lazy" width="46" height="69">` : '<span class="noimg"></span>') + '</span>'
-        + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub"><b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b>${marks[t.id] === "watching" ? ' <b class="tag st">Watching</b>' : ""} ${esc(t.where)}</span></span>`
-        + `<span class="when"><time datetime="${esc(e.date)}">${fmt(e.date)}</time><span class="cd" data-date="${esc(e.date)}"></span></span></a>`
+        + `<span class="txt"><span class="t">${esc(t.title)}</span><span class="sub">${e ? `<b class="tag tag-${esc(e.kind)}">${esc(e.label)}</b>` : ""}${marks[t.id] === "watching" ? ' <b class="tag st">Watching</b>' : ""} ${esc(t.where)}</span></span>`
+        + `<span class="when">${e ? `<time datetime="${esc(e.date)}">${fmt(e.date)}</time><span class="cd" data-date="${esc(e.date)}"></span>` : ""}</span></a>`
         + `<button type="button" class="star" data-watch="${esc(t.id)}" aria-label="On my list: ${esc(t.title)}" aria-pressed="true">&#9733;</button></li>`;
       mine.innerHTML = rows.map((t) => item(t, next(t))).join("");
       document.querySelector("[data-signinlink]").hidden = !!acct;
@@ -947,6 +971,8 @@
         return days.length ? `<p class="mo">${mname(m)}</p>` + days.map((d) => `<section data-day="${d}"><h2>${named(d)} <span>${say(d, { month: "short", day: "numeric" })}</span></h2><ul class="list">`
           + evs.filter((x) => x.e.date === d).map((x) => item(x.t, x.e)).join("") + "</ul></section>").join("") : `<p class="mo none">${none(m)}</p>`;
       }).join("") : "";
+      const bare = rows.filter((t) => !t.events.length);   // on the list, with no date: after the months
+      if (bare.length) agenda.innerHTML += `<section class="nodate"><h2>${esc(agenda.dataset.nodate)}</h2><ul class="list">${bare.map((t) => item(t)).join("")}</ul></section>`;
       const gridItems = evs.map(({ t, e }) => ({ date: e.date, href: t.path, pic: t.pic, title: t.title, label: e.label, kind: e.kind }));
       monthly.innerHTML = rows.length ? months.map((m) => (gridItems.some((x) => x.date.startsWith(m)) || m === months[0] ? `<section class="month"><h2>${mname(m)}</h2>${monthGrid(m, gridItems)}</section>`
         : `<p class="mo none">${none(m)}</p>`)).join("") : "";
@@ -979,6 +1005,7 @@
       const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       if (idsOf(tab).some((id) => !names[id])) {   // older titles, marked in the game: they have no page
         const g = await (game ||= fetch("/data/library.json").then((r) => (r.ok ? r.json() : { t: [] })).catch(() => ({ t: [] })));
+        (await showsOf(idsOf(tab).filter((id) => !names[id]))).forEach((t) => { names[t.id] = [t.title, t.path, t.pic]; });
         g.t.forEach(([id, title, , , pic]) => { names[id] ||= [title, "", `https://image.tmdb.org/t/p/w185${pic}`]; });
       }
       const ids = idsOf(tab).filter((id) => names[id]).reverse();

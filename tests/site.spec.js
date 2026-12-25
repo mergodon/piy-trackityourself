@@ -1023,3 +1023,52 @@ test("our own browser: once the service says so, its page views are not sent aga
   await page.goto("/browse"); await page.waitForLoadState("networkidle");
   expect(hits).toBe(1);
 });
+
+// Every series TVmaze knows (tools/catalogue.py, worker/catalogue.js). Breaking Bad (169) ended long ago; it has no page of its own.
+const OLD = "tv-169";
+test("search: a series that is not in our calendar is found, with a typo too, and has a page", async ({ page, request }) => {
+  const all = await (await request.get("/data/all.json")).json();
+  expect(all[OLD]).toBeUndefined();   // else this test proves nothing
+  await page.goto("/radar");
+  await page.click("[data-find]");
+  const dlg = page.locator("dialog.finder"), input = dlg.locator("input"), first = dlg.locator(".hits li b").first();
+  for (const q of ["breaking bad", "braking bad", "breakingbad"]) { await input.fill(q); await expect(first).toHaveText("Breaking Bad"); }
+  await input.fill("бригада"); await expect(first).toHaveText("Бригада");   // every alphabet
+  await input.fill("breaking bad"); await expect(first).toHaveText("Breaking Bad");
+  await expect(dlg.locator(".hits li small").first()).toHaveText("2008-2019 · AMC");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/show\/169$/);
+  await expect(page.locator("h1").last()).toHaveText("Breaking Bad");
+  await expect(page).toHaveTitle("Breaking Bad | Track It Yourself");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+  await expect(page.locator('main a[href*="tvmaze.com/shows/169/"]').first()).toBeVisible();
+  expect(await page.content()).not.toContain("{{");
+  await expect(page.locator("[data-episodes] .season")).toHaveCount(5);
+  await noOverflow(page);
+});
+
+test("a series that is not in our calendar: on My list, seen, and back after a reload", async ({ page }) => {
+  await page.goto("/show/169");
+  await page.locator(".actbar [data-watch]").click();
+  await page.goto("/my");
+  await expect(page.locator("#mycal .nodate .row")).toContainText("Breaking Bad");   // it ended: on the list with no date
+  await page.goto("/show/169");
+  await page.locator(".actbar [data-st=seen]").click();
+  await expect(page.locator("[data-episodes] .prog")).toContainText("62 of 62");
+  await page.goto("/my");
+  await page.locator("[data-mytab=seen]").click();
+  await expect(page.locator("#marked .row")).toContainText("Breaking Bad");
+});
+
+test("the catalogue: bad input, a series with its own page, and one that does not exist", async ({ request }) => {
+  const get = (u) => request.get(u, { maxRedirects: 0 });
+  expect((await get("/show/999999999")).status()).toBe(404);
+  expect((await get("/show")).status()).toBe(404);   // the shell itself
+  expect((await get("/show/169%27")).status()).toBe(404);
+  const list = await (await get("/data/list.json")).json(), tv = list.items.find((t) => t.kind === "tv");
+  const r = await get(`/show/${tv.id.slice(3)}`);
+  expect([r.status(), r.headers().location]).toEqual([302, tv.path]);
+  for (const q of ["", "a", "%22", "%25%27%20OR%201", "x".repeat(5000).slice(0, 900)]) expect((await get(`/api/find?q=${q}`)).status()).toBe(200);
+  const { items } = await (await get("/api/shows?ids=tv-169,movie-1,x")).json();
+  expect(items.map((t) => t.title)).toEqual(["Breaking Bad"]);
+});

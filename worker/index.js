@@ -9,9 +9,11 @@
 //        an all-day event; a calendar app asks again every few hours, so a star or a new date shows up by itself
 //   /api/mark, /api/signin, /api/me*, /api/signout, /api/news*, /api/admin/send: the statuses, the accounts and the newsletter
 //        (worker/account.js, its head)
+//   /api/find, /api/shows, /api/tv/<id>.json, /show/<number>: every series TVmaze knows (worker/catalogue.js, its head)
 // The PoC numbers (README "Burn") come from these two tables: tools/stats.sh reads them.
 // Our own visits are not counted: OWN_IP, below. No IP and no user agent is stored. FORM_LIMIT is a burst brake per IP and endpoint, held only by Cloudflare.
 import { SCHEMA as MORE, LISTED, THEIRS, route, wants } from "./account.js";
+import { catalogue, withShows } from "./catalogue.js";
 
 const SCHEMA = [
   "create table if not exists watch (voter text not null, id text not null, at text not null default (datetime('now')), primary key (voter, id))",
@@ -46,7 +48,7 @@ async function feed(env, req, voter) {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Track It Yourself//trackityourself.com//EN", "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH", "X-WR-CALNAME:My list (Track It Yourself)", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"];
-  for (const t of list.items) {
+  for (const t of await withShows(env, list.items, results.map((r) => r.id))) {
     for (const ev of t.events) {
       if (!want(t, ev)) continue;
       const d = ev.date.replace(/-/g, ""), next = new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8) + 1)).toISOString().slice(0, 10).replace(/-/g, "");
@@ -69,6 +71,8 @@ async function count(env, id) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    const found = await catalogue(req, env, url);
+    if (found) return found;
     if (!url.pathname.startsWith("/api/")) {
       // /about.html and /about/ go to /about. The assets answer 307 (temporary); a page's address that moved for good is a
       // 301, so search engines keep only the clean one. Only these paths reach the Worker (wrangler.jsonc run_worker_first).

@@ -89,7 +89,8 @@ h1.h1:not(.solo){padding:12px 0 6px;font-size:24px}
 .noimg{display:flex!important;flex-direction:column;justify-content:center;gap:6px;padding:14px 12px 30px;text-align:left;font-size:17px;line-height:1.15;font-weight:800;letter-spacing:-.01em;color:var(--ink);background:radial-gradient(120% 70% at 100% 0,rgba(255,77,0,.22),transparent 60%),linear-gradient(160deg,#1e1e22,#0b0b0c);border-top:3px solid var(--accent);overflow:hidden;overflow-wrap:anywhere}
 .noimg[data-k]:before{content:attr(data-k);font-size:11px;color:var(--accent)}
 .tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:12px;font-weight:700;color:#fff;margin-right:4px}
-.tag-series{background:var(--tv)}.tag-season{background:var(--season)}.tag-cinema{background:var(--cinema)}.tag-digital{background:var(--digital)}
+.tag-series{background:var(--tv)}.tag-season{background:var(--season)}.tag-cinema{background:var(--cinema)}.tag-digital{background:var(--digital)}.tag-episode{background:var(--season)}
+.sc.rate:has(b:empty){display:none}
 .star{flex:none;border:0;cursor:pointer;line-height:1}
 .past .row.more{display:none}.past.open .row.more{display:flex}.past.open .showall{display:none}
 .showall{margin-top:12px;min-height:40px;padding:6px 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
@@ -145,7 +146,7 @@ h1.h1:not(.solo){padding:12px 0 6px;font-size:24px}
 .play svg{width:18px;height:18px;fill:currentColor}
 .hero-img .logo{position:absolute;z-index:1;left:20px;bottom:16px;max-width:45%;max-height:90px;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(0,0,0,.7))}
 @media (max-width:700px){.hero-img{margin-top:8px}.hero-img>img:first-child{aspect-ratio:auto;height:min(30vh,240px)}}
-@media (min-width:700px){.hero-img{margin:12px 0 0}.hero-img>img:first-child,.hero-img:after{border-radius:14px}}
+@media (min-width:700px){.hero-img{margin:12px 0 0}.hero-img>img:first-child{max-height:min(420px,38vh)}.hero-img>img:first-child,.hero-img:after{border-radius:14px}}
 .title{display:grid;grid-template-columns:220px 1fr;gap:28px;padding-top:24px}
 .poster{width:100%;height:auto;border-radius:12px;box-shadow:0 4px 14px rgba(10,13,22,.2)}
 .kind{color:var(--mute);margin:0 0 4px;font-weight:700;font-size:13px;}

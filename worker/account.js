@@ -58,6 +58,7 @@ const MARKED = ["watching", "seen", "dropped", "no", "skip"], STATUS = ["", "wan
 const EMAIL = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,190}\.[a-z]{2,24}$/i;
 const VOTER = /^[a-f0-9]{32}$/, ID = /^(tv|movie)-\d{1,9}$/;
 
+import { withShows } from "./catalogue.js";
 const DEMO = "demo@trackityourself.com";
 // The choices an account keeps (app.js: sic-<name> in the browser), each with what a valid value is.
 const plain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -182,7 +183,7 @@ async function mine(env, origin, voter, month) {
   const { results } = await env.DB.prepare(LISTED).bind(voter).all(), want = wants(results);
   if (!results.length) return { html: "", text: "" };
   const list = await (await env.ASSETS.fetch(new Request(origin + "/data/list.json"))).json();
-  const rows = list.items.flatMap((t) => t.events.filter((ev) => ev.date.startsWith(month) && want(t, ev)).map((ev) => ({ t, ev })))
+  const rows = (await withShows(env, list.items, results.map((r) => r.id))).flatMap((t) => t.events.filter((ev) => ev.date.startsWith(month) && want(t, ev)).map((ev) => ({ t, ev })))
     .sort((a, b) => a.ev.date.localeCompare(b.ev.date));
   if (!rows.length) return { html: "", text: "" };
   const day = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });

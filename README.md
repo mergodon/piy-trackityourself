@@ -134,6 +134,8 @@ Ionic. Keep that open: a rule about data (dates, scores, what is on a service) b
 - `tools/fetch.py` - TVmaze + TMDB -> `var/data/releases.json`. Its header says what is kept and its checks. Each series
   premiere carries what TVmaze's episode list knows of its season (`season_facts`: episodes, all on day one or weekly, the last date) and its story (`season_story`: the episode guide, and the recap of the season before when half its episodes have a summary; build.py `story`, words from the writer #81).
 - `tools/signals.py` - trending signals -> `var/data/signals.json`; `tools/check.py` - the snapshot check; `tools/refresh.sh` - the nightly run.
+- `tools/catalogue.py` - every series TVmaze knows (about 92,000) -> its own D1, `piy-trackityourself-catalogue`: the search finds it, `/show/<number>` is its page,
+  My list, the calendar feed and the newsletter take its dates (`worker/catalogue.js`). Our calendar stays new releases only. Films: only TMDB's most popular (`tools/fetch.py`).
 - `tools/build.py` - `var/data/releases.json` (+ signals) + `site/` -> `dist/`: the calendar, one page per title, `/my`, `/about`, sitemap.
   The sitemap's lastmod is the day a page last changed (`var/data/lastmod.json`: a hash without the nightly trend numbers).
 - `tools/look.py` - the design picker for mate: real pages of the last build with each design choice as a switch

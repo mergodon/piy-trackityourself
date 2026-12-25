@@ -306,19 +306,20 @@ test("the game, one by one: stars mark it seen, a swipe means not seen, Not for 
   for (let i = 0; i < 5; i++) { await expect(name).not.toBeEmpty(); expect(seen.has(await name.textContent())).toBe(false); await page.waitForTimeout(280); await page.click("[data-next]"); await page.waitForTimeout(280); }
 });
 
-test("the game: an older series opens its episodes from the game and from My list; it has no page", async ({ page, request }) => {
+test("the game: an older series opens from My list on its own page, with its stars and episodes", async ({ page, request }) => {
   const lib = await json(request, "/data/library.json"), all = await json(request, "/data/all.json");
   const s = lib.t.find((t) => t[0].startsWith("tv-") && !all[t[0]] && t[1] === "Breaking Bad") || lib.t.find((t) => t[0].startsWith("tv-") && !all[t[0]]);
   await page.goto("/my");
   await page.evaluate((id) => { localStorage.setItem("sic-marks", JSON.stringify({ [id]: "seen" })); localStorage.setItem("sic-track", JSON.stringify({ [id]: { a: "2026-12-23", r: 5 } })); localStorage.setItem("sic-mytab", '"seen"'); }, s[0]);
   await page.reload();
-  await page.locator(`#marked [data-opentitle="${s[0]}"]`).click();
-  const box = page.locator(".titlebox");
-  await expect(box.locator("h2").first()).toHaveText(s[1]);
+  await page.locator(`#marked .row[data-id="${s[0]}"] a`).click();
+  await expect(page).toHaveURL(new RegExp(`/show/${s[0].slice(3)}$`));
+  const box = page.locator("main");
+  await expect(box.locator("h1")).toHaveText(s[1]);
   await expect(box.locator(".prog")).toContainText("You are up to date.");
   await expect(box.locator('.st5').first().locator("button.on")).toHaveCount(5);
   await box.locator("[data-allof]").first().click();
-  await expect(box.locator('[data-st="watching"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(box.locator('.actbar [data-st="watching"]')).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the game: a banned genre is not in it; after ten marks, what comes for this visitor; a way in from My list and Home", async ({ page, request }) => {
