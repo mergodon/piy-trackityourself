@@ -9,14 +9,14 @@
 
 send needs TIY_ADMIN_KEY in the environment (the Worker's ADMIN_KEY secret; td-sops apps/piy-trackityourself.enc.env):
   TIY_ADMIN_KEY=$(sops -d --extract '["TIY_ADMIN_KEY"]' ~/projects/td-sops/apps/piy-trackityourself.enc.env) python3 -I tools/newsletter.py send ...
---approved is mate's yes to this issue's words (README "Newsletter"), never a default. A send to all also refuses while ADDRESS
-is empty: US law (CAN-SPAM) wants a postal address in every such email.
+--approved is mate's yes to this issue's words (README "Newsletter"), never a default. The postal address (US law, CAN-SPAM, wants one in every
+such email) is read at each send from brand.json words.postal and never kept: the issue and the preview say {{postal}}. No address: no send.
 The Worker fills {{mine}} / {{mine_text}} (the reader's own dates in the month, when signed in) and {{unsub}} per reader.
 """
 import argparse, datetime as dt, html, json, os, sys, time, urllib.request
 
 ORIGIN = "https://trackityourself.com"
-ADDRESS = ""   # the postal address for the footer: mate's decision, not given yet
+BRAND = "https://promptityourself.com/api/brand.json"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 e = html.escape
 
@@ -62,7 +62,6 @@ def build(issue, data):
     sh, st = block("Series", series)
     fh, ft = block("Films", films)
     foot = "You get this email because you subscribed at trackityourself.com. We never share or sell your address."
-    addr = e(ADDRESS) if ADDRESS else "[postal address]"
     body = f"""<!DOCTYPE html><html><body style="margin:0;background:#0b0b0c;font-family:Arial,Helvetica,sans-serif;color:#f2f2f3">
 <div style="max-width:560px;margin:0 auto;padding:28px 22px">
 <p style="font-weight:800;font-size:18px;margin:0 0 6px">Track It Yourself</p>
@@ -70,10 +69,10 @@ def build(issue, data):
 <p style="font-size:16px;line-height:1.5">{e(intro)}</p>
 {{{{mine}}}}{sh}{fh}
 <p style="margin:28px 0"><a href="{ORIGIN}/" style="background:#ff4d00;color:#0b0b0c;font-weight:800;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block">See the whole calendar</a></p>
-<p style="font-size:12.5px;line-height:1.5;color:#a9a9b0">{e(foot)} <a href="{{{{unsub}}}}" style="color:#a9a9b0">Unsubscribe</a><br>{addr}<br>
+<p style="font-size:12.5px;line-height:1.5;color:#a9a9b0">{e(foot)} <a href="{{{{unsub}}}}" style="color:#a9a9b0">Unsubscribe</a><br>{{{{postal}}}}<br>
 Series data from TVmaze, film data and pictures from TMDB, where to watch from JustWatch.</p>
 </div></body></html>"""
-    text = f"Track It Yourself, {name}\n\n{intro}\n\n{{{{mine_text}}}}\n{st}\n{ft}\nThe whole calendar: {ORIGIN}/\n\n{foot}\nUnsubscribe: {{{{unsub}}}}\n{ADDRESS or '[postal address]'}\n"
+    text = f"Track It Yourself, {name}\n\n{intro}\n\n{{{{mine_text}}}}\n{st}\n{ft}\nThe whole calendar: {ORIGIN}/\n\n{foot}\nUnsubscribe: {{{{unsub}}}}\n{{{{postal}}}}\n"
     os.makedirs(f"{ROOT}/var/news", exist_ok=True)
     out = f"{ROOT}/var/news/{issue}.json"
     json.dump({"issue": issue, "subject": subject, "html": body, "text": text}, open(out, "w"), indent=1)
@@ -81,7 +80,7 @@ Series data from TVmaze, film data and pictures from TMDB, where to watch from J
     share = os.path.expanduser(f"~/share/work/mer-piy-trackityourself/{dt.date.today()}_newsletter-{issue}")
     os.makedirs(share, exist_ok=True)
     sample = '<h2 style="font-size:18px;margin:26px 0 10px">From your list</h2><p style="color:#a9a9b0">(A signed-in reader sees their own dates of the month here.)</p>'
-    open(f"{share}/preview.html", "w").write(body.replace("{{mine}}", sample).replace("{{unsub}}", "#"))
+    open(f"{share}/preview.html", "w").write(body.replace("{{mine}}", sample).replace("{{unsub}}", "#").replace("{{postal}}", "[postal address]"))
     open(f"{share}/README.md", "w").write(f"# Newsletter {name}\n\nSubject: **{subject}**\n\n[The email as a reader sees it](preview.html)\n\n"
                                          f"Plain text version:\n\n```\n{text}```\n")
     print(f"{out}\n{share}/preview.html")
@@ -93,14 +92,22 @@ def call(key, body):
     return json.load(urllib.request.urlopen(req, timeout=120))
 
 
+def with_postal(m):
+    """The issue with the postal address in it: for this send only."""
+    req = urllib.request.Request(BRAND, headers={"user-agent": "trackityourself-newsletter"})
+    line = json.load(urllib.request.urlopen(req, timeout=30)).get("words", {}).get("postal", {}).get("line", "").strip()
+    if not line: sys.exit("brand.json has no postal address: nothing sent")
+    if any("{{postal}}" not in m[k] for k in ("html", "text")): sys.exit("this issue has no place for the postal address: build it again")
+    return m | {"html": m["html"].replace("{{postal}}", e(line)), "text": m["text"].replace("{{postal}}", line)}
+
+
 def send(issue, test, approved):
     key = os.environ.get("TIY_ADMIN_KEY") or sys.exit("TIY_ADMIN_KEY is not set (this file's head)")
-    m = json.load(open(f"{ROOT}/var/news/{issue}.json"))
+    if not test and not approved: sys.exit("a send to all needs --approved: mate's yes to this issue")
+    m = with_postal(json.load(open(f"{ROOT}/var/news/{issue}.json")))
     if test:
         print(call(key, m | {"test": test}))
         return
-    if not approved: sys.exit("a send to all needs --approved: mate's yes to this issue")
-    if not ADDRESS or "[postal address]" in m["html"]: sys.exit("no postal address yet (ADDRESS): build again after it is set")
     while True:
         r = call(key, m)
         print(r, flush=True)

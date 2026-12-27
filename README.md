@@ -215,7 +215,7 @@ there is one (Chrome, Edge, Android), else the steps for the device (iPhone: Sha
 The newsletter: one email a month, double opt-in (`/newsletter`, or the unticked box at sign-in, where the link proves the
 address), one-click unsubscribe (`List-Unsubscribe`). `tools/newsletter.py build YYYY-MM` makes the issue from our own data
 and a preview on the share for mate; `send --test <email>`, then `send --approved` only after his yes to that issue. It
-refuses a send to all while `ADDRESS` (the postal address CAN-SPAM wants) is empty.
+puts in the postal address (CAN-SPAM wants one) at each send, from brand.json `words.postal`, and keeps no copy; no address, no send.
 
 Email: Cloudflare Email Service, binding `EMAIL`, from `hello@trackityourself.com`, replies to contact@promptityourself.com.
 The domain was onboarded for sending through the API (`POST zones/<zone>/email/sending/subdomains {"name": ...}`): it added
