@@ -140,7 +140,7 @@ test("title pages: a series and a film, with dates and credits", async ({ page, 
   }
 });
 
-test("seo: a new season's page says the season; a thin page is out of the index and the sitemap", async ({ page, request }) => {
+test("seo: a new season's page says the season; only a page with a reason is for Google", async ({ page, request }) => {
   const list = await (await request.get("/data/list.json")).json();
   const today = new Date().toISOString().slice(0, 10);
   const s = list.items.find((x) => x.kind === "tv" && x.events.some((e) => e.kind === "season" && e.season && e.date >= today));
@@ -148,15 +148,25 @@ test("seo: a new season's page says the season; a thin page is out of the index 
   await page.goto(s.path);
   await expect(page.locator("h1")).toHaveText(`${s.title} Season ${ev.season}`);
   await expect(page).toHaveTitle(new RegExp(`Season ${ev.season} release date`));
-  const map = await (await request.get("/sitemap.xml")).text();
-  const noindex = [];
-  for (const t of list.items.slice(0, 80)) {
-    const html = await (await request.get(t.path)).text();
-    const hidden = html.includes('<meta name="robots" content="noindex">');
-    if (hidden) noindex.push(t.path);
-    expect(map.includes(`<loc>${new URL(t.path, "https://trackityourself.com").href}</loc>`), t.path).toBe(!hidden);
+  // Only the pages with a reason are for Google (tools/google_pages.py): the sitemap has exactly these, the rest say noindex.
+  const map = [...(await (await request.get("/sitemap.xml")).text()).matchAll(/<loc>https:\/\/trackityourself\.com(.*?)<\/loc>/g)].map((m) => m[1]);
+  expect(map.slice(0, 2)).toEqual(["/", "/radar"]);
+  expect(map.length).toBeGreaterThan(20);
+  const hidden = async (p) => (await (await request.get(p)).text()).includes('<meta name="robots" content="noindex">');
+  for (const p of map.slice(0, 40)) expect(await hidden(p), p).toBe(false);
+  for (const p of ["/browse", "/uk", "/genre/drama", ...list.items.map((t) => t.path)].filter((p) => !map.includes(p)).slice(0, 40)) expect(await hidden(p), p).toBe(true);
+});
+
+test("title page: the first line answers when it is out", async ({ page, request }) => {
+  const { items } = await (await request.get("/data/list.json")).json();
+  const today = new Date().toISOString().slice(0, 10);
+  const long = (d) => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  for (const kind of ["season", "series", "cinema", "digital"]) {
+    const t = items.find((x) => x.events.length === 1 && x.events[0].kind === kind && x.events[0].date > today);
+    await page.goto(t.path);
+    await expect(page.locator(".answer")).toContainText(t.title);
+    await expect(page.locator(".answer")).toContainText(long(t.events[0].date));
   }
-  expect(noindex.length).toBeGreaterThan(0);
 });
 
 test("about: TMDB logo and notice, privacy", async ({ page }) => {
@@ -673,8 +683,6 @@ test("country pages: the UK, Canada, Australia, Ireland; only titles with a date
   await page.goto("/uk");
   await expect(page.locator("h1")).toHaveText("UK: upcoming movies and new series");
   await expect(page.locator(".subhubs a").first()).toHaveAttribute("href", /^\/uk\/streaming\//);
-  const sm = await (await request.get("/sitemap.xml")).text();
-  expect(sm).toContain("https://trackityourself.com/uk</loc>");
   await page.goto("/uk/streaming/netflix");
   await expect(page.locator("h1")).toHaveText("New on Netflix UK");
   await expect(page.locator(".crumbs a").nth(1)).toHaveAttribute("href", "/uk");

@@ -4,6 +4,7 @@
 #   2 check     tools/check.py against the snapshot before it
 #   3 signals   tools/signals.py --serpapi weekly (2 SerpApi credits a day, news and TikTok once a week)
 #   4 build     tools/media.mjs (the new share cards, to R2), then tools/build.py -> dist/, for https://trackityourself.com (the dev server serves it too: http://192.168.172.11:11013/)
+#               the pages Google may show: tools/google_pages.py (the others are noindex)
 #   4b catalogue  tools/catalogue.py: the series people know (TVmaze), every film with 100 votes -> its own D1 (the search, /show/<number>, /film/<number>); a bad night keeps yesterday's
 #   5 test      Playwright on the dev server, laptop + iPhone + Android (the server restarts first: a rebuilt dist/ 404s until then)
 #   6 deploy    wrangler deploy: the live site
@@ -43,9 +44,16 @@ python3 -I tools/signals.py var/data/releases.json var/data/signals.json --serpa
 echo "4 build"
 source <(grep -E '^export CLOUDFLARE_(API_TOKEN|ACCOUNT_ID)=' "$HOME/.secrets")   # systemd has no shell env: only these two
 # the share cards first: the build puts in the address of each card that exists
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --library var/data/library.json --recipes var/data/cards.json
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --library var/data/library.json --recipes var/data/cards.json --pages var/data/pages.json
 CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID node tools/media.mjs sync var/data/cards.json var/data/card-urls.json
-python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --library var/data/library.json --lastmod var/data/lastmod.json --cards var/data/card-urls.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
+# the pages Google may show: 3 new ones a night at most, each with a reason; Search Console down: yesterday's list stays
+google() {
+  sops -d --extract '["MWK_GSC_KEY"]' "$HOME/projects/td-sops/apps/mwk-social.enc.env" | python3 -I tools/gsc.py query sc-domain:trackityourself.com \
+    "{\"startDate\":\"2026-12-17\",\"endDate\":\"$DAY\",\"dimensions\":[\"date\",\"page\"],\"rowLimit\":25000}" > var/data/gsc.json &&
+  python3 -I tools/google_pages.py var/data/pages.json var/data/gsc.json var/data/google.json --day "$DAY"
+}
+google || { [ -s var/data/google.json ] && echo "google: yesterday's list stays"; }
+python3 -I tools/build.py var/data/releases.json dist --signals var/data/signals.json --archive var/data/archive.json --library var/data/library.json --google var/data/google.json --lastmod var/data/lastmod.json --cards var/data/card-urls.json --origin "${SIC_ORIGIN:-https://trackityourself.com}"
 python3 -I tools/brand_check.py   # our words against the PIY brand rules
 python3 -I tools/seo_check.py dist   # titles, descriptions, h1, canonical, JSON-LD, links, sitemap: a fault stops the release
 echo "4b catalogue"

@@ -38,7 +38,7 @@ No Reddit (its API needs an agreement).
 Each title page has an Interest section: our score (0-100) and rank, a graph of 14 days of Wikipedia views (SVG made by
 the build, no script), and the points of each input; never a Trakt number on its own (`parts` in signals.json; /about#interest explains it).
 `tools/archive.py` keeps every title ever in a snapshot (`var/data/archive.json`, 180 days after it was last seen: the
-TMDB cache limit). A title that left the calendar keeps its page and its sitemap line, so a found page never turns 404.
+TMDB cache limit). A title that left the calendar keeps its page, so a found page never turns 404.
 
 ## The views
 
@@ -76,7 +76,13 @@ its date and its trend rating (the interest score below, 0-100; no chip at 0).
 per month (`/releases/<month-year>`), per US streaming service (`/streaming/<service>`) and per genre (`/genre/<genre>`).
 Country pages (`/uk`, `/ca`, `/au`, `/ie`, and `/<country>/streaming/<service>`; build.py `COUNTRIES`, `C_SERVICES`) list only what is true there: a film's own dates in that country (TMDB), a series that comes out worldwide (TVmaze, no country). A title page's "Where to watch" box has every country; it says only yes ("Is X on Netflix in the UK?"), never no. Each has its own h1, an intro from the data, ItemList and breadcrumb JSON-LD, and links to the others; a title page links
 to its topic pages. `tools/seo_check.py dist` checks every page (title <= 60, description 50-160, one h1, canonical,
-JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on a fault. /my, /account and /404 are noindex.
+JSON-LD, internal links, alt, sitemap, no duplicates); the nightly run stops on a fault. 
+
+**What Google gets** (mate, 2026-12-27: "pages always with reason"): only the pages in `var/data/google.json`, with Home and the
+Calendar. All others stay for the visitors, noindex and out of the sitemap. `tools/google_pages.py` picks them each night (its
+head has the rule and the numbers): at most 3 new ones, first by Google searches, then by trend; one that Google does not show
+in 28 days leaves. Its log line in `var/refresh.log` says what came in or left, and why. `tests/test_google_pages.py` tests the rule.
+A title page starts with its answer: one line that says when it is out (`build.py answer`).
 
 ## Scores, episodes, the game
 

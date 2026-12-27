@@ -29,6 +29,7 @@ TODAY = [None]   # the snapshot's day, set in main()
 SIG = {}   # the signals of every title (tools/signals.py); empty when the build runs without them
 LIB = {"titles": [], "episodes": {}}   # tools/library.py: the titles of the game, the episodes of every series
 CARDS = {}   # {page: the address of its share card, "*": the site's own}: tools/media.mjs sync
+GOOGLE = set()   # the pages Google may show (tools/google_pages.py); every other page is noindex
 TWINS = set()   # titles that a film and a series share ("Steps"): their pages name the kind, so no two pages are the same
 
 
@@ -101,8 +102,9 @@ LANG = {"US": "en-US", "GB": "en-GB", "CA": "en-CA", "AU": "en-AU", "IE": "en-IE
 
 def set_alternates(hubs):
     """hreflang: Browse and a streaming service's page have a version per country (/browse and /uk, /streaming/netflix and
-    /uk/streaming/netflix). Each version names all of them and itself; the US one is the default. Only pages that are built."""
-    have = {h["path"] for h in hubs} | {"/browse"}
+    /uk/streaming/netflix). Each version names all of them and itself; the US one is the default. Only pages that are built
+    and that Google may show."""
+    have = ({h["path"] for h in hubs} | {"/browse"}) & GOOGLE
     slugs = {sl for sls in C_SERVICES.values() for sl in sls}
     groups = [{"US": "/browse"} | {cc: f"/{p}" for p, cc, _, _ in COUNTRIES}]
     groups += [{"US": f"/streaming/{sl}"} | {cc: f"/{p}/streaming/{sl}" for p, cc, _, _ in COUNTRIES} for sl in sorted(slugs)]
@@ -143,6 +145,7 @@ def page(title, desc, path, body, origin, og_image="", ld=None, index=True, name
     """name: the page's name in the bar of a phone; back: the page above it (a phone's back arrow); cls: the body's class."""
     tab = lambda url, ico, label, extra="": f'<a href="{url}" data-nav="{url}">{ICON[ico]}<span{extra}>{label}</span></a>'
     canon = origin.rstrip("/") + path
+    index = index and path in GOOGLE
     alt = "".join(f'<link rel="alternate" hreflang="{h}" href="{e(origin.rstrip("/") + p)}">\n' for h, p in ALT.get(path, []) if index)
     # Our own card of the page (tools/media.mjs). None made: the page's plain picture, else the site's card.
     if path in CARDS: og_image, tall = CARDS[path], False
@@ -249,7 +252,7 @@ def search_name(t, ev):
 
 
 def thin(t):
-    """A title with no Wikipedia article and no trend: little to read, few searches. Its page stays, out of the search index."""
+    """A title with no Wikipedia article and no trend: little to read, few searches. It is never picked for Google (tools/google_pages.py)."""
     g = SIG.get(t["id"], {})
     return not g.get("article") and not g.get("score")
 
@@ -964,6 +967,37 @@ def scores(t):
     return f'<div class="scores">{"".join(out)}</div>'
 
 
+# The answer to the question people search, the first line of a title page. Words: the PIY writer, #410.
+ANSWER = {"no_home": "We do not have a date to watch it at home right now.",
+          "home_out": "{title} has been available to watch at home since {date}.",
+          "home_next": "You can watch {title} at home starting {date}.",
+          "no_season": "We do not have a date for a new season right now.",
+          "cinema_out": "{title} opened in US theaters on {date}.",
+          "season_out": "Season {n} of {title} started{on} on {date}.",
+          "series_out": "{title} started{on} on {date}.",
+          "cinema_next": "{title} opens in US theaters on {date}.",
+          "season_next": "Season {n} of {title} starts{on} on {date}.",
+          "series_next": "{title} starts{on} on {date}.",
+          "also_home_out": "It has been available to watch at home since {date}.",
+          "also_home_next": "You can watch it at home starting {date}."}
+
+
+def answer(t):
+    """"When is it out?" in one or two sentences, from the title's US dates."""
+    now, kev, on = TODAY[0].isoformat(), key_event(t), f' on {t["network"]}' if t["network"] else ""
+    day = lambda ev: f'{dt.date.fromisoformat(ev["date"]):%B %-d, %Y}'
+    say = lambda k, ev=kev: ANSWER[k].format(title=t["title"], n=ev.get("season"), date=day(ev), on=on)
+    when = lambda ev: "next" if ev["date"] >= now else "out"
+    if t["kind"] == "tv":
+        kind = "season" if kev["kind"] == "season" and kev.get("season") else "series"
+        return say(f"{kind}_{when(kev)}") + (f' {ANSWER["no_season"]}' if when(kev) == "out" else "")
+    by = {ev["kind"]: ev for ev in t["events"]}
+    cinema, home = by.get("cinema"), by.get("digital")
+    if not cinema: return say(f"home_{when(home)}", home)
+    more = say(f"also_home_{when(home)}", home) if home else ANSWER["no_home"] if when(cinema) == "out" else ""
+    return f'{say(f"cinema_{when(cinema)}", cinema)} {more}'.strip()
+
+
 def title_page(t, items, origin, hubs=()):
     evs = "".join(f'<li><b class="tag tag-{e(ev["kind"])}">{e(ev["label"])}</b> <time datetime="{ev["date"]}">{fmt_long(ev["date"])}</time>'
                   f' <span class="cd" data-date="{ev["date"]}"></span>'
@@ -1007,6 +1041,7 @@ def title_page(t, items, origin, hubs=()):
   <div class="info">
     <p class="kind">{kind_word(t)} &middot; release date</p>
     <h1>{e(h1)}{f' <span class="yr">({first[:4]})</span>' if t["kind"] == "movie" else ""}</h1>
+    <p class="answer">{e(answer(t))}</p>
     <ul class="events">{evs}</ul>
     {scores(t)}
     {mystars(t)}
@@ -1061,7 +1096,7 @@ def title_page(t, items, origin, hubs=()):
     forms = [f"{sname} {phrase}: {us}{net}", f"{sname} {phrase}: {us}", f"{sname} {short}: {us}", f"{t['title']} {short}: {us}",
              f"{sname} {short}", f"{t['title']} {short}"]
     return page(seo_title(*forms), desc, t["path"], body, origin,
-                t.get("backdrop") or t["poster"], ld=[work, crumbs], index=not thin(t), name=t["title"], back=path[0][1], cls="p-title", tall=not t.get("backdrop") and bool(t["poster"]))   # a share card is wide: the wide picture first
+                t.get("backdrop") or t["poster"], ld=[work, crumbs], name=t["title"], back=path[0][1], cls="p-title", tall=not t.get("backdrop") and bool(t["poster"]))   # a share card is wide: the wide picture first
 
 
 # My link (app.js: data-mylink, data-take): words from the PIY writer (#85).
@@ -1253,6 +1288,8 @@ def main():
     ap.add_argument("--archive", help="tools/archive.py output: titles that left the calendar keep their page (not in the calendar)")
     ap.add_argument("--library", required=True, help="tools/library.py output: the titles of the game and the episodes of every series")
     ap.add_argument("--recipes", help="write the share cards' recipes to this file and stop: nothing is built")
+    ap.add_argument("--pages", help="with --recipes: write every page that Google may get to this file, for tools/google_pages.py")
+    ap.add_argument("--google", help="tools/google_pages.py output: the pages Google may show; the others are noindex and not in the sitemap")
     ap.add_argument("--cards", help="tools/media.mjs sync output: the address of each page's share card")
     a = ap.parse_args()
     if a.cards and os.path.exists(a.cards): CARDS.update(json.load(open(a.cards)))
@@ -1274,7 +1311,13 @@ def main():
     hubs = hub_list(cal, today)
     if a.recipes:
         write(a.recipes, json.dumps(recipes(items + old, hubs)))
+        if a.pages:
+            coming = lambda t: key_event(t)["date"] >= today.isoformat()
+            write(a.pages, json.dumps([{"path": h["path"], "ok": True, "coming": False, "score": None} for h in hubs]
+                  + [{"path": t["path"], "ok": bool(t["summary"]) and not thin(t), "coming": coming(t), "score": SIG.get(t["id"], {}).get("score")} for t in items + old]))
         return
+    if not a.google: ap.error("--google is needed: without it no page would be in Google")
+    GOOGLE.update(["/", "/radar"], json.load(open(a.google))["in"])   # Home and the Calendar: always (google_pages.py ALWAYS)
     os.makedirs(a.out, exist_ok=True)
     for n in os.listdir(a.out):
         x = os.path.join(a.out, n)
@@ -1301,14 +1344,14 @@ def main():
     kinds = {}
     for t in items + old: kinds.setdefault(norm_title(t["title"]), set()).add(t["kind"])
     TWINS.update(n for n, k in kinds.items() if len(k) > 1)
-    for t in items + old:   # an archived title: its page, its sitemap line; never a calendar row
+    for t in items + old:   # an archived title: its page; never a calendar row
         write(f"{a.out}{t['path']}.html", title_page(t, items, a.origin, hubs))
     lite = [{k: t[k] for k in ("id", "kind", "title", "path", "genres", "network", "rank")}
             | {"pic": pic(t), "where": where(t), "events": [lite_ev(ev) for ev in t["events"]]} for t in items]
     write(f"{a.out}/data/list.json", json.dumps({"generated": d["generated"], "items": lite}, separators=(",", ":")))
     # My list's Seen, Dropped and Liked tabs: every title with a page, the archived ones too (they left list.json)
     write(f"{a.out}/data/all.json", json.dumps({t["id"]: [t["title"], t["path"], pic(t)] for t in items + old}, separators=(",", ":")))
-    urls = ["/", "/browse", "/radar", "/game", "/about", "/newsletter"] + [h["path"] for h in hubs] + [t["path"] for t in items + old if not thin(t)]
+    urls = [u for u in ["/", "/radar"] + [h["path"] for h in hubs] + [t["path"] for t in items + old] if u in GOOGLE]
     seen = json.load(open(a.lastmod)) if a.lastmod and os.path.exists(a.lastmod) else {}
     mod = {u: changed(seen, u, open(f"{a.out}{u if u != '/' else '/index'}.html").read(), today.isoformat()) for u in urls}
     if a.lastmod:

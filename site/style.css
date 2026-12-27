@@ -146,12 +146,14 @@ h1.h1:not(.solo){padding:12px 0 6px;font-size:24px}
 .play svg{width:18px;height:18px;fill:currentColor}
 .hero-img .logo{position:absolute;z-index:1;left:20px;bottom:16px;max-width:45%;max-height:90px;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(0,0,0,.7))}
 @media (max-width:700px){.hero-img{margin-top:8px}.hero-img>img:first-child{aspect-ratio:auto;height:min(30vh,240px)}}
-@media (min-width:700px){.hero-img{margin:12px 0 0}.hero-img>img:first-child{max-height:min(420px,38vh)}.hero-img>img:first-child,.hero-img:after{border-radius:14px}}
+@media (min-width:700px){.hero-img{margin:12px 0 0}.hero-img>img:first-child{max-height:min(420px,30vh)}.hero-img>img:first-child,.hero-img:after{border-radius:14px}}
 .title{display:grid;grid-template-columns:220px 1fr;gap:28px;padding-top:24px}
+.title .info{grid-column:2}.title:not(:has(.poster)){grid-template-columns:0 1fr;column-gap:0}   /* no poster: the text takes the whole width */
 .poster{width:100%;height:auto;border-radius:12px;box-shadow:0 4px 14px rgba(10,13,22,.2)}
 .kind{color:var(--mute);margin:0 0 4px;font-weight:700;font-size:13px;}
 .title h1{font-size:clamp(26px,4.5vw,38px)}
 .events{list-style:none;padding:0;margin:0 0 16px;display:flex;flex-direction:column;gap:6px;font-weight:700}
+.answer{margin:0 0 12px}
 .events .cd{color:var(--ink);font-weight:400}
 .events .eps{display:block;margin-top:1px;font-weight:400}
 .count{color:var(--mute);margin:0 0 10px;font-size:14px}.count:empty{display:none}
@@ -166,11 +168,12 @@ dt{color:var(--mute)}dd{margin:0}
 @media (max-width:640px){
   .title{grid-template-columns:100px 1fr;gap:6px 14px;padding-top:16px}
   .title .info{display:contents}
-  .title .poster{grid-row:1/4}
-  .title .kind,.title h1,.title .events{grid-column:2}
+  .title .poster{grid-row:1/5}
+  .title .kind,.title h1,.title .answer,.title .events{grid-column:2}
   .title h1{font-size:23px;margin:0}
+  .title .answer{font-size:15px;margin:0}
   .title .events{font-size:14.5px;margin:0}
-  .title .info>p:not(.kind),.title .scores,.title .facts,.title .links{grid-column:1/-1}
+  .title .info>p:not(.kind,.answer),.title .scores,.title .facts,.title .links{grid-column:1/-1}
 }
 
 /* Buttons, My list, About */
